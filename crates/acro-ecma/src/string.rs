@@ -101,10 +101,81 @@ impl core::fmt::Debug for Latin1 {
     }
 }
 
+/// The units of a string that is not Latin-1. A character or two stay in the record of the string.
+#[derive(Clone)]
+pub struct Wide(Units);
+
+const SHORT_UNITS: usize = 3;
+
+#[derive(Clone)]
+enum Units {
+    Short { len: u16, units: [u16; SHORT_UNITS] },
+    Long(Box<[u16]>),
+}
+
+impl Wide {
+    /// The bytes that are outside the record.
+    fn allocated_bytes(&self) -> usize {
+        match &self.0 {
+            Units::Short { .. } => 0,
+            Units::Long(units) => units.len() * 2,
+        }
+    }
+}
+
+impl core::ops::Deref for Wide {
+    type Target = [u16];
+
+    #[inline]
+    fn deref(&self) -> &[u16] {
+        match &self.0 {
+            Units::Short { len, units } => &units[..usize::from(*len).min(SHORT_UNITS)],
+            Units::Long(units) => units,
+        }
+    }
+}
+
+impl From<&[u16]> for Wide {
+    fn from(units: &[u16]) -> Self {
+        if units.len() > SHORT_UNITS {
+            return Self(Units::Long(units.into()));
+        }
+        let mut short = [0; SHORT_UNITS];
+        short[..units.len()].copy_from_slice(units);
+        Self(Units::Short {
+            len: units.len() as u16,
+            units: short,
+        })
+    }
+}
+
+impl From<Vec<u16>> for Wide {
+    fn from(units: Vec<u16>) -> Self {
+        if units.len() > SHORT_UNITS {
+            return Self(Units::Long(units.into()));
+        }
+        units.as_slice().into()
+    }
+}
+
+impl PartialEq for Wide {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl Eq for Wide {}
+
+impl core::fmt::Debug for Wide {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).fmt(formatter)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JsStr {
     Latin1(Latin1),
-    Utf16(Box<[u16]>),
+    Utf16(Wide),
 }
 
 impl JsStr {
@@ -161,7 +232,7 @@ impl JsStr {
     pub fn payload_bytes(&self) -> usize {
         match self {
             Self::Latin1(bytes) => bytes.allocated_bytes(),
-            Self::Utf16(units) => units.len() * 2,
+            Self::Utf16(units) => units.allocated_bytes(),
         }
     }
 
