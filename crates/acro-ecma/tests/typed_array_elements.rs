@@ -85,3 +85,36 @@ fn writes_that_are_not_plain() {
         check(source, expected);
     }
 }
+
+#[test]
+fn a_typed_array_on_the_prototype_chain_answers_for_every_number() {
+    for (source, expected) in [
+        (
+            "return [a[0],a[1],a['0'],a['1'],Reflect.get(a,0)]",
+            "4,,4,,4",
+        ),
+        (
+            "Object.prototype[7]='o';return [a[7],Reflect.get(a,7),({})[7]]",
+            ",,o",
+        ),
+        (
+            "Object.prototype['1.5']=Object.prototype['-0']=Object.prototype.Infinity='o';\
+             return [a[1.5],a['-0'],a.Infinity,Reflect.get(a,'1.5'),({})[1.5]]",
+            ",,,,o",
+        ),
+        (
+            "const r=[,1];Object.setPrototypeOf(r,t);return [r[0],r[1],r[2]]",
+            "4,1,",
+        ),
+        (
+            "return [Object.create(a)[0],new Proxy(a,{})[0],{__proto__:a,m(){return super[0]}}.m()]",
+            "4,4,4",
+        ),
+        ("a[0]=9;a[5]=1;return [a[0],t[0],Object.keys(a)]", "9,4,0"),
+    ] {
+        check(
+            &format!("const t=new Uint8Array([4]),a=Object.create(t);{source}"),
+            expected,
+        );
+    }
+}

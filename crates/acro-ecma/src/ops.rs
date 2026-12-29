@@ -1551,13 +1551,13 @@ impl Vm {
         site: Option<&Cell<Ic>>,
     ) -> VmResult<Value> {
         let receiver = *self.heap.object(start)?;
-        let numeric = matches!(atom, names::NAN | names::INFINITY);
-        // The caches do not know a typed array, which treats these names as invalid indices.
-        let site = site.filter(|_| !numeric);
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
-            if numeric && matches!(record.kind, Kind::TypedArray { .. }) {
+            if matches!(record.kind, Kind::TypedArray { .. })
+                && crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some()
+            {
+                // An invalid index, which ends the walk.
                 return Ok(Value::UNDEFINED);
             }
             if let Kind::Proxy { .. } | Kind::ModuleNamespace(_) = record.kind {
@@ -2276,6 +2276,9 @@ impl Vm {
         for _ in 0..MAX_PROTO_DEPTH {
             if self.is_proxy(current) {
                 return crate::proxy::get(self, current, key, receiver);
+            }
+            if let Some(value) = crate::typed_array::get_key(self, current, key)? {
+                return Ok(value);
             }
             if let Some(desc) = crate::builtins::own_descriptor(self, current, key)? {
                 if desc.is_accessor() {
@@ -3384,6 +3387,10 @@ impl Vm {
                     if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                         // A proxy on the chain answers the read with the original receiver.
                         return crate::proxy::get(self, handle, key, target);
+                    }
+                    if let Some(value) = crate::typed_array::get_key(self, handle, key)? {
+                        // A typed array has no other indices, and its answer ends the walk.
+                        return Ok(value);
                     }
                     if let Some(value) = self.heap.element(&record, index)? {
                         return Ok(value);
