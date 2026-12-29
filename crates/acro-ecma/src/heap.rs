@@ -193,9 +193,9 @@ const MIN_ROPE_UNITS: usize = 64;
 const ROPE_NODE_BYTES: usize = 16;
 /// A rope may be this deep before it is flattened when built. Deeper chains keep every node live,
 /// so a long run of appends would otherwise cost one node per append.
-const MIN_ROPE_DEPTH: usize = 1024;
+const MIN_ROPE_DEPTH: usize = 512;
 /// The depth limit grows with the string: one node per this many units is allowed.
-const ROPE_DEPTH_DIVISOR: usize = 16;
+const ROPE_DEPTH_DIVISOR: usize = 32;
 
 enum StrEntry {
     Flat(JsStr),
