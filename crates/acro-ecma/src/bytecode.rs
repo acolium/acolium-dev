@@ -656,6 +656,12 @@ pub enum Instr {
 
 const _: () = assert!(core::mem::size_of::<Instr>() == 8);
 
+/// Where an exception from the instructions `start..end` goes. An inner handler comes before the
+/// ones around it.
+///
+/// Code that closes the loops which a jump leaves stands where the jump does, but its errors belong
+/// outside the closed loop. An entry with the target [`Handler::CLOSE`] marks such code: the
+/// handlers after it that are nested deeper than the loop do not apply.
 #[derive(Clone, Copy, Debug)]
 pub struct Handler {
     pub start: u32,
@@ -663,6 +669,28 @@ pub struct Handler {
     pub target: u32,
     /// Register holding the environment to restore before the catch block runs.
     pub env_reg: Reg,
+    /// How many loops and other targets of jumps are around the handler, or around a closed loop.
+    pub depth: u16,
+}
+
+const _: () = assert!(core::mem::size_of::<Handler>() == 16);
+
+impl Handler {
+    pub const CLOSE: u32 = u32::MAX;
+
+    /// The handler for an exception from the instruction `at`.
+    pub fn find(handlers: &[Self], at: u32) -> Option<Self> {
+        let mut deepest = u16::MAX;
+        for handler in handlers {
+            if handler.start <= at && at < handler.end && handler.depth <= deepest {
+                if handler.target != Self::CLOSE {
+                    return Some(*handler);
+                }
+                deepest = handler.depth;
+            }
+        }
+        None
+    }
 }
 
 #[derive(Clone, Debug)]

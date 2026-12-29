@@ -1944,12 +1944,7 @@ impl Compiler<'_> {
         let target = self.pc();
         self.emit(Instr::DisposeError(scope));
         self.emit(Instr::Loop(start));
-        self.f().handlers.push(Handler {
-            start,
-            end,
-            target,
-            env_reg,
-        });
+        self.handle(start..end, target, env_reg);
         let finish = self.pc();
         self.patch(done, finish);
         self.emit(Instr::DisposeEnd(scope));
@@ -2061,6 +2056,7 @@ impl Compiler<'_> {
                 // A `return` from a `yield` inside the pattern closes the iterator, as leaving a
                 // `for`-`of` loop does. The context takes no labels: no jump targets it.
                 let open_envs = self.f().open_envs;
+                let (depth, try_depth) = (self.depth(), self.f().try_depth);
                 self.f().jumps.push(JumpContext {
                     labels: Vec::new(),
                     is_loop: false,
@@ -2072,6 +2068,8 @@ impl Compiler<'_> {
                         closing: done,
                         is_async: false,
                         skip_when_closing: true,
+                        depth,
+                        try_depth,
                     }),
                     open_envs,
                 });
@@ -2109,12 +2107,7 @@ impl Compiler<'_> {
                 let after = self.pc();
                 self.patch(skip, after);
                 self.patch(normal, after);
-                self.f().handlers.push(Handler {
-                    start,
-                    end,
-                    target,
-                    env_reg,
-                });
+                self.handle(start..end, target, env_reg);
                 self.release(iterator);
                 Ok(())
             }
@@ -2801,13 +2794,16 @@ impl Compiler<'_> {
     /// set first, so its handler does not close the iterator again when `return` throws. An async
     /// loop awaits the result of `return`.
     fn close_loops(&mut self, loops: &[LoopIterator]) {
-        for loop_iterator in loops {
+        for (index, loop_iterator) in loops.iter().enumerate() {
             let LoopIterator {
                 iterator,
                 closing,
                 is_async,
                 skip_when_closing,
+                depth,
+                try_depth,
             } = *loop_iterator;
+            let start = self.pc();
             let done = skip_when_closing.then(|| {
                 self.emit(Instr::Ldar(closing));
                 self.emit(Instr::JumpIfTrue(0))
@@ -2827,7 +2823,37 @@ impl Compiler<'_> {
                 let after = self.pc();
                 self.patch(done, after);
             }
+            // A `try` block or another loop that the jump leaves as well has a handler, which must
+            // not get the errors of this close.
+            if index > 0 || self.f().try_depth > try_depth {
+                let end = self.pc();
+                self.f().handlers.push(Handler {
+                    start,
+                    end,
+                    target: Handler::CLOSE,
+                    env_reg: 0,
+                    depth,
+                });
+            }
         }
+    }
+
+    /// How many jump contexts are open. The nesting that the parser allows is far below 65,535.
+    fn depth(&mut self) -> u16 {
+        self.f().jumps.len().min(usize::from(u16::MAX)) as u16
+    }
+
+    /// Sends exceptions from the instructions in `region` to `target`, with the environment that
+    /// `env_reg` holds. The handler counts as nested in the jump contexts that are open now.
+    fn handle(&mut self, region: core::ops::Range<u32>, target: u32, env_reg: Reg) {
+        let depth = self.depth();
+        self.f().handlers.push(Handler {
+            start: region.start,
+            end: region.end,
+            target,
+            env_reg,
+            depth,
+        });
     }
 
     /// `for (target in object)`. The keys are snapshotted when the loop starts, and a key that
@@ -2987,6 +3013,7 @@ impl Compiler<'_> {
             self.emit(Instr::ForInNext { state, exit: 0 })
         };
         let region_start = self.pc();
+        let (depth, try_depth) = (self.depth(), self.f().try_depth);
         if node.dispose == Dispose::None {
             self.bind_for_in_target(&node.target)?;
         }
@@ -2996,6 +3023,8 @@ impl Compiler<'_> {
                 closing,
                 is_async: node.is_await,
                 skip_when_closing: false,
+                depth,
+                try_depth,
             }),
             None => self.push_jump_context(true),
         }
@@ -3053,19 +3082,13 @@ impl Compiler<'_> {
             self.emit(Instr::Throw);
             end = self.pc();
             self.release(exception);
-            self.f().handlers.push(Handler {
-                start: region_start,
-                end: region_end,
-                target,
-                env_reg,
-            });
+            self.handle(region_start..region_end, target, env_reg);
+            if let Some(own) = self.f().handlers.last_mut() {
+                // The context of the loop itself is still open.
+                own.depth = depth;
+            }
             if node.is_await {
-                self.f().handlers.push(Handler {
-                    start: quiet_start,
-                    end: quiet_end,
-                    target: rethrow,
-                    env_reg,
-                });
+                self.handle(quiet_start..quiet_end, rethrow, env_reg);
             }
         }
         self.patch(exit, end);
@@ -3332,12 +3355,7 @@ impl Compiler<'_> {
         }
         let after = self.pc();
         self.patch(skip, after);
-        self.f().handlers.push(Handler {
-            start,
-            end,
-            target,
-            env_reg,
-        });
+        self.handle(start..end, target, env_reg);
         self.release(env_reg);
         Ok(())
     }
@@ -3412,12 +3430,7 @@ impl Compiler<'_> {
         self.emit(Instr::Star(value));
         self.emit(Instr::LdaSmi(1));
         self.emit(Instr::Star(kind));
-        self.f().handlers.push(Handler {
-            start,
-            end,
-            target,
-            env_reg,
-        });
+        self.handle(start..end, target, env_reg);
         let mut context = self.f().finallies.pop().expect("finally context");
         context.entry_jumps.push(normal);
         let entry = self.pc();
@@ -3635,12 +3648,7 @@ impl Compiler<'_> {
         self.emit(Instr::Star(kind));
         self.emit(Instr::Loop(start));
         let thrown = self.pc();
-        self.f().handlers.push(Handler {
-            start: yielded,
-            end: yield_end,
-            target: thrown,
-            env_reg,
-        });
+        self.handle(yielded..yield_end, thrown, env_reg);
         self.emit(Instr::Star(value));
         self.emit(Instr::LdaSmi(1));
         self.emit(Instr::Star(kind));

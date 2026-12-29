@@ -1046,6 +1046,9 @@ struct LoopIterator {
     /// An array destructuring pattern's iterator, whose flag is its `done` register: a jump
     /// out of the pattern closes the iterator only when it is not done already.
     skip_when_closing: bool,
+    /// How many jump contexts and how many `try` blocks with a `catch` are around the loop.
+    depth: u16,
+    try_depth: u32,
 }
 
 struct JumpContext {

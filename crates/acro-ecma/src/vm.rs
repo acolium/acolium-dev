@@ -3393,12 +3393,7 @@ impl Vm {
                 .get(frame.code as usize)
                 .ok_or(Exn::Internal("bad code index"))?;
             let failed_at = frame.pc.saturating_sub(1);
-            if let Some(handler) = code
-                .handlers
-                .iter()
-                .find(|handler| handler.start <= failed_at && failed_at < handler.end)
-                .copied()
-            {
+            if let Some(handler) = Handler::find(&code.handlers, failed_at) {
                 let env = self
                     .stack
                     .get(frame.base as usize + usize::from(handler.env_reg))
