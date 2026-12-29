@@ -85,3 +85,40 @@ fn many_combining_marks_take_linear_time() {
         new Intl.Collator('ru').compare(text, text + 'a')";
     assert_eq!(eval(source), "-1");
 }
+
+#[test]
+fn ascii_text_has_the_order_of_all_text() {
+    // Without digits, a numeric collator gives the same order in another way.
+    assert_eq!(
+        eval(
+            "const characters = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i))
+               .filter(c => c < '0' || c > '9');
+             const words = characters.flatMap(c => [c, 'a' + c, c + 'B']).concat('', 'ab', 'aB', 'Ab');
+             for (const sensitivity of ['variant', 'base', 'accent', 'case']) {
+               const fast = new Intl.Collator('en', { sensitivity }).compare;
+               const slow = new Intl.Collator('en', { sensitivity, numeric: true }).compare;
+               for (const x of words) for (const y of words)
+                 if (fast(x, y) !== slow(x, y)) throw new Error(JSON.stringify([sensitivity, x, y]));
+             }
+             'done'"
+        ),
+        "done"
+    );
+}
+
+#[test]
+fn a_locale_tag_keeps_its_meaning_between_others() {
+    assert_eq!(
+        eval(
+            "['sv', 'de', 'sv', 'de', undefined, 'sv'].map(l => 'ä'.localeCompare('z', l)).join()"
+        ),
+        "1,-1,1,-1,-1,1"
+    );
+    assert_eq!(
+        eval(
+            "'a'.localeCompare('b', 'en'); let r;
+             try { 'a'.localeCompare('b', 'e'); } catch (e) { r = e.name; } r"
+        ),
+        "RangeError"
+    );
+}

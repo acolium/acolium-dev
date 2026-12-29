@@ -29,6 +29,11 @@ pub(in crate::intl) struct Tailoring {
 }
 
 impl Tailoring {
+    /// Whether this leaves the root order as it is.
+    pub(super) fn is_root(&self) -> bool {
+        self.moves.is_empty() && !self.backwards && self.mappings.is_empty()
+    }
+
     pub(super) fn reorder(&self, elements: &mut [Element]) {
         if self.moves.is_empty() {
             return;

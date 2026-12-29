@@ -67,6 +67,10 @@ struct Mappings {
 }
 
 impl Mappings {
+    fn is_empty(&self) -> bool {
+        self.index.is_empty() && self.contractions.is_empty()
+    }
+
     fn single(&self, point: u32) -> Option<&[Element]> {
         let block = *self.index.get((point >> 8) as usize)?;
         let block = self.blocks.get(usize::from(block.checked_sub(1)?))?;
@@ -409,6 +413,39 @@ impl Collation {
         }
     }
 
+    /// [`Collation::compare`] for ASCII text in the root order, where each character has a weight
+    /// at every level or none at all, and depends on no other. `None` if this is another order.
+    pub(super) fn compare_ascii(&self, left: &[u8], right: &[u8]) -> Option<Ordering> {
+        let plain = !self.numeric
+            && !self.ignore_punctuation
+            && self.case_first == CaseFirst::Default
+            && matches!(self.sensitivity, Sensitivity::Variant | Sensitivity::Base)
+            && self.tailoring.is_root();
+        let weights = ascii_weights().filter(|_| plain)?;
+        let element = |&unit: &u8| weights.get(usize::from(unit)).copied().flatten();
+        let mut left = left.iter().filter_map(element);
+        let mut right = right.iter().filter_map(element);
+        let mut minor = Ordering::Equal;
+        let order = loop {
+            let (x, y) = match (left.next(), right.next()) {
+                (Some(x), Some(y)) => (x, y),
+                (None, None) => break minor,
+                (Some(_), None) => return Some(Ordering::Greater),
+                (None, Some(_)) => return Some(Ordering::Less),
+            };
+            if x.primary != y.primary {
+                return Some(x.primary.cmp(&y.primary));
+            }
+            if minor.is_eq() {
+                minor = self.tertiary(&x).cmp(&self.tertiary(&y));
+            }
+        };
+        Some(match self.sensitivity {
+            Sensitivity::Variant => order,
+            _ => Ordering::Equal,
+        })
+    }
+
     pub(super) fn compare(&self, left: &[u16], right: &[u16]) -> Ordering {
         if left == right {
             return Ordering::Equal;
@@ -447,6 +484,36 @@ impl Collation {
             (weight != 0).then_some(weight)
         })
     }
+}
+
+/// The element of each ASCII character, `None` for those that are ignored. There is no table if
+/// the root order has anything else for one of them, which it has not.
+fn ascii_weights() -> Option<&'static [Option<Element>; 128]> {
+    static WEIGHTS: OnceLock<Option<[Option<Element>; 128]>> = OnceLock::new();
+    let read = || {
+        let root = Mappings::root();
+        let mut weights = [None; 128];
+        for (point, weight) in (0_u32..).zip(&mut weights) {
+            let others = root.contractions.get(&point);
+            let depends = others.into_iter().flatten().any(|other| {
+                let mut points = other.prefix.iter().chain(&other.suffix);
+                points.all(|&point| point < 128)
+            });
+            *weight = match root.single(point)? {
+                _ if depends => return None,
+                [] => None,
+                [element] if *element == Element::default() => None,
+                [element]
+                    if element.primary != 0 && element.secondary == COMMON_SECONDARY << 16 =>
+                {
+                    Some(*element)
+                }
+                _ => return None,
+            };
+        }
+        Some(weights)
+    };
+    WEIGHTS.get_or_init(read).as_ref()
 }
 
 /// Compares the weights that `weight` finds in two sequences of elements.

@@ -13,6 +13,7 @@ use crate::temporal::{string_option, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
 use crate::vm::{Vm, VmResult};
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::OnceLock;
 
@@ -103,6 +104,25 @@ fn units(string: &JsStr) -> Vec<u16> {
     units
 }
 
+fn compare(collation: &Collation, left: &JsStr, right: &JsStr) -> Ordering {
+    if let (JsStr::Latin1(left), JsStr::Latin1(right)) = (left, right) {
+        if left.is_ascii() && right.is_ascii() {
+            if let Some(order) = collation.compare_ascii(left, right) {
+                return order;
+            }
+        }
+    }
+    collation.compare(&units(left), &units(right))
+}
+
+/// The longest locale tag that [`LAST`] keeps.
+const LONGEST_TAG: usize = 64;
+
+thread_local! {
+    /// The last locale tag that a comparison without options named, with its order.
+    static LAST: RefCell<Option<(JsStr, Collation)>> = const { RefCell::new(None) };
+}
+
 /// CompareStrings with a collator for `locales` and `options`.
 pub(crate) fn locale_compare(
     vm: &mut Vm,
@@ -113,18 +133,39 @@ pub(crate) fn locale_compare(
 ) -> VmResult<Value> {
     /// The order of the default locale without options.
     static DEFAULT: OnceLock<Collation> = OnceLock::new();
-    let collation = match DEFAULT.get() {
-        Some(collation) if locales.is_undefined() && options.is_undefined() => *collation,
-        _ => {
-            let collation = stored(&resolve(vm, locales, options)?);
-            if locales.is_undefined() && options.is_undefined() {
+    if !options.is_undefined() {
+        let collation = stored(&resolve(vm, locales, options)?);
+        return Ok(order_value(compare(&collation, left, right)));
+    }
+    let collation = if locales.is_undefined() {
+        match DEFAULT.get() {
+            Some(collation) => *collation,
+            None => {
+                let collation = stored(&resolve(vm, locales, options)?);
                 *DEFAULT.get_or_init(|| collation)
-            } else {
+            }
+        }
+    } else if let Some(tag) = locales.as_string() {
+        // A sort names the same locale for each comparison. What a tag means never changes.
+        let tag = vm.heap.flat(tag)?.clone();
+        let last = LAST.with_borrow(|last| match last {
+            Some((known, collation)) if known.cmp_units(&tag).is_eq() => Some(*collation),
+            _ => None,
+        });
+        match last {
+            Some(collation) => collation,
+            None => {
+                let collation = stored(&resolve(vm, locales, options)?);
+                if tag.len() <= LONGEST_TAG {
+                    LAST.set(Some((tag, collation)));
+                }
                 collation
             }
         }
+    } else {
+        stored(&resolve(vm, locales, options)?)
     };
-    Ok(order_value(collation.compare(&units(left), &units(right))))
+    Ok(order_value(compare(&collation, left, right)))
 }
 
 /// Runs the Collator function `op`.
@@ -155,7 +196,7 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
         Op::CollatorBound => {
             let left = vm.coerce_js_string(arg(args, 0))?;
             let right = vm.coerce_js_string(arg(args, 1))?;
-            let order = stored(&slots).compare(&units(&left), &units(&right));
+            let order = compare(&stored(&slots), &left, &right);
             Ok(order_value(order))
         }
         _ => {

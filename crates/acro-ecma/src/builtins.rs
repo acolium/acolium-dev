@@ -8655,17 +8655,18 @@ fn dispatch_native(
                 let (locales, options) = (arg(args, 1), arg(args, 2));
                 return crate::intl::locale_compare(vm, &string, &other, locales, options);
             }
-            let mut left = Vec::new();
-            string.push_units_to(&mut left);
-            let mut right = Vec::new();
-            other.push_units_to(&mut right);
-            let left = crate::normalization::normalize(&left, crate::normalization::Form::Nfc);
-            let right = crate::normalization::normalize(&right, crate::normalization::Form::Nfc);
-            Ok(Value::number(match left.cmp(&right) {
-                core::cmp::Ordering::Less => -1.0,
-                core::cmp::Ordering::Equal => 0.0,
-                core::cmp::Ordering::Greater => 1.0,
-            }))
+            // Latin-1 text is in NFC as it is.
+            let order = if let (JsStr::Latin1(left), JsStr::Latin1(right)) = (&string, &other) {
+                left.cmp(right)
+            } else {
+                let normalized = |string: &JsStr| {
+                    let mut units = Vec::new();
+                    string.push_units_to(&mut units);
+                    crate::normalization::normalize(&units, crate::normalization::Form::Nfc)
+                };
+                normalized(&string).cmp(&normalized(&other))
+            };
+            Ok(Value::number(f64::from(order as i8)))
         }
         Native::StringIsWellFormed | Native::StringToWellFormed => {
             let text = this_text(vm, this)?;
