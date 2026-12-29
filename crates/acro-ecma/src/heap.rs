@@ -1903,10 +1903,18 @@ impl Heap {
 
     /// Gives back arena capacity that the next cycle will not fill. The arenas grow to at most
     /// about twice their live size before the next collection, and less near the limit.
-    fn release_spare(&mut self) {
-        fn release<T>(vec: &mut Vec<T>, tight: bool) -> usize {
+    ///
+    /// Buffers often die all at once. Their arena keeps the `words` that it had before this
+    /// collection, up to the least that a cycle allocates, as the system takes longer to map
+    /// that memory again than the engine does to clear it.
+    fn release_spare(&mut self, words: usize) {
+        fn release<T>(vec: &mut Vec<T>, tight: bool, filled: usize) -> usize {
             let live = vec.len().max(64);
-            let keep = if tight { live + live / 4 } else { live * 2 };
+            let keep = if tight {
+                live + live / 4
+            } else {
+                (live * 2).max(filled)
+            };
             let before = vec.capacity();
             if before > keep + keep / 4 {
                 vec.shrink_to(keep);
@@ -1914,12 +1922,12 @@ impl Heap {
             (before - vec.capacity()) * core::mem::size_of::<T>()
         }
         let tight = self.used_bytes() > self.limit / 2;
-        self.accounted -= release(&mut self.objects, tight)
-            + release(&mut self.envs, tight)
-            + release(&mut self.slots, tight)
-            + release(&mut self.elems, tight)
-            + release(&mut self.words, tight)
-            + release(&mut self.strings, tight);
+        self.accounted -= release(&mut self.objects, tight, 0)
+            + release(&mut self.envs, tight, 0)
+            + release(&mut self.slots, tight, 0)
+            + release(&mut self.elems, tight, 0)
+            + release(&mut self.words, tight, words)
+            + release(&mut self.strings, tight, 0);
     }
 
     /// Bytes that may still be allocated before the hard limit.
@@ -4237,6 +4245,7 @@ impl Heap {
     /// a waste, nothing is freed, as if no collection had run, and the result is `false`. The
     /// trigger is set from what is alive, so the heap grows no larger than it would have.
     pub(crate) fn collect_if(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<bool> {
+        let words = self.words.len().min(MIN_GC_THRESHOLD / 8);
         let result = self.try_collect(roots, worth_it);
         let released = roots.take_released_bytes();
         self.release_external(released);
@@ -4245,7 +4254,7 @@ impl Heap {
         }
         // Advance the trigger either way, so a failing collection is not retried at every
         // safepoint.
-        self.release_spare();
+        self.release_spare(words);
         self.spare_name_bytes = self.spare_name_bytes_now();
         let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
         // Half as much garbage as live data: compaction in place is cheap enough for that.
