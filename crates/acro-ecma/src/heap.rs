@@ -5,9 +5,7 @@
 //! in runs of one slot slab and their indexed elements in runs of one element slab. A run that
 //! outgrows its capacity is copied to the slab end; the collector reclaims abandoned runs.
 
-use std::rc::Rc;
-
-use crate::string::{FastMap, IdMap, JsStr};
+use crate::string::{FastMap, IdMap, JsStr, Text};
 use crate::typed_array::Element;
 use crate::value::{self, ObjRef, StrRef, Value};
 use crate::vm::Failure;
@@ -204,23 +202,70 @@ impl StrEntry {
 
 pub type HeapResult<T> = Result<T, Fault>;
 
-/// Bytes of one atom's `Rc` block: two reference counts and the string header.
-const ATOM_RC_BYTES: usize = 2 * core::mem::size_of::<usize>() + core::mem::size_of::<JsStr>();
 /// Bytes of one atom in the lists of names and kinds.
-const ATOM_SLOT_BYTES: usize = core::mem::size_of::<Rc<JsStr>>() + 1;
-/// Bytes of one entry in the atom index.
-const ATOM_ENTRY_BYTES: usize = core::mem::size_of::<(Rc<JsStr>, Atom)>();
+const ATOM_SLOT_BYTES: usize = core::mem::size_of::<JsStr>() + 1;
+/// Bytes of one registered symbol.
+const REGISTRY_ENTRY_BYTES: usize = core::mem::size_of::<(JsStr, Atom)>();
+
+/// Finds the atom of a name: a hash table with open addressing of nothing but atoms, whose names
+/// are in [`AtomTable::names`]. Names are only removed by filling it again.
+#[derive(Default)]
+struct NameIndex {
+    /// A power of two of places, at most three quarters of them in use, or none.
+    places: Vec<u32>,
+    len: usize,
+}
+
+const NO_ATOM: u32 = u32::MAX;
+
+impl NameIndex {
+    /// The number of places for `len` names.
+    fn places_for(len: usize) -> usize {
+        (len + len / 3 + 1).next_power_of_two().max(16)
+    }
+
+    /// The places after adding a name.
+    fn places_for_one(&self) -> usize {
+        Self::places_for(self.len + 1).max(self.places.len())
+    }
+
+    fn find(&self, names: &[JsStr], text: Text) -> Option<Atom> {
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = text.hash() as usize & mask;
+        loop {
+            let atom = *self.places.get(place)?;
+            if names.get(atom as usize)?.text() == text {
+                return Some(Atom(atom));
+            }
+            place = (place + 1) & mask;
+        }
+    }
+
+    /// Adds an atom, whose name is not here yet. There is room for it.
+    fn insert(&mut self, name: &JsStr, atom: Atom) {
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = name.text().hash() as usize & mask;
+        while let Some(slot) = self.places.get_mut(place) {
+            if *slot == NO_ATOM {
+                *slot = atom.0;
+                self.len += 1;
+                return;
+            }
+            place = (place + 1) & mask;
+        }
+    }
+}
 
 pub struct AtomTable {
-    names: Vec<Rc<JsStr>>,
-    map: FastMap<Rc<JsStr>, Atom>,
+    names: Vec<JsStr>,
+    index: NameIndex,
     /// What each atom is, parallel to `names`: `TEXT`, or for a symbol `PUBLIC_SYMBOL` without a
     /// description, `DESCRIBED_SYMBOL`, or `PRIVATE_SYMBOL` for engine-internal slots that script
-    /// can never name. A symbol's name is its description. Symbols are never entered in `map`, so
+    /// can never name. A symbol's name is its description. Symbols are never entered in `index`, so
     /// no string key can name one.
     kinds: Vec<u8>,
     /// Symbols created by `Symbol.for`, by key.
-    registry: FastMap<Rc<JsStr>, Atom>,
+    registry: FastMap<JsStr, Atom>,
     bytes: usize,
     /// Atoms whose names were freed, for new names.
     free: Vec<Atom>,
@@ -236,16 +281,21 @@ pub struct AtomTable {
     pub(crate) has_indices: bool,
     /// The number of atoms that the engine itself knows, which are never freed.
     built_in: usize,
-    /// What the atoms of freed names and of symbols without a description hold.
-    no_name: Rc<JsStr>,
 }
 
 impl AtomTable {
     fn new() -> Self {
+        /// The predefined names and symbols.
+        const COUNT: usize = names::PREDEFINED.len()
+            + names::WELL_KNOWN_SYMBOLS.len()
+            + PRIVATE_SYMBOLS
+            + 3
+            + names::LAST.len();
+        const PRIVATE_SYMBOLS: usize = 25;
         let mut table = Self {
-            names: Vec::new(),
-            map: FastMap::default(),
-            kinds: Vec::new(),
+            names: Vec::with_capacity(COUNT),
+            index: NameIndex::default(),
+            kinds: Vec::with_capacity(COUNT),
             registry: FastMap::default(),
             bytes: 0,
             free: Vec::new(),
@@ -254,8 +304,8 @@ impl AtomTable {
             all_restricted: false,
             has_indices: false,
             built_in: 0,
-            no_name: Rc::new(JsStr::from_str_lossless("")),
         };
+        table.bytes = table.table_bytes();
         for name in names::PREDEFINED {
             // The predefined names are a few hundred bytes, charged before any limit applies.
             let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
@@ -263,7 +313,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..25 {
+        for _ in 0..PRIVATE_SYMBOLS {
             let _ = table.new_private_symbol(usize::MAX);
         }
         for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
@@ -283,8 +333,8 @@ impl AtomTable {
             + vec_bytes(&self.kinds)
             + vec_bytes(&self.free)
             + vec_bytes(&self.restricted)
-            + table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES)
-            + table_bytes(self.registry.capacity(), ATOM_ENTRY_BYTES)
+            + vec_bytes(&self.index.places)
+            + table_bytes(self.registry.capacity(), REGISTRY_ENTRY_BYTES)
     }
 
     /// Makes room for one new atom, given the capacity that [`Self::capacity_for_one`] chose.
@@ -299,13 +349,13 @@ impl AtomTable {
     }
 
     /// The capacity of the lists after adding an atom, and the bytes this adds. They grow by a
-    /// half, or near the limit by what half of the `available` bytes hold.
+    /// quarter, or near the limit by what half of the `available` bytes hold.
     fn capacity_for_one(&self, available: usize) -> (usize, usize) {
         let capacity = self.names.capacity();
         if self.names.len() < capacity || !self.free.is_empty() && !self.appending {
             return (capacity, 0);
         }
-        let more = (capacity / 2).min(available / 2 / ATOM_SLOT_BYTES).max(8);
+        let more = (capacity / 4).min(available / 2 / ATOM_SLOT_BYTES).max(8);
         let bytes = (capacity + more) * ATOM_SLOT_BYTES;
         (
             capacity + more,
@@ -347,7 +397,7 @@ impl AtomTable {
     }
 
     /// Stores `name` for a new atom. The caller has reserved room for it.
-    fn store_name(&mut self, name: Rc<JsStr>, kind: u8) -> Atom {
+    fn store_name(&mut self, name: JsStr, kind: u8) -> Atom {
         self.has_indices |= kind == TEXT && crate::string::parse_array_index(&name).is_some();
         let reused = if self.appending {
             None
@@ -389,9 +439,7 @@ impl AtomTable {
             .skip(self.built_in)
         {
             if live.get(index) == Some(&false) {
-                if !Rc::ptr_eq(name, &self.no_name) {
-                    *name = Rc::clone(&self.no_name);
-                }
+                *name = JsStr::default();
                 *kind = FREE;
                 self.free.push(Atom(index as u32));
                 if let Some(word) = self.restricted.get_mut(index / 64) {
@@ -410,60 +458,50 @@ impl AtomTable {
             self.kinds.shrink_to(keep);
         }
         let texts = self.kinds.iter().filter(|kind| **kind == TEXT).count();
-        if buckets_for(texts + texts / 8) < buckets_for(self.map.capacity()) {
-            let mut smaller = FastMap::default();
-            if smaller.try_reserve(texts + texts / 8).is_ok() {
-                self.map = smaller;
-            }
+        let places = NameIndex::places_for(texts + texts / 8);
+        if places < self.index.places.len() {
+            self.index.places.truncate(places);
+            self.index.places.shrink_to_fit();
         }
-        self.rebuild_map();
+        self.rebuild_index();
         self.bytes = self.table_bytes()
-            + self
-                .names
-                .iter()
-                .filter(|name| !Rc::ptr_eq(name, &self.no_name))
-                .map(|name| name.payload_bytes() + ATOM_RC_BYTES)
-                .sum::<usize>()
+            + self.names.iter().map(JsStr::payload_bytes).sum::<usize>()
             + self.registry_bytes();
     }
 
     /// Bytes of the keys of registered symbols.
     fn registry_bytes(&self) -> usize {
-        self.registry
-            .keys()
-            .map(|key| key.payload_bytes() + ATOM_RC_BYTES)
-            .sum()
+        self.registry.keys().map(JsStr::payload_bytes).sum()
     }
 
-    /// Fills the index again in its own allocation. Removing entries one by one could leave it a
-    /// smaller capacity than the one that was charged.
-    fn rebuild_map(&mut self) {
-        self.map.clear();
+    /// Fills the index again, which has room for all names.
+    fn rebuild_index(&mut self) {
+        self.index.places.fill(NO_ATOM);
+        self.index.len = 0;
         self.has_indices = self.has_indices
             && self.names.iter().zip(&self.kinds).any(|(name, &kind)| {
                 kind == TEXT && crate::string::parse_array_index(name).is_some()
             });
         for (index, (name, &kind)) in self.names.iter().zip(&self.kinds).enumerate() {
             if kind == TEXT {
-                self.map.insert(Rc::clone(name), Atom(index as u32));
+                self.index.insert(name, Atom(index as u32));
             }
         }
     }
 
-    /// Accounted cost of interning `name` as a new atom: its payload and `Rc` block, plus any
+    /// Accounted cost of interning `name` as a new atom: its payload, plus any
     /// growth of the name list and index that adding it causes.
     fn cost(&self, name: &JsStr, available: usize) -> usize {
-        let index = table_bytes_after_insert(self.map.len(), self.map.capacity(), ATOM_ENTRY_BYTES)
-            - table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES);
+        let places = self.index.places_for_one() - self.index.places.len();
         name.payload_bytes()
-            .saturating_add(ATOM_RC_BYTES + index)
+            .saturating_add(places * core::mem::size_of::<u32>())
             .saturating_add(self.capacity_for_one(available).1)
     }
 
     /// Interns `name` if its accounted cost fits in `available` bytes. Existing names are
     /// free. Nothing is recorded when the name does not fit.
     pub fn intern_within(&mut self, name: JsStr, available: usize) -> HeapResult<Atom> {
-        if let Some(&atom) = self.map.get(&name) {
+        if let Some(atom) = self.lookup(&name) {
             return Ok(atom);
         }
         let cost = self.cost(&name, available);
@@ -472,11 +510,21 @@ impl AtomTable {
         }
         let before = self.table_bytes();
         self.reserve_atom(self.capacity_for_one(available).0)?;
-        self.map.try_reserve(1).map_err(|_| Fault::OUT_OF_MEMORY)?;
-        let payload = name.payload_bytes() + ATOM_RC_BYTES;
-        let name = Rc::new(name);
-        let atom = self.store_name(Rc::clone(&name), TEXT);
-        self.map.insert(name, atom);
+        let places = self.index.places_for_one();
+        if places > self.index.places.len() {
+            let mut larger = Vec::new();
+            larger
+                .try_reserve_exact(places)
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
+            larger.resize(places, NO_ATOM);
+            self.index.places = larger;
+            self.rebuild_index();
+        }
+        let payload = name.payload_bytes();
+        let atom = self.store_name(name, TEXT);
+        if let Some(name) = self.names.get(atom.0 as usize) {
+            self.index.insert(name, atom);
+        }
         let charged = payload + self.table_bytes() - before;
         debug_assert!(charged <= cost, "atom table outgrew its charge");
         self.bytes += charged;
@@ -503,9 +551,9 @@ impl AtomTable {
         }
         self.kinds.truncate(len);
         for name in self.names.drain(len..) {
-            self.bytes -= name.payload_bytes() + ATOM_RC_BYTES;
+            self.bytes -= name.payload_bytes();
         }
-        self.rebuild_map();
+        self.rebuild_index();
     }
 
     /// Accounted bytes of all interned names.
@@ -517,18 +565,16 @@ impl AtomTable {
     #[must_use]
     /// The atom of an ASCII name, for which no string is made.
     pub(crate) fn lookup_ascii(&self, name: &[u8]) -> Option<Atom> {
-        self.map
-            .get(&crate::string::Ascii(name) as &dyn crate::string::Text)
-            .copied()
+        self.index.find(&self.names, Text::Latin1(name))
     }
 
     pub fn lookup(&self, name: &JsStr) -> Option<Atom> {
-        self.map.get(name).copied()
+        self.index.find(&self.names, name.text())
     }
 
     #[must_use]
     pub fn name(&self, atom: Atom) -> Option<&JsStr> {
-        self.names.get(atom.0 as usize).map(|name| &**name)
+        self.names.get(atom.0 as usize)
     }
 
     /// Creates a symbol with the given description, or none. The result is not text, so no
@@ -551,13 +597,13 @@ impl AtomTable {
         let (capacity, growth) = self.capacity_for_one(available);
         let cost = description
             .as_ref()
-            .map_or(0, |name| name.payload_bytes() + ATOM_RC_BYTES)
+            .map_or(0, JsStr::payload_bytes)
             .saturating_add(growth);
         if cost > available {
             return Err(Fault::OUT_OF_MEMORY);
         }
         self.reserve_atom(capacity)?;
-        let name = description.map_or_else(|| Rc::clone(&self.no_name), Rc::new);
+        let name = description.unwrap_or_default();
         let atom = self.store_name(name, kind);
         self.bytes += cost;
         Ok(atom)
@@ -610,16 +656,16 @@ impl AtomTable {
     pub fn register_symbol(&mut self, key: JsStr, atom: Atom, available: usize) -> HeapResult<()> {
         let before = self.table_bytes();
         let (len, capacity) = (self.registry.len(), self.registry.capacity());
-        let growth = table_bytes_after_insert(len, capacity, ATOM_ENTRY_BYTES)
-            - table_bytes(capacity, ATOM_ENTRY_BYTES);
-        if key.payload_bytes() + ATOM_RC_BYTES + growth > available {
+        let growth = table_bytes_after_insert(len, capacity, REGISTRY_ENTRY_BYTES)
+            - table_bytes(capacity, REGISTRY_ENTRY_BYTES);
+        if key.payload_bytes() + growth > available {
             return Err(Fault::OUT_OF_MEMORY);
         }
         self.registry
             .try_reserve(1)
             .map_err(|_| Fault::OUT_OF_MEMORY)?;
-        let payload = key.payload_bytes() + ATOM_RC_BYTES;
-        self.registry.insert(Rc::new(key), atom);
+        let payload = key.payload_bytes();
+        self.registry.insert(key, atom);
         self.bytes += payload + self.table_bytes() - before;
         Ok(())
     }
@@ -7366,14 +7412,17 @@ mod tests {
     #[test]
     fn interning_is_charged_and_stops_exactly_at_the_limit() {
         let mut heap = Heap::new(1 << 20);
+        heap.intern_str("makes room for more").expect("name");
         let name = JsStr::from_str_lossless("fits");
         heap.limit = heap.used_bytes() + heap.atoms.cost(&name, usize::MAX);
         let atom = heap.intern(name).expect("exact fit is accepted");
         assert_eq!(heap.used_bytes(), heap.limit);
         let before = heap.used_bytes();
-        assert_eq!(heap.intern_str("x"), Err(Fault::OUT_OF_MEMORY));
+        let other = "a name with bytes outside its record";
+        assert_eq!(heap.intern_str(other), Err(Fault::OUT_OF_MEMORY));
         assert_eq!(heap.used_bytes(), before, "a rejected name records nothing");
-        assert_eq!(heap.atoms.lookup(&JsStr::from_str_lossless("x")), None);
+        let other = JsStr::from_str_lossless(other);
+        assert_eq!(heap.atoms.lookup(&other), None);
         assert_eq!(
             heap.intern_str("fits"),
             Ok(atom),

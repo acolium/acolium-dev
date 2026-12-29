@@ -496,72 +496,70 @@ fn search_units<T: Copy + Into<u16>, N: Copy + Into<u16>>(
     }
 }
 
-/// What a table of names is searched for: a string, or the bytes of an ASCII name for which no
-/// string is made. Both hash and compare like the string.
-pub(crate) trait Text {
-    fn latin1(&self) -> Option<&[u8]>;
-    fn utf16(&self) -> &[u16];
+/// The text of a string, or an ASCII name for which no string is made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Text<'a> {
+    Latin1(&'a [u8]),
+    Utf16(&'a [u16]),
 }
 
-impl Text for JsStr {
-    fn latin1(&self) -> Option<&[u8]> {
+impl Default for JsStr {
+    fn default() -> Self {
+        Self::Latin1(Latin1::default())
+    }
+}
+
+impl JsStr {
+    #[inline]
+    pub(crate) fn text(&self) -> Text<'_> {
         match self {
-            Self::Latin1(bytes) => Some(bytes),
-            Self::Utf16(_) => None,
+            Self::Latin1(bytes) => Text::Latin1(bytes),
+            Self::Utf16(units) => Text::Utf16(units),
         }
     }
+}
 
-    fn utf16(&self) -> &[u16] {
+impl Text<'_> {
+    /// A hash that depends on the seed of the process. Eight bytes are mixed at a time by folding
+    /// a product of twice their width, because with the step of [`FastHasher`] a script could
+    /// choose blocks that collide whatever the seed is.
+    pub(crate) fn hash(self) -> u64 {
+        #[inline]
+        fn mix(state: u64, block: u64) -> u64 {
+            let product = u128::from(state ^ block) * 0x9e37_79b9_7f4a_7c15;
+            product as u64 ^ (product >> 64) as u64
+        }
+        let seed = hash_seed();
         match self {
-            Self::Latin1(_) => &[],
-            Self::Utf16(units) => units,
+            Self::Latin1(bytes) => {
+                let mut state = mix(seed, bytes.len() as u64);
+                let mut blocks = bytes.chunks_exact(8);
+                for block in &mut blocks {
+                    let block = block.try_into().map_or(0, u64::from_le_bytes);
+                    state = mix(state, block);
+                }
+                let rest = blocks.remainder().iter();
+                let rest = rest.fold(0, |rest, &byte| rest << 8 | u64::from(byte));
+                avalanche(mix(state, rest))
+            }
+            Self::Utf16(units) => {
+                let mut state = mix(seed, !(units.len() as u64));
+                for &unit in units {
+                    state = mix(state, u64::from(unit));
+                }
+                avalanche(state)
+            }
         }
     }
 }
 
-/// An ASCII name.
-pub(crate) struct Ascii<'a>(pub(crate) &'a [u8]);
-
-impl Text for Ascii<'_> {
-    fn latin1(&self) -> Option<&[u8]> {
-        Some(self.0)
-    }
-
-    fn utf16(&self) -> &[u16] {
-        &[]
-    }
-}
-
-impl PartialEq for dyn Text + '_ {
-    fn eq(&self, other: &Self) -> bool {
-        self.latin1() == other.latin1() && self.utf16() == other.utf16()
-    }
-}
-
-impl Eq for dyn Text + '_ {}
-
-impl core::hash::Hash for dyn Text + '_ {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        match self.latin1() {
-            Some(bytes) => bytes.hash(state),
-            None => self.utf16().hash(state),
-        }
-    }
-}
-
-// The same as for `dyn Text`: one kind of string never equals the other, so it is not hashed.
+// One kind of string never equals the other, so it is not hashed.
 impl core::hash::Hash for JsStr {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
             Self::Latin1(bytes) => (**bytes).hash(state),
             Self::Utf16(units) => units.hash(state),
         }
-    }
-}
-
-impl<'a> core::borrow::Borrow<dyn Text + 'a> for std::rc::Rc<JsStr> {
-    fn borrow(&self) -> &(dyn Text + 'a) {
-        &**self
     }
 }
 
