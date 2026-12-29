@@ -1081,6 +1081,21 @@ struct JumpContext {
     open_envs: u32,
 }
 
+/// The name of a function: that of its declaration, or what it was assigned to.
+enum OwnName {
+    Declared(Name),
+    Given(Rc<[u16]>),
+}
+
+impl OwnName {
+    fn is(&self, name: &str) -> bool {
+        match self {
+            Self::Declared(own) => **own == *name,
+            Self::Given(own) => own.iter().copied().eq(name.encode_utf16()),
+        }
+    }
+}
+
 struct FnState {
     /// Whether code reads `this`, or an environment holds it.
     reads_this: bool,
@@ -1092,7 +1107,7 @@ struct FnState {
     arguments_reg: Option<u16>,
     /// The function's name, and whether its body reads `arguments` through it, as in
     /// `f.arguments` inside `f`. The frame then makes an arguments object for that read.
-    own_name: Option<Rc<[u16]>>,
+    own_name: Option<OwnName>,
     reads_own_arguments: bool,
     rest_reg: Option<u16>,
     /// The registers that the frame fills with the implicit `%home` and `%new.target`.
@@ -1309,6 +1324,8 @@ pub struct Compiler<'a> {
     /// of each function back when it is installed.
     templates: Vec<Option<Box<CodeTemplate>>>,
     fns: Vec<FnState>,
+    /// The buffer of the last function's instructions, for the next one.
+    spare_instrs: Vec<Instr>,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
     /// The jumps out of each optional chain being compiled, to the end of the chain.
@@ -1320,6 +1337,9 @@ pub struct Compiler<'a> {
     free_cache: NameCache,
     stack: StackGuard,
 }
+
+/// The most instructions of a function that leaves its buffer to the next one.
+const SPARE_INSTRS: usize = 1024;
 
 /// The code of a compiled unit. Each is in a box for the reason that `Compiler::templates` gives.
 #[allow(clippy::vec_box)]
@@ -1458,6 +1478,7 @@ fn compile_templates(
         templates: vec![None],
         // Most code nests functions no deeper; the records are large.
         fns: Vec::with_capacity(2),
+        spare_instrs: Vec::new(),
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
         pending_eval: None,
@@ -1515,7 +1536,7 @@ impl Compiler<'_> {
             derived_return_jumps: Vec::new(),
             async_generator: false,
             templates: Vec::new(),
-            instrs: Vec::with_capacity(32),
+            instrs: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
             string_constants: FastMap::default(),
@@ -1579,8 +1600,17 @@ impl Compiler<'_> {
                 switches: state.switches.into(),
             })
         });
+        // A long function keeps its buffer, so that its code is not in memory twice.
+        let instrs = if state.instrs.len() < SPARE_INSTRS {
+            let exact = Box::from(state.instrs.as_slice());
+            state.instrs.clear();
+            self.spare_instrs = state.instrs;
+            exact
+        } else {
+            state.instrs.into()
+        };
         CodeTemplate {
-            instrs: state.instrs.into(),
+            instrs,
             constants: state.constants.into(),
             names: state.names.into(),
             children: state.children.into(),

@@ -102,6 +102,35 @@ fn next_template_id() -> u32 {
     NEXT_TEMPLATE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The binding of the destructured parameter at `index`.
+fn pattern_at<'a>(patterns: &[Option<&'a Stmt>], index: usize) -> Option<&'a Stmt> {
+    patterns.get(index).copied().flatten()
+}
+
+/// The names of a parameter list so far. Most lists are short, and need no table.
+#[derive(Default)]
+struct SeenNames<'a> {
+    first: [Option<&'a str>; 8],
+    rest: std::collections::HashSet<&'a str, super::BuildHasherDefault<super::FastHasher>>,
+}
+
+impl<'a> SeenNames<'a> {
+    /// The result is `false` if the name was there.
+    fn insert(&mut self, name: &'a str) -> bool {
+        for place in &mut self.first {
+            match place {
+                Some(seen) if *seen == name => return false,
+                Some(_) => {}
+                None => {
+                    *place = Some(name);
+                    return true;
+                }
+            }
+        }
+        self.rest.insert(name)
+    }
+}
+
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
     SourceError::at(SourceErrorKind::Syntax, message, pos.offset)
 }
@@ -542,11 +571,7 @@ impl Compiler<'_> {
             _ => return,
         };
         let state = self.f();
-        if state
-            .own_name
-            .as_ref()
-            .is_some_and(|own| own.iter().copied().eq(name.encode_utf16()))
-        {
+        if state.own_name.as_ref().is_some_and(|own| own.is(name)) {
             state.reads_own_arguments = true;
         }
     }
@@ -1427,13 +1452,14 @@ impl Compiler<'_> {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
         }
         let mut state = Self::new_fn(captured, base_level, params, is_strict);
+        state.instrs = std::mem::take(&mut self.spare_instrs);
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
         if !is_strict && !function.is_arrow {
             self.f().own_name = match (&function.name, name) {
-                (Some(own), _) => Some(own.encode_utf16().collect::<Vec<u16>>().into()),
-                (None, given) => given.map(Rc::clone),
+                (Some(own), _) => Some(super::OwnName::Declared(Rc::clone(own))),
+                (None, given) => given.map(|name| super::OwnName::Given(Rc::clone(name))),
             };
         }
         if derived {
@@ -1505,7 +1531,10 @@ impl Compiler<'_> {
         // A destructured parameter binds its names in order with the defaults, so it starts the
         // dead zone as a default does.
         let binding_count = parameter_binding_count(function);
-        let mut pattern_of: Vec<Option<&Stmt>> = vec![None; function.params.len() + 1];
+        let mut pattern_of: Vec<Option<&Stmt>> = Vec::new();
+        if binding_count > 0 {
+            pattern_of.resize(function.params.len() + 1, None);
+        }
         for stmt in &whole_body[..binding_count] {
             if let Some(slot) = parameter_binding_index(stmt).and_then(|i| pattern_of.get_mut(i)) {
                 *slot = Some(stmt);
@@ -1513,7 +1542,9 @@ impl Compiler<'_> {
         }
         let default_of = |index: usize| function.defaults.get(index).and_then(Option::as_ref);
         let first_tdz = (0..function.params.len())
-            .position(|index| default_of(index).is_some() || pattern_of[index].is_some())
+            .position(|index| {
+                default_of(index).is_some() || pattern_at(&pattern_of, index).is_some()
+            })
             .unwrap_or(function.params.len());
         let has_defaults = first_tdz < function.params.len() || binding_count > 0;
         let (param_kind, tdz_source) = (BindingKind::Param, Source::Fresh);
@@ -1529,9 +1560,9 @@ impl Compiler<'_> {
             decl.unordered = has_defaults;
             decls.push(decl);
         }
-        let mut seen = super::NameSet::default();
+        let mut seen = SeenNames::default();
         for (position, (name, pos)) in function.params.iter().enumerate().rev() {
-            if !seen.insert(Rc::clone(name)) {
+            if !seen.insert(name) {
                 if function.is_arrow {
                     return Err(syntax("duplicate parameter name", *pos));
                 }
@@ -1551,7 +1582,7 @@ impl Compiler<'_> {
         // until its pattern binds it, and a duplicate is an error in a list that is not simple.
         let pattern_names = parameter_pattern_names(function);
         for (name, pos) in &pattern_names {
-            if !seen.insert(Rc::clone(name)) {
+            if !seen.insert(name) {
                 return Err(syntax("duplicate parameter name", *pos));
             }
             let mut decl = Decl::new(Rc::clone(name), BindingKind::Param, *pos, Source::Fresh);
@@ -1678,7 +1709,7 @@ impl Compiler<'_> {
                 self.store_name(name, *pos, true)?;
             }
             // A destructured parameter binds its names before the next parameter's default.
-            if let Some(binding) = pattern_of[index] {
+            if let Some(binding) = pattern_at(&pattern_of, index) {
                 self.stmt(binding)?;
             }
         }
@@ -1687,7 +1718,7 @@ impl Compiler<'_> {
                 self.emit(Instr::Ldar(rest));
                 self.store_name(name, *pos, true)?;
             }
-            if let Some(binding) = pattern_of[function.params.len()] {
+            if let Some(binding) = pattern_at(&pattern_of, function.params.len()) {
                 self.stmt(binding)?;
             }
             // Every parameter is bound: later reads need no dead-zone check.

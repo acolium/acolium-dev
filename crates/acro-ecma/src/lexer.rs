@@ -164,15 +164,16 @@ pub struct Lexer<'a> {
 struct RecentNames(Vec<Option<Rc<str>>>);
 
 impl RecentNames {
-    const PLACES: usize = 64;
-
-    fn get(&mut self, word: &str) -> Rc<str> {
+    /// `length` is that of the source: a short one has few names.
+    fn get(&mut self, word: &str, length: usize) -> Rc<str> {
         if self.0.is_empty() {
-            self.0.resize(Self::PLACES, None);
+            let places = if length < 256 { 8 } else { 64 };
+            self.0 = vec![None; places];
         }
         let mix = |hash: u32, &byte: &u8| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
         let hash = word.as_bytes().iter().fold(0x811c_9dc5, mix);
-        let place = &mut self.0[(hash ^ hash >> 16) as usize % Self::PLACES];
+        let places = self.0.len();
+        let place = &mut self.0[(hash ^ hash >> 16) as usize & (places - 1)];
         match place {
             Some(name) if **name == *word => Rc::clone(name),
             _ => Rc::clone(place.insert(word.into())),
@@ -608,7 +609,7 @@ impl<'a> Lexer<'a> {
         if let Some(keyword) = keyword(word) {
             return Ok(Tok::Keyword(keyword));
         }
-        Ok(Tok::Ident(self.names.get(word)))
+        Ok(Tok::Ident(self.names.get(word, self.source.len())))
     }
 
     /// The character that a `\u` escape spells: four hex digits, or a code point in braces.

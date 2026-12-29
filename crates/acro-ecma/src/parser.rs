@@ -240,6 +240,26 @@ struct Params {
     patterns: Vec<(Pattern, Name, Pos)>,
 }
 
+impl Params {
+    fn add(&mut self, name: (Name, Pos), default: Option<Expr>) {
+        // The list of defaults stays empty as long as there is none.
+        if default.is_some() || !self.defaults.is_empty() {
+            self.defaults.resize_with(self.names.len(), || None);
+            self.defaults.push(default);
+        }
+        add(&mut self.names, name);
+    }
+}
+
+/// Adds `item` to a list of the tree. Most lists have one item, and a vector starts with room for
+/// four.
+fn add<T>(list: &mut Vec<T>, item: T) {
+    if list.capacity() == 0 {
+        list.reserve_exact(1);
+    }
+    list.push(item);
+}
+
 /// A list of the tree without the room that it has left over from growing. Most lists are short,
 /// and a vector starts with room for four.
 fn exact<T>(mut list: Vec<T>) -> Vec<T> {
@@ -1421,7 +1441,8 @@ impl<'a> Parser<'a> {
             if self.at(&Tok::Eof) {
                 return Err(self.syntax("expected '}'"));
             }
-            body.push(self.statement()?);
+            let statement = self.statement()?;
+            add(&mut body, statement);
         }
         Ok(exact(body))
     }
@@ -2099,20 +2120,19 @@ impl<'a> Parser<'a> {
                 if is_rest {
                     params.rest = Some((Rc::clone(&hidden), pos));
                 } else {
-                    params.names.push((Rc::clone(&hidden), pos));
-                    params.defaults.push(default);
+                    params.add((Rc::clone(&hidden), pos), default);
                 }
                 params.patterns.push((pattern, hidden, pos));
             } else if is_rest {
                 params.rest = Some(self.identifier()?);
             } else {
-                params.names.push(self.identifier()?);
+                let name = self.identifier()?;
                 let default = if self.eat_punct(P::Assign) {
                     Some(self.assignment(true)?)
                 } else {
                     None
                 };
-                params.defaults.push(default);
+                params.add(name, default);
             }
             if is_rest {
                 if !self.at_punct(P::RParen) {
@@ -2126,11 +2146,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_punct(P::RParen, "expected ')'")?;
         params.names = exact(params.names);
-        params.defaults = if params.defaults.iter().all(Option::is_none) {
-            Vec::new()
-        } else {
-            exact(params.defaults)
-        };
+        params.defaults = exact(params.defaults);
         Ok(params)
     }
 
@@ -3132,9 +3148,11 @@ impl<'a> Parser<'a> {
         let mut args = Vec::new();
         while !self.at_punct(P::RParen) {
             if self.eat_punct(P::Ellipsis) {
-                args.push(Expr::Spread(Box::new(self.assignment(true)?)));
+                let spread = Expr::Spread(Box::new(self.assignment(true)?));
+                add(&mut args, spread);
             } else {
-                args.push(self.assignment(true)?);
+                let argument = self.assignment(true)?;
+                add(&mut args, argument);
             }
             if !self.eat_punct(P::Comma) {
                 break;

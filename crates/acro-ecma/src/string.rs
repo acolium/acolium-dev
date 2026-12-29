@@ -210,6 +210,9 @@ impl JsStr {
     #[must_use]
     pub fn to_rust_string(&self) -> String {
         match self {
+            Self::Latin1(bytes) if bytes.is_ascii() => {
+                String::from_utf8(bytes.to_vec()).unwrap_or_default()
+            }
             Self::Latin1(bytes) => bytes.iter().map(|&byte| char::from(byte)).collect(),
             Self::Utf16(units) => char::decode_utf16(units.iter().copied())
                 .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
