@@ -59,8 +59,6 @@ pub const NESTING_TOO_DEEP: &str = "nesting too deep";
 const EOF_TOKEN: Token = Token {
     tok: Tok::Eof,
     newline_before: false,
-    line: 0,
-    column: 0,
     start: 0,
     end: 0,
     legacy: false,
@@ -320,7 +318,7 @@ struct PrivateScope {
 /// sequence evaluates the same and is not a function definition.
 fn unnamed_if(parenthesized: bool, value: Expr) -> Expr {
     if parenthesized {
-        Expr::Sequence(vec![value])
+        Expr::Sequence(Box::new([value]))
     } else {
         value
     }
@@ -575,6 +573,17 @@ impl<'a> Parser<'a> {
     /// Parses the code of a direct eval, which may use what `context` allows and, when
     /// `private_names` is given, the private names of the class bodies around the call.
     pub fn parse_eval(
+        self,
+        strict: bool,
+        context: EvalContext,
+        private_names: Option<Vec<Name>>,
+    ) -> PResult<Vec<Stmt>> {
+        let text = self.lexer.text();
+        self.parse_code(strict, context, private_names)
+            .map_err(|error| error.placed(text))
+    }
+
+    fn parse_code(
         mut self,
         strict: bool,
         context: EvalContext,
@@ -641,9 +650,7 @@ impl<'a> Parser<'a> {
                     let eof = Token {
                         tok: Tok::Eof,
                         newline_before: false,
-                        line: error.line,
-                        column: error.column,
-                        start: 0,
+                        start: error.column,
                         end: 0,
                         legacy: false,
                         escaped: false,
@@ -675,8 +682,6 @@ impl<'a> Parser<'a> {
     fn pos(&self) -> Pos {
         let token = self.current();
         Pos {
-            line: token.line,
-            column: token.column,
             offset: token.start,
         }
     }
@@ -817,13 +822,7 @@ impl<'a> Parser<'a> {
     }
 
     fn error_at(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {
-        let token = self.current();
-        SourceError {
-            kind,
-            message,
-            line: token.line,
-            column: token.column,
-        }
+        SourceError::at(kind, message, self.current().start)
     }
 
     /// Reads a regular expression literal. The lexer read its slash as an operator, so the
@@ -883,8 +882,7 @@ impl<'a> Parser<'a> {
     fn tagged_chunk(&mut self, after: &Token) -> Result<TemplateChunk, SourceError> {
         self.ahead.clear();
         self.lex_error = None;
-        self.lexer
-            .reset_to(after.start + 1, after.line, after.column + 1);
+        self.lexer.reset_to(after.start + 1);
         let chunk = self.lexer.scan_tagged_template()?;
         self.prev_end = self.lexer.offset();
         self.exhausted = false;
@@ -897,8 +895,7 @@ impl<'a> Parser<'a> {
     fn template_chunk(&mut self, after: &Token) -> Result<(Vec<u16>, bool), SourceError> {
         self.ahead.clear();
         self.lex_error = None;
-        self.lexer
-            .reset_to(after.start + 1, after.line, after.column + 1);
+        self.lexer.reset_to(after.start + 1);
         let chunk = self.lexer.scan_template()?;
         self.prev_end = self.lexer.offset();
         self.exhausted = false;
@@ -912,7 +909,7 @@ impl<'a> Parser<'a> {
         // A lookahead past the slash may have lexed the body as tokens and failed; that error
         // belongs to the tokens the body was never meant to be.
         self.lex_error = None;
-        self.lexer.reset_to(token.start, token.line, token.column);
+        self.lexer.reset_to(token.start);
         let (pattern, flags) = self.lexer.scan_regex()?;
         self.prev_end = self.lexer.offset();
         self.exhausted = false;
@@ -1346,12 +1343,11 @@ impl<'a> Parser<'a> {
             .iter()
             .find(|(name, _)| lexical.iter().any(|(bound, _)| bound == name))
         {
-            Some((_, pos)) => Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "a var declaration conflicts with a lexical loop binding",
-                line: pos.line,
-                column: pos.column,
-            }),
+            Some((_, pos)) => Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "a var declaration conflicts with a lexical loop binding",
+                pos.offset,
+            )),
             None => Ok(()),
         }
     }
@@ -1834,12 +1830,11 @@ impl<'a> Parser<'a> {
                 param.bound_names(&mut names);
                 let lexical = crate::compiler::lexical_names(&handler);
                 if names.iter().any(|(name, _)| lexical.contains(name)) {
-                    return Err(SourceError {
-                        kind: SourceErrorKind::Syntax,
-                        message: "a catch parameter is redeclared in its block",
-                        line: pos.line,
-                        column: pos.column,
-                    });
+                    return Err(SourceError::at(
+                        SourceErrorKind::Syntax,
+                        "a catch parameter is redeclared in its block",
+                        pos.offset,
+                    ));
                 }
             }
             (param, Some(handler))
@@ -2366,7 +2361,7 @@ impl<'a> Parser<'a> {
         while self.eat_punct(P::Comma) {
             items.push(self.assignment(allow_in)?);
         }
-        Ok(Expr::Sequence(items))
+        Ok(Expr::Sequence(items.into()))
     }
 
     fn arrow_ahead(&mut self) -> bool {
@@ -2389,8 +2384,7 @@ impl<'a> Parser<'a> {
     fn drop_ahead(&mut self, index: usize) {
         self.ahead.truncate(index + 1);
         if let Some(token) = self.ahead.get(index) {
-            let column = token.column + (token.end - token.start);
-            self.lexer.reset_to(token.end, token.line, column);
+            self.lexer.reset_to(token.end);
         }
         self.lex_error = None;
         self.exhausted = false;
@@ -2411,7 +2405,7 @@ impl<'a> Parser<'a> {
             return self.lexer.scan_tagged_template().ok().map(|chunk| chunk.2);
         }
         let token = self.ahead.get(index)?;
-        self.lexer.reset_to(token.start, token.line, token.column);
+        self.lexer.reset_to(token.start);
         self.lexer.scan_regex().ok().map(|_| true)
     }
 
@@ -2977,11 +2971,7 @@ impl<'a> Parser<'a> {
         let consequent = self.assignment(true)?;
         self.expect_punct(P::Colon, "expected ':'")?;
         let alternate = self.assignment(allow_in)?;
-        Ok(Expr::Conditional(
-            Box::new(test),
-            Box::new(consequent),
-            Box::new(alternate),
-        ))
+        Ok(Expr::Conditional(Box::new((test, consequent, alternate))))
     }
 
     fn logical_or(&mut self, allow_in: bool) -> PResult<Expr> {
@@ -3177,10 +3167,10 @@ impl<'a> Parser<'a> {
                     self.advance();
                     if self.at_punct(P::Hash) {
                         let name = self.private_reference()?;
-                        expr = Expr::PrivateMember(Box::new(expr), name);
+                        expr = Expr::PrivateMember(Box::new((expr, name)));
                     } else {
                         let name = self.property_name()?;
-                        expr = Expr::Member(Box::new(expr), name);
+                        expr = Expr::Member(Box::new((expr, name)));
                     }
                 }
                 Tok::Punct(P::LBracket) => {
@@ -3222,11 +3212,11 @@ impl<'a> Parser<'a> {
                         }
                         Tok::Punct(P::Hash) => {
                             let name = self.private_reference()?;
-                            Expr::OptPrivateMember(Box::new(expr), name)
+                            Expr::OptPrivateMember(Box::new((expr, name)))
                         }
                         _ => {
                             let name = self.property_name()?;
-                            Expr::OptMember(Box::new(expr), name)
+                            Expr::OptMember(Box::new((expr, name)))
                         }
                     };
                 }
@@ -3378,10 +3368,10 @@ impl<'a> Parser<'a> {
                     self.advance();
                     if self.at_punct(P::Hash) {
                         let name = self.private_reference()?;
-                        expr = Expr::PrivateMember(Box::new(expr), name);
+                        expr = Expr::PrivateMember(Box::new((expr, name)));
                     } else {
                         let name = self.property_name()?;
-                        expr = Expr::Member(Box::new(expr), name);
+                        expr = Expr::Member(Box::new((expr, name)));
                     }
                 }
                 Tok::Punct(P::LBracket) => {
@@ -3603,7 +3593,7 @@ impl<'a> Parser<'a> {
         if unpatternable {
             self.unpatternable.push(literal_start);
         }
-        Ok(Expr::Array(exact(items), comma_after_rest))
+        Ok(Expr::Array(items.into(), comma_after_rest))
     }
 
     /// A property name: an identifier or keyword, a string, a number, or `[expression]`.
@@ -3656,44 +3646,39 @@ impl<'a> Parser<'a> {
 
     fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
         if name == crate::ast::IMPORT_META {
-            return Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "'import.meta' is not a valid assignment target",
-                line: pos.line,
-                column: pos.column,
-            });
+            return Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "'import.meta' is not a valid assignment target",
+                pos.offset,
+            ));
         }
         if name == "await" && self.await_reserved_here() {
-            return Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "'await' is not a valid identifier here",
-                line: pos.line,
-                column: pos.column,
-            });
+            return Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "'await' is not a valid identifier here",
+                pos.offset,
+            ));
         }
         if name == "enum" {
-            return Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "'enum' is a reserved word",
-                line: pos.line,
-                column: pos.column,
-            });
+            return Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "'enum' is a reserved word",
+                pos.offset,
+            ));
         }
         if self.strict && Self::is_strict_reserved(name) {
-            return Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "a reserved word may not be a binding name in strict code",
-                line: pos.line,
-                column: pos.column,
-            });
+            return Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "a reserved word may not be a binding name in strict code",
+                pos.offset,
+            ));
         }
         if self.strict && (name == "eval" || name == "arguments") {
-            return Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "'eval' and 'arguments' may not be bound or assigned in strict code",
-                line: pos.line,
-                column: pos.column,
-            });
+            return Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "'eval' and 'arguments' may not be bound or assigned in strict code",
+                pos.offset,
+            ));
         }
         Ok(())
     }
@@ -3786,10 +3771,10 @@ impl<'a> Parser<'a> {
                     }
                     let name: Name = Rc::from(format!("#{}", self.property_name()?));
                     self.note_private_reference(&name, at)?;
-                    expr = Expr::PrivateMember(Box::new(expr), name);
+                    expr = Expr::PrivateMember(Box::new((expr, name)));
                 } else {
                     let name = self.property_name()?;
-                    expr = Expr::Member(Box::new(expr), name);
+                    expr = Expr::Member(Box::new((expr, name)));
                 }
             }
             if self.at_punct(P::LParen) {
@@ -3827,12 +3812,11 @@ impl<'a> Parser<'a> {
                 scope.referenced.push((Rc::clone(name), pos));
                 Ok(())
             }
-            None => Err(SourceError {
-                kind: SourceErrorKind::Syntax,
-                message: "a private name is only valid inside a class body",
-                line: pos.line,
-                column: pos.column,
-            }),
+            None => Err(SourceError::at(
+                SourceErrorKind::Syntax,
+                "a private name is only valid inside a class body",
+                pos.offset,
+            )),
         }
     }
 
@@ -3849,12 +3833,11 @@ impl<'a> Parser<'a> {
             match self.private_scopes.last_mut() {
                 Some(outer) => outer.referenced.push((name, pos)),
                 None => {
-                    return Err(SourceError {
-                        kind: SourceErrorKind::Syntax,
-                        message: "undeclared private name",
-                        line: pos.line,
-                        column: pos.column,
-                    });
+                    return Err(SourceError::at(
+                        SourceErrorKind::Syntax,
+                        "undeclared private name",
+                        pos.offset,
+                    ));
                 }
             }
         }
@@ -4519,7 +4502,7 @@ impl<'a> Parser<'a> {
         if unpatternable {
             self.unpatternable.push(literal_start);
         }
-        Ok(Expr::Object(exact(properties), comma_after_rest))
+        Ok(Expr::Object(properties.into(), comma_after_rest))
     }
 }
 
@@ -4585,7 +4568,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
             PropKey::Named(name) | PropKey::Private(name) => Some(Rc::clone(name)),
             PropKey::Computed(_) | PropKey::Spread => None,
         };
-        let read = || Expr::PrivateMember(Box::new(Expr::This(pos)), Rc::clone(&storage));
+        let read = || Expr::PrivateMember(Box::new((Expr::This(pos), Rc::clone(&storage))));
         let value: Name = Rc::from("value");
         let accessor = |setter: bool, params: Vec<(Name, Pos)>, body: Vec<Stmt>| Expr::Accessor {
             setter,

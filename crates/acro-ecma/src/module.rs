@@ -287,7 +287,7 @@ impl Vm {
         let templates = match compiled {
             Ok(templates) => templates,
             Err(crate::compiler::CompileError::Source(error)) => {
-                return Err(self.source_error(&error));
+                return Err(self.source_error(&error.placed(text)));
             }
             Err(crate::compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
             Err(crate::compiler::CompileError::Interrupted(reason)) => {
@@ -342,11 +342,7 @@ impl Vm {
             request: None,
             import_name: None,
             local: Some(Rc::from("default")),
-            pos: ast::Pos {
-                line: 1,
-                column: 1,
-                offset: 0,
-            },
+            pos: ast::Pos { offset: 0 },
         }];
         record.env = Value::object(env);
         record.async_order = AsyncOrder::Done;

@@ -62,12 +62,11 @@ const BOUND_EVAL_CALL: &str = "%eval-call";
 const MODULE_ID: &str = "%module";
 
 fn too_large(pos: Pos) -> SourceError {
-    SourceError {
-        kind: SourceErrorKind::Unsupported,
-        message: "function too large",
-        line: pos.line,
-        column: pos.column,
-    }
+    SourceError::at(
+        SourceErrorKind::Unsupported,
+        "function too large",
+        pos.offset,
+    )
 }
 
 // ---------------------------------------------------------------------- free-name analysis
@@ -512,10 +511,8 @@ impl FreeNames<'_> {
                     self.reference(&Rc::from(INITIALIZER));
                     expr.push_children(&mut pending);
                 }
-                Expr::PrivateMember(..) | Expr::OptPrivateMember(..) => {
-                    if let Expr::PrivateMember(_, name) | Expr::OptPrivateMember(_, name) = expr {
-                        self.reference(name);
-                    }
+                Expr::PrivateMember(member) | Expr::OptPrivateMember(member) => {
+                    self.reference(&member.1);
                     expr.push_children(&mut pending);
                 }
                 Expr::PrivateName(name) => self.reference(name),
@@ -1490,11 +1487,7 @@ fn compile_templates(
         .collect()
 }
 
-const ORIGIN: Pos = Pos {
-    line: 1,
-    column: 1,
-    offset: 0,
-};
+const ORIGIN: Pos = Pos { offset: 0 };
 
 impl Compiler<'_> {
     fn f(&mut self) -> &mut FnState {
@@ -1705,12 +1698,11 @@ impl Compiler<'_> {
             None => Ok(()),
             Some(reason) => {
                 self.interrupted = Some(reason);
-                Err(SourceError {
-                    kind: SourceErrorKind::Unsupported,
-                    message: "compilation interrupted",
-                    line: pos.line,
-                    column: pos.column,
-                })
+                Err(SourceError::at(
+                    SourceErrorKind::Unsupported,
+                    "compilation interrupted",
+                    pos.offset,
+                ))
             }
         }
     }
@@ -1722,12 +1714,7 @@ impl Compiler<'_> {
             .intern_within(JsStr::from_str_lossless(name), available)
             .map_err(|_| {
                 self.out_of_memory = true;
-                SourceError {
-                    kind: SourceErrorKind::Unsupported,
-                    message: "out of memory",
-                    line: pos.line,
-                    column: pos.column,
-                }
+                SourceError::at(SourceErrorKind::Unsupported, "out of memory", pos.offset)
             })
     }
 
@@ -1850,12 +1837,11 @@ impl Compiler<'_> {
     }
 
     fn redeclaration(pos: Pos) -> SourceError {
-        SourceError {
-            kind: SourceErrorKind::Syntax,
-            message: "identifier has already been declared",
-            line: pos.line,
-            column: pos.column,
-        }
+        SourceError::at(
+            SourceErrorKind::Syntax,
+            "identifier has already been declared",
+            pos.offset,
+        )
     }
 
     /// Opens a scope declaring `bindings`, placing captured names in a new environment.
@@ -1998,12 +1984,11 @@ impl Compiler<'_> {
                     Loc::Global => Ok(Resolved::Global),
                     Loc::Script(slot) => Ok(Resolved::Script { slot, check }),
                     Loc::Import(cell) => Ok(Resolved::Import(cell)),
-                    _ => Err(SourceError {
-                        kind: SourceErrorKind::Syntax,
-                        message: "internal compiler error: uncaptured outer binding",
-                        line: pos.line,
-                        column: pos.column,
-                    }),
+                    _ => Err(SourceError::at(
+                        SourceErrorKind::Syntax,
+                        "internal compiler error: uncaptured outer binding",
+                        pos.offset,
+                    )),
                 };
                 if !same_fn && matches!(binding.loc, Loc::Env { .. }) {
                     // All intermediate closures must carry this environment:

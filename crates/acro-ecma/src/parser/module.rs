@@ -12,7 +12,12 @@ use crate::lexer::{Kw, P, Tok};
 impl Parser<'_> {
     /// Parses a Module. Module code is strict, `await` is reserved in it, and its top level may
     /// await (ECMA-262 16.2.1.6 ParseModule).
-    pub fn parse_module(mut self) -> PResult<Module> {
+    pub fn parse_module(self) -> PResult<Module> {
+        let text = self.lexer.text();
+        self.parse_module_code().map_err(|error| error.placed(text))
+    }
+
+    fn parse_module_code(mut self) -> PResult<Module> {
         // The first token was scanned as script code; scan it again as module code.
         self.lexer.restart_as_module();
         self.ahead.clear();
@@ -567,10 +572,5 @@ impl Parser<'_> {
 }
 
 fn error_at(pos: Pos, message: &'static str) -> crate::error::SourceError {
-    crate::error::SourceError {
-        kind: crate::error::SourceErrorKind::Syntax,
-        message,
-        line: pos.line,
-        column: pos.column,
-    }
+    crate::error::SourceError::at(crate::error::SourceErrorKind::Syntax, message, pos.offset)
 }

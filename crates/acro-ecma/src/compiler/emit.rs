@@ -103,12 +103,7 @@ fn next_template_id() -> u32 {
 }
 
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
-    SourceError {
-        kind: SourceErrorKind::Syntax,
-        message,
-        line: pos.line,
-        column: pos.column,
-    }
+    SourceError::at(SourceErrorKind::Syntax, message, pos.offset)
 }
 
 impl Compiler<'_> {
@@ -386,12 +381,11 @@ impl Compiler<'_> {
         }
         if !eval_vars.is_empty() {
             let Some(holder) = scope.eval_vars.clone() else {
-                return Err(SourceError {
-                    kind: SourceErrorKind::Unsupported,
-                    message: "eval code cannot declare a var here",
-                    line: 1,
-                    column: 1,
-                });
+                return Err(SourceError::at(
+                    SourceErrorKind::Unsupported,
+                    "eval code cannot declare a var here",
+                    0,
+                ));
             };
             let object = self.temp(ORIGIN)?;
             self.load_binding_raw(&holder, ORIGIN)?;
@@ -542,8 +536,10 @@ impl Compiler<'_> {
     /// Notes a read of `object.arguments` where `object` is named like the function being
     /// compiled.
     fn note_own_arguments(&mut self, object: &Expr) {
-        let (Expr::Ident(name, _) | Expr::Member(_, name)) = object else {
-            return;
+        let name = match object {
+            Expr::Ident(name, _) => name,
+            Expr::Member(member) => &member.1,
+            _ => return,
         };
         let state = self.f();
         if state
@@ -910,7 +906,8 @@ impl Compiler<'_> {
     /// a member expression, or undefined (DecoratorEvaluation).
     fn decorator(&mut self, decorator: &Expr, function: Reg, receiver: Reg) -> CResult<()> {
         match decorator {
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(receiver));
                 let name = self.name_slot(name, ORIGIN)?;
@@ -921,7 +918,8 @@ impl Compiler<'_> {
                     ic,
                 });
             }
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(receiver));
                 self.load_name(name, ORIGIN)?;
@@ -1371,12 +1369,11 @@ impl Compiler<'_> {
                 continue;
             }
             let Resolved::Env { depth: 0, slot, .. } = self.resolve(name, *pos)? else {
-                return Err(SourceError {
-                    kind: SourceErrorKind::Syntax,
-                    message: "internal compiler error: unmapped parameter",
-                    line: pos.line,
-                    column: pos.column,
-                });
+                return Err(SourceError::at(
+                    SourceErrorKind::Syntax,
+                    "internal compiler error: unmapped parameter",
+                    pos.offset,
+                ));
             };
             self.emit(Instr::MapArgument {
                 arguments,
@@ -2315,13 +2312,15 @@ impl Compiler<'_> {
                 });
                 super_base = Some(home_reg);
             }
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(obj));
                 self.load_name(name, pos)?;
                 self.emit(Instr::Star(key));
             }
-            Expr::Member(object, _) => {
+            Expr::Member(member) => {
+                let (object, _) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(obj));
             }
@@ -2349,7 +2348,8 @@ impl Compiler<'_> {
             Expr::PrivateMember(..) => {
                 self.emit(Instr::SetPrivate { obj, key });
             }
-            Expr::Member(_, name) => {
+            Expr::Member(member) => {
+                let (_, name) = &**member;
                 let name = self.name_slot(name, pos)?;
                 let ic = self.ic(pos)?;
                 self.emit(Instr::SetNamed { obj, name, ic });
@@ -2372,7 +2372,8 @@ impl Compiler<'_> {
         let value = self.temp(pos)?;
         self.emit(Instr::Star(value));
         match target {
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 let obj = self.temp(pos)?;
                 self.emit(Instr::Star(obj));
@@ -2382,7 +2383,8 @@ impl Compiler<'_> {
                 self.emit(Instr::Ldar(value));
                 self.emit(Instr::SetPrivate { obj, key });
             }
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 let obj = self.temp(pos)?;
                 self.emit(Instr::Star(obj));
@@ -2587,12 +2589,11 @@ impl Compiler<'_> {
             }
             Stmt::With(object, body, pos) => {
                 if self.f().is_strict {
-                    return Err(SourceError {
-                        kind: SourceErrorKind::Syntax,
-                        message: "strict mode code may not include a with statement",
-                        line: pos.line,
-                        column: pos.column,
-                    });
+                    return Err(SourceError::at(
+                        SourceErrorKind::Syntax,
+                        "strict mode code may not include a with statement",
+                        pos.offset,
+                    ));
                 }
                 self.expr(object)?;
                 self.emit(Instr::ToObject);
@@ -3141,7 +3142,8 @@ impl Compiler<'_> {
             ForInTarget::Destructure(pattern) => self.bind_pattern_mode(pattern, ORIGIN, false)?,
             ForInTarget::Target(Expr::Ident(name, pos)) => self.store_name(name, *pos, false)?,
             ForInTarget::Target(call @ Expr::Call(_)) => self.assign_to_call(call)?,
-            ForInTarget::Target(Expr::Member(object, name)) => {
+            ForInTarget::Target(Expr::Member(member)) => {
+                let (object, name) = &**member;
                 let mark = self.f().next_reg;
                 let key = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(key));
@@ -3154,7 +3156,8 @@ impl Compiler<'_> {
                 self.emit(Instr::SetNamed { obj, name, ic });
                 self.release(mark);
             }
-            ForInTarget::Target(Expr::PrivateMember(object, name)) => {
+            ForInTarget::Target(Expr::PrivateMember(member)) => {
+                let (object, name) = &**member;
                 let mark = self.f().next_reg;
                 let key = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(key));
@@ -3614,7 +3617,8 @@ impl Compiler<'_> {
     /// 15.10.2 HasCallInTailPosition) become tail calls, each followed by its own return.
     fn tail_return(&mut self, value: &Expr) -> CResult<()> {
         match value {
-            Expr::Conditional(test, consequent, alternate) => {
+            Expr::Conditional(parts) => {
+                let (test, consequent, alternate) = &**parts;
                 let to_else = self.branch_unless(test)?;
                 self.tail_return(consequent)?;
                 let else_pc = self.pc();
@@ -4360,7 +4364,8 @@ impl Compiler<'_> {
             }
             Expr::Binary(..) => self.binary_chain(expr)?,
             Expr::Logical(..) => self.logical_chain(expr)?,
-            Expr::Conditional(test, consequent, alternate) => {
+            Expr::Conditional(parts) => {
+                let (test, consequent, alternate) = &**parts;
                 let to_else = self.branch_unless(test)?;
                 self.expr(consequent)?;
                 let to_end = self.emit(Instr::Jump(0));
@@ -4429,7 +4434,8 @@ impl Compiler<'_> {
                 self.emit(Instr::Ldar(keep));
                 self.release(keep);
             }
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 let obj = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(obj));
@@ -4591,7 +4597,8 @@ impl Compiler<'_> {
                     self.expr(item)?;
                 }
             }
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 if &**name == ARGUMENTS {
                     self.note_own_arguments(object);
                 }
@@ -4657,7 +4664,8 @@ impl Compiler<'_> {
                 let args: Vec<&Expr> = call.args.iter().collect();
                 self.call_with(&call.callee, &args, call.pos, false, true)?;
             }
-            Expr::OptMember(object, name) => {
+            Expr::OptMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 let obj = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(obj));
@@ -4667,7 +4675,8 @@ impl Compiler<'_> {
                 self.emit(Instr::GetNamed { obj, name, ic });
                 self.release(obj);
             }
-            Expr::OptPrivateMember(object, name) => {
+            Expr::OptPrivateMember(member) => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 let obj = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(obj));
@@ -4804,10 +4813,13 @@ impl Compiler<'_> {
                     let target = self.temp(ORIGIN)?;
                     self.chain_exits.push(Vec::new());
                     let (object, key) = match &**inner {
-                        Expr::OptMember(object, name) | Expr::Member(object, name) => {
+                        Expr::OptMember(member) | Expr::Member(member) => {
+                            let (object, name) = &**member;
                             (object, Err(name))
                         }
-                        Expr::OptIndex(object, key) | Expr::Index(object, key) => (object, Ok(key)),
+                        Expr::OptIndex(object, key) | Expr::Index(object, key) => {
+                            (&**object, Ok(key))
+                        }
                         _ => return Err(syntax("invalid delete of an optional chain", ORIGIN)),
                     };
                     self.expr(object)?;
@@ -4835,7 +4847,8 @@ impl Compiler<'_> {
                     self.release(mark);
                     return Ok(());
                 }
-                Expr::Member(object, name) => {
+                Expr::Member(member) => {
+                    let (object, name) = &**member;
                     let mark = self.f().next_reg;
                     let target = self.temp(ORIGIN)?;
                     self.expr(object)?;
@@ -4957,7 +4970,8 @@ impl Compiler<'_> {
         }
         let step = if increment { Instr::Inc } else { Instr::Dec };
         match target {
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 let mark = self.f().next_reg;
                 let (obj, _) = self.operand(object, &[])?;
                 self.load_name(name, ORIGIN)?;
@@ -5050,7 +5064,8 @@ impl Compiler<'_> {
                     self.release(object);
                 }
             }
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 let (obj, obj_temp) = self.operand(object, &[])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 let get_ic = self.ic(ORIGIN)?;
@@ -5135,7 +5150,8 @@ impl Compiler<'_> {
                 let end = self.pc();
                 self.patch(keep, end);
             }
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 let (obj, obj_temp) = self.operand(object, &[value])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 let ic = self.ic(ORIGIN)?;
@@ -5167,7 +5183,8 @@ impl Compiler<'_> {
                 self.patch(keep, end);
                 self.release(mark);
             }
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 let mark = self.f().next_reg;
                 let (obj, _) = self.operand(object, &[value])?;
                 self.load_name(name, ORIGIN)?;
@@ -5260,7 +5277,8 @@ impl Compiler<'_> {
             return self.assign_to_call(target);
         }
         match target {
-            Expr::PrivateMember(object, name) => {
+            Expr::PrivateMember(member) => {
+                let (object, name) = &**member;
                 let mark = self.f().next_reg;
                 let (obj, _) = self.operand(object, &[value])?;
                 self.load_name(name, ORIGIN)?;
@@ -5351,7 +5369,8 @@ impl Compiler<'_> {
                     self.release(object);
                 }
             }
-            Expr::Member(object, name) => {
+            Expr::Member(member) => {
+                let (object, name) = &**member;
                 let (obj, obj_temp) = self.operand(object, &[value])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 if let Some(op) = op {
@@ -5494,7 +5513,8 @@ impl Compiler<'_> {
         let window = self.temps(window_size, pos)?;
         let mut receiver = false;
         match callee {
-            Expr::Member(object, name) if !construct => {
+            Expr::Member(member) if !construct => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(window));
                 let name = self.name_slot(name, pos)?;
@@ -5515,7 +5535,8 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }
-            Expr::PrivateMember(object, name) if !construct => {
+            Expr::PrivateMember(member) if !construct => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(window));
                 self.load_name(name, pos)?;
@@ -5526,7 +5547,8 @@ impl Compiler<'_> {
                 self.release(key);
                 receiver = true;
             }
-            Expr::OptMember(object, name) if !construct => {
+            Expr::OptMember(member) if !construct => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(window));
                 self.short_circuit_if_nullish();
@@ -5549,7 +5571,8 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }
-            Expr::OptPrivateMember(object, name) if !construct => {
+            Expr::OptPrivateMember(member) if !construct => {
+                let (object, name) = &**member;
                 self.expr(object)?;
                 self.emit(Instr::Star(window));
                 self.short_circuit_if_nullish();
@@ -5579,7 +5602,8 @@ impl Compiler<'_> {
                 self.chain_exits.push(Vec::new());
                 let optional_link = is_optional_link(inner);
                 match &**inner {
-                    Expr::OptPrivateMember(object, name) | Expr::PrivateMember(object, name) => {
+                    Expr::OptPrivateMember(member) | Expr::PrivateMember(member) => {
+                        let (object, name) = &**member;
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
                         if optional_link {
@@ -5591,7 +5615,8 @@ impl Compiler<'_> {
                         self.emit(Instr::GetPrivate { obj: window, key });
                         self.release(key);
                     }
-                    Expr::OptMember(object, name) | Expr::Member(object, name) => {
+                    Expr::OptMember(member) | Expr::Member(member) => {
+                        let (object, name) = &**member;
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
                         if optional_link {

@@ -19,6 +19,45 @@ pub struct SourceError {
     pub column: u32,
 }
 
+impl SourceError {
+    /// An error at a byte offset of the source. Until [`SourceError::placed`] has the source to
+    /// look for the lines, its line is zero and its column is the offset.
+    pub(crate) fn at(kind: SourceErrorKind, message: &'static str, offset: u32) -> Self {
+        Self {
+            kind,
+            message,
+            line: 0,
+            column: offset,
+        }
+    }
+
+    /// The error with its line and column in `source`.
+    pub(crate) fn placed(mut self, source: &str) -> Self {
+        if self.line != 0 {
+            return self;
+        }
+        let mut offset = source.len().min(self.column as usize);
+        while !source.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let before = &source[..offset];
+        let ends = |(at, character): (usize, char)| match character {
+            // The two characters of a CRLF end one line.
+            '\r' => !source[at + 1..].starts_with('\n'),
+            '\n' | '\u{2028}' | '\u{2029}' => true,
+            _ => false,
+        };
+        self.line = 1 + before.char_indices().filter(|&next| ends(next)).count() as u32;
+        let line_start = before
+            .char_indices()
+            .rev()
+            .find(|&next| ends(next))
+            .map_or(0, |(at, character)| at + character.len_utf8());
+        self.column = (offset - line_start) as u32 + 1;
+        self
+    }
+}
+
 /// Why execution stopped before completing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InterruptReason {
@@ -74,5 +113,28 @@ impl std::error::Error for EvalError {}
 impl From<SourceError> for EvalError {
     fn from(error: SourceError) -> Self {
         Self::Source(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SourceError, SourceErrorKind};
+
+    #[test]
+    fn an_offset_is_placed_after_every_kind_of_line_end() {
+        let source = "a\nbc\r\nd\re\u{2028}é f\n";
+        let place = |offset| {
+            let error = SourceError::at(SourceErrorKind::Syntax, "", offset).placed(source);
+            (error.line, error.column)
+        };
+        assert_eq!(place(0), (1, 1));
+        assert_eq!(place(1), (1, 2));
+        assert_eq!(place(3), (2, 2));
+        assert_eq!(place(6), (3, 1));
+        assert_eq!(place(8), (4, 1));
+        assert_eq!(place(12), (5, 1));
+        assert_eq!(place(13), (5, 1), "inside a character");
+        assert_eq!(place(15), (5, 4));
+        assert_eq!(place(99), (6, 1));
     }
 }

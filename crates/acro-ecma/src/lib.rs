@@ -889,7 +889,7 @@ impl Runtime {
             &self.vm.global_names,
         )
         .map_err(|error| match error {
-            compiler::CompileError::Source(error) => EvalError::Source(error),
+            compiler::CompileError::Source(error) => EvalError::Source(error.placed(source)),
             compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
             compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
         });

@@ -131,8 +131,6 @@ pub enum P {
 pub struct Token {
     pub tok: Tok,
     pub newline_before: bool,
-    pub line: u32,
-    pub column: u32,
     pub start: u32,
     /// The byte offset just past the token's last character.
     pub end: u32,
@@ -150,8 +148,6 @@ pub struct Lexer<'a> {
     /// of the U+FFFD that stands for each in `text`, sorted. Literals restore the unit.
     lone: &'a [(u32, u16)],
     position: usize,
-    line: u32,
-    line_start: usize,
     /// Set when the token being scanned spells a legacy octal literal or escape.
     legacy: bool,
     escaped: bool,
@@ -279,8 +275,6 @@ impl<'a> Lexer<'a> {
             text,
             lone,
             position: 0,
-            line: 1,
-            line_start: 0,
             legacy: false,
             escaped: false,
             html_comments: true,
@@ -295,8 +289,6 @@ impl<'a> Lexer<'a> {
     /// comments are not comments.
     pub fn restart_as_module(&mut self) {
         self.position = 0;
-        self.line = 1;
-        self.line_start = 0;
         self.html_comments = false;
         self.at_input_start = true;
         self.skip_hashbang();
@@ -358,12 +350,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {
-        SourceError {
-            kind,
-            message,
-            line: self.line,
-            column: (self.position - self.line_start) as u32 + 1,
-        }
+        SourceError::at(kind, message, self.position as u32)
     }
 
     fn peek_byte(&self, offset: usize) -> Option<u8> {
@@ -376,8 +363,6 @@ impl<'a> Lexer<'a> {
 
     fn newline(&mut self, width: usize) {
         self.position += width;
-        self.line += 1;
-        self.line_start = self.position;
     }
 
     /// Skips the rest of a single-line comment, up to its line terminator.
@@ -473,18 +458,19 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// Moves the scanner back to a token that was already read, so the parser can scan it in a
-    /// different mode. `column` is the token's one-based column.
+    pub fn text(&self) -> &'a str {
+        self.text
+    }
+
     /// The byte offset the scanner has reached.
     pub fn offset(&self) -> u32 {
         self.position as u32
     }
 
-    pub fn reset_to(&mut self, start: u32, line: u32, column: u32) {
-        let start = start as usize;
-        self.position = start;
-        self.line = line;
-        self.line_start = (start + 1).saturating_sub(column as usize);
+    /// Moves the scanner to a byte offset where a token was read before, so that the parser can
+    /// scan it in a different mode.
+    pub fn reset_to(&mut self, start: u32) {
+        self.position = start as usize;
     }
 
     /// Scans a regular expression literal whose slash is the next character. Returns the body
@@ -547,8 +533,6 @@ impl<'a> Lexer<'a> {
 
     pub fn next_token(&mut self) -> Result<Token, SourceError> {
         let newline_before = self.skip_trivia()?;
-        let line = self.line;
-        let column = (self.position - self.line_start) as u32 + 1;
         let start = self.position as u32;
         self.legacy = false;
         self.escaped = false;
@@ -556,8 +540,6 @@ impl<'a> Lexer<'a> {
         Ok(Token {
             tok,
             newline_before,
-            line,
-            column,
             start,
             end: self.position as u32,
             legacy: self.legacy,
@@ -889,8 +871,6 @@ impl<'a> Lexer<'a> {
                         self.position += 1;
                     }
                     units.push(0x0A);
-                    self.line += 1;
-                    self.line_start = self.position;
                 }
                 _ => {
                     self.push_char(&mut units, character, self.position);
@@ -950,8 +930,6 @@ impl<'a> Lexer<'a> {
                     if let Some(cooked) = cooked.as_mut() {
                         cooked.push(0x0A);
                     }
-                    self.line += 1;
-                    self.line_start = self.position;
                 }
                 _ => {
                     let first = raw.len();
@@ -1051,13 +1029,9 @@ impl<'a> Lexer<'a> {
                 if self.peek_byte(0) == Some(b'\n') {
                     self.position += 1;
                 }
-                self.line += 1;
-                self.line_start = self.position;
                 return Ok(());
             }
             '\n' | '\u{2028}' | '\u{2029}' => {
-                self.line += 1;
-                self.line_start = self.position;
                 return Ok(());
             }
             other => {
@@ -1210,7 +1184,7 @@ mod tests {
         assert!(!lexer.next_token().expect("a").newline_before);
         let b = lexer.next_token().expect("b");
         assert!(b.newline_before);
-        assert_eq!(b.line, 2);
+        assert_eq!(b.start, 11);
         assert!(lexer.next_token().expect("c").newline_before);
     }
 

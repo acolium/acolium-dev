@@ -14,9 +14,8 @@ pub struct SourceSpan {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pos {
-    pub line: u32,
-    pub column: u32,
-    /// Byte offset, used to decide whether a reference follows its lexical declaration.
+    /// Byte offset, which tells where an error is and whether a reference follows its lexical
+    /// declaration.
     pub offset: u32,
 }
 
@@ -264,7 +263,7 @@ pub enum Expr {
     /// `yield* operand`, which delegates to the iterator of the operand.
     YieldStar(Box<Expr>),
     /// `object.#name`, which reads the private member of `object` and fails when it has none.
-    PrivateMember(Box<Expr>, Name),
+    PrivateMember(Box<(Expr, Name)>),
     /// `#name`, which is only valid as the left operand of `in`.
     PrivateName(Name),
     /// A class field's definition inside an initializer: it defines `value` on `this`.
@@ -299,7 +298,7 @@ pub enum Expr {
     Ident(Name, Pos),
     /// An array literal. The flag is set when its last element is a rest element followed by a comma,
     /// which an expression allows and an assignment pattern does not.
-    Array(Vec<Expr>, bool),
+    Array(Box<[Expr]>, bool),
     /// `...value` in an array literal or an argument list.
     Spread(Box<Expr>),
     /// `super(...args)`, which constructs the parent of a derived class.
@@ -311,7 +310,7 @@ pub enum Expr {
     /// An elision in an array literal, which creates a hole rather than an element.
     Hole,
     /// An object literal. The flag is set for a trailing `...rest,`, as for `Array`.
-    Object(Vec<(PropKey, Expr)>, bool),
+    Object(Box<[(PropKey, Expr)]>, bool),
     Class(Box<ClassNode>),
     Function(Rc<FunctionNode>),
     Unary(UnaryOp, Box<Expr>),
@@ -322,7 +321,7 @@ pub enum Expr {
     },
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Logical(LogicOp, Box<Expr>, Box<Expr>),
-    Conditional(Box<Expr>, Box<Expr>, Box<Expr>),
+    Conditional(Box<(Expr, Expr, Expr)>),
     Assign {
         op: Option<BinOp>,
         target: Box<Expr>,
@@ -335,16 +334,16 @@ pub enum Expr {
         target: Box<Expr>,
         value: Box<Expr>,
     },
-    Sequence(Vec<Expr>),
-    Member(Box<Expr>, Name),
+    Sequence(Box<[Expr]>),
+    Member(Box<(Expr, Name)>),
     Index(Box<Expr>, Box<Expr>),
     Call(Box<CallExpr>),
     /// `object?.name`, which ends its optional chain when `object` is nullish.
-    OptMember(Box<Expr>, Name),
+    OptMember(Box<(Expr, Name)>),
     /// `object?.[key]`.
     OptIndex(Box<Expr>, Box<Expr>),
     /// `object?.#name`.
-    OptPrivateMember(Box<Expr>, Name),
+    OptPrivateMember(Box<(Expr, Name)>),
     /// `callee?.(args)`.
     OptCall(Box<CallExpr>),
     /// An optional chain. A nullish link anywhere in it makes the whole chain undefined.
@@ -353,8 +352,8 @@ pub enum Expr {
 }
 
 // Syntax-tree size bounds the peak memory of compiling a script; large variants are boxed.
-const _: () = assert!(core::mem::size_of::<Expr>() <= 32);
-const _: () = assert!(core::mem::size_of::<Stmt>() <= 48);
+const _: () = assert!(core::mem::size_of::<Expr>() <= 24);
+const _: () = assert!(core::mem::size_of::<Stmt>() <= 40);
 
 /// Callee and arguments of a call or `new`, boxed so they do not widen every `Expr`.
 #[derive(Debug)]
@@ -419,7 +418,7 @@ impl Expr {
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
-            Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => out.push(object),
+            Self::PrivateMember(member) | Self::OptPrivateMember(member) => out.push(&member.0),
             Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) | Self::Intrinsic(_) => {
             }
             Self::InitField(field) => out.push(&field.1),
@@ -445,7 +444,8 @@ impl Expr {
                 out.push(left);
                 out.push(right);
             }
-            Self::Conditional(test, consequent, alternate) => {
+            Self::Conditional(parts) => {
+                let (test, consequent, alternate) = &**parts;
                 out.push(test);
                 out.push(consequent);
                 out.push(alternate);
@@ -454,7 +454,7 @@ impl Expr {
                 out.push(target);
                 out.push(value);
             }
-            Self::Member(object, _) => out.push(object),
+            Self::Member(member) => out.push(&member.0),
             Self::Index(object, key) => {
                 out.push(object);
                 out.push(key);
@@ -463,7 +463,8 @@ impl Expr {
                 out.push(&call.callee);
                 out.extend(call.args.iter());
             }
-            Self::OptMember(object, _) | Self::Chain(object) => out.push(object),
+            Self::OptMember(member) => out.push(&member.0),
+            Self::Chain(object) => out.push(object),
             Self::OptIndex(object, key) => {
                 out.push(object);
                 out.push(key);
@@ -518,7 +519,7 @@ impl Expr {
                 }
             }
             Self::YieldStar(operand) => take(operand),
-            Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => take(object),
+            Self::PrivateMember(member) | Self::OptPrivateMember(member) => take(&mut member.0),
             Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) | Self::Intrinsic(_) => {
             }
             Self::InitField(field) => take(&mut field.1),
@@ -558,7 +559,8 @@ impl Expr {
                 take(left);
                 take(right);
             }
-            Self::Conditional(test, consequent, alternate) => {
+            Self::Conditional(parts) => {
+                let (test, consequent, alternate) = &mut **parts;
                 take(test);
                 take(consequent);
                 take(alternate);
@@ -567,7 +569,7 @@ impl Expr {
                 take(target);
                 take(value);
             }
-            Self::Member(object, _) => take(object),
+            Self::Member(member) => take(&mut member.0),
             Self::Index(object, key) => {
                 take(object);
                 take(key);
@@ -576,7 +578,8 @@ impl Expr {
                 take(&mut call.callee);
                 call.args.iter_mut().for_each(take);
             }
-            Self::OptMember(object, _) | Self::Chain(object) => take(object),
+            Self::OptMember(member) => take(&mut member.0),
+            Self::Chain(object) => take(object),
             Self::OptIndex(object, key) => {
                 take(object);
                 take(key);
