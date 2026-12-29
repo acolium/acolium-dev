@@ -289,7 +289,7 @@ impl BoundScope {
 }
 
 struct FreeNames<'c> {
-    cache: &'c mut FastMap<usize, Rc<NameSet>>,
+    cache: &'c mut NameCache,
     scopes: Vec<BoundScope>,
     free: NameSet,
     /// Leaves out the names that nested functions reference.
@@ -595,10 +595,7 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
 /// Whether a non-arrow function refers to its implicit `arguments` object. A parameter, function
 /// or lexical declaration of that name takes precedence over the implicit object; a `var` of
 /// that name does not, and starts with the object as its value (ECMA-262 10.2.11 steps 15-18).
-fn needs_arguments_object(
-    cache: &mut FastMap<usize, Rc<NameSet>>,
-    function: &FunctionNode,
-) -> bool {
+fn needs_arguments_object(cache: &mut NameCache, function: &FunctionNode) -> bool {
     if function.is_arrow {
         return false;
     }
@@ -620,50 +617,58 @@ fn needs_arguments_object(
     if declared.iter().any(|name| &**name == ARGUMENTS) {
         return false;
     }
-    let scope: Vec<Name> = function_scope_names(function)
-        .into_iter()
-        .filter(|name| &**name != ARGUMENTS)
-        .collect();
-    let mut analyzer = FreeNames {
-        cache: &mut *cache,
-        scopes: vec![BoundScope::new(scope)],
-        free: NameSet::default(),
-        skip_nested: false,
-    };
-    for stmt in &function.body {
-        analyzer.stmt(stmt);
-    }
-    // Parameter defaults execute before the body. They can reference their
-    // function's implicit arguments object directly or from nested arrows,
-    // even when the body never references arguments.
-    for default in function.defaults.iter().flatten() {
-        analyzer.expr(default);
-    }
+    let names = function_names(cache, function);
     // A direct eval may name the arguments object.
-    analyzer
-        .free
-        .iter()
-        .any(|name| &**name == ARGUMENTS || &**name == EVAL || &**name == BOUND_EVAL_CALL)
+    names.arguments || names.free.contains(EVAL) || names.free.contains(BOUND_EVAL_CALL)
 }
 
-/// Which hidden bindings a non-arrow function references, directly or from
-/// nested arrows. Their names cannot be JS identifiers, so excluding all three
-/// together gives the same answers as three separate free-name analyses while
-/// walking a potentially large function body only once.
-fn needs_implicit_bindings(
-    cache: &mut FastMap<usize, Rc<NameSet>>,
-    function: &FunctionNode,
-) -> (bool, bool, bool) {
+/// Which hidden bindings a non-arrow function references, directly or from nested arrows: those
+/// of `super`, the running function and `new.target`.
+fn needs_implicit_bindings(cache: &mut NameCache, function: &FunctionNode) -> (bool, bool, bool) {
     if function.is_arrow {
         return (false, false, false);
     }
-    let scope: Vec<Name> = function_scope_names(function)
-        .into_iter()
-        .filter(|bound| {
-            let name = &**bound;
-            name != HOME && name != FUNCTION && name != NEW_TARGET
-        })
-        .collect();
+    let names = function_names(cache, function);
+    // A direct eval may use all of them.
+    let eval = names.free.contains(EVAL) || names.free.contains(BOUND_EVAL_CALL);
+    (
+        eval || names.home,
+        eval || names.function,
+        eval || names.new_target,
+    )
+}
+
+/// What a function refers to. One walk of its body finds all of this.
+#[derive(Clone)]
+struct FunctionNames {
+    /// The names that are not bound inside it.
+    free: Rc<NameSet>,
+    /// Whether a non-arrow function uses the implicit bindings `arguments`, `%home`, `%function`
+    /// and `%new.target`.
+    arguments: bool,
+    home: bool,
+    function: bool,
+    new_target: bool,
+}
+
+/// The names of each function by the address of its node, which does not move.
+type NameCache = FastMap<usize, FunctionNames>;
+
+/// Names a function references that are not bound inside it.
+fn free_names(cache: &mut NameCache, function: &FunctionNode) -> Rc<NameSet> {
+    function_names(cache, function).free
+}
+
+fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNames {
+    let key = core::ptr::from_ref(function) as usize;
+    if let Some(names) = cache.get(&key) {
+        return names.clone();
+    }
+    // Without the implicit bindings in scope, the walk finds the references to them.
+    let mut scope = function_scope_names(function);
+    if !function.is_arrow {
+        scope.retain(|name| !matches!(&**name, ARGUMENTS | HOME | FUNCTION | NEW_TARGET));
+    }
     let mut analyzer = FreeNames {
         cache: &mut *cache,
         scopes: vec![BoundScope::new(scope)],
@@ -673,45 +678,27 @@ fn needs_implicit_bindings(
     for stmt in &function.body {
         analyzer.stmt(stmt);
     }
+    // Parameter defaults run before the body and can refer to the same bindings.
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
-    // A direct eval may use `super`, the running function and `new.target`.
-    let eval = analyzer.free.contains(EVAL) || analyzer.free.contains(BOUND_EVAL_CALL);
-    (
-        eval || analyzer.free.contains(HOME),
-        eval || analyzer.free.contains(FUNCTION),
-        eval || analyzer.free.contains(NEW_TARGET),
-    )
-}
-
-/// Names a function references that are not bound inside it.
-fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> Rc<NameSet> {
-    let key = core::ptr::from_ref(function) as usize;
-    if let Some(set) = cache.get(&key) {
-        return Rc::clone(set);
-    }
-    let mut analyzer = FreeNames {
-        cache: &mut *cache,
-        scopes: vec![BoundScope::new(function_scope_names(function))],
-        free: NameSet::default(),
-        skip_nested: false,
+    let mut free = analyzer.free;
+    let mut implicit = |name: &str| !function.is_arrow && free.remove(name);
+    let names = FunctionNames {
+        arguments: implicit(ARGUMENTS),
+        home: implicit(HOME),
+        function: implicit(FUNCTION),
+        new_target: implicit(NEW_TARGET),
+        free: Rc::new(free),
     };
-    for stmt in &function.body {
-        analyzer.stmt(stmt);
-    }
-    for default in function.defaults.iter().flatten() {
-        analyzer.expr(default);
-    }
-    let set = Rc::new(analyzer.free);
-    cache.insert(key, Rc::clone(&set));
-    set
+    cache.insert(key, names.clone());
+    names
 }
 
 /// Whether `function` may make a direct eval call: it, or a function nested in it, references
 /// `eval` freely. The eval code can then name any binding in scope, so every binding of the
 /// function lives in its environment.
-fn may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> bool {
+fn may_call_eval(cache: &mut NameCache, function: &FunctionNode) -> bool {
     let free = free_names(cache, function);
     free.contains(EVAL) || free.contains(BOUND_EVAL_CALL)
 }
@@ -719,7 +706,10 @@ fn may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNod
 /// Whether the body or parameters of `function` itself, outside nested functions, reference
 /// `eval` freely: a direct eval there declares its `var`s in the function's variable
 /// environment.
-fn calls_eval_directly(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> bool {
+fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
+    if !may_call_eval(cache, function) {
+        return false;
+    }
     let mut analyzer = FreeNames {
         cache,
         scopes: vec![BoundScope::new(function_scope_names(function))],
@@ -736,7 +726,7 @@ fn calls_eval_directly(cache: &mut FastMap<usize, Rc<NameSet>>, function: &Funct
 }
 
 /// Whether a script body references `eval` freely, directly or from a nested function.
-fn body_may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> bool {
+fn body_may_call_eval(cache: &mut NameCache, body: &[Stmt]) -> bool {
     let mut analyzer = FreeNames {
         cache,
         scopes: vec![BoundScope::new(Vec::new())],
@@ -750,13 +740,9 @@ fn body_may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) ->
 }
 
 /// Names that nested functions of `body` reference freely.
-fn captured_names(
-    cache: &mut FastMap<usize, Rc<NameSet>>,
-    body: &[Stmt],
-    defaults: &[Option<Expr>],
-) -> NameSet {
+fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>]) -> NameSet {
     struct Collector<'c> {
-        cache: &'c mut FastMap<usize, Rc<NameSet>>,
+        cache: &'c mut NameCache,
         out: NameSet,
     }
     impl Collector<'_> {
@@ -1305,7 +1291,7 @@ pub struct Compiler<'a> {
     with_count: u32,
     /// The context of the eval code of the `eval(...)` call being compiled.
     pending_eval: Option<crate::ast::EvalContext>,
-    free_cache: FastMap<usize, Rc<NameSet>>,
+    free_cache: NameCache,
     stack: StackGuard,
 }
 
