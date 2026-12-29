@@ -52,6 +52,7 @@ mod shared_memory;
 mod string;
 mod switch_table;
 mod temporal;
+mod thrown;
 mod typed_array;
 mod typed_array_builtins;
 mod typed_array_methods;
@@ -76,6 +77,10 @@ pub use heap::HeapStats;
 pub use host::{HostCall, HostError, HostFunction, HostHandle, HostValue};
 pub use module::{ModuleLoader, ModuleSource};
 pub use shared_memory::SharedMemory;
+pub use thrown::{
+    MAX_THROWN_MESSAGE_BYTES, MAX_THROWN_NAME_BYTES, MAX_THROWN_STACK_BYTES, ThrownDetails,
+    ThrownKind, ThrownText,
+};
 
 use bytecode::{Code, Constant, GlobalDeclarations};
 use heap::{Heap, Kind};
@@ -172,11 +177,27 @@ impl TerminateHandle {
     }
 }
 
+/// What `this` is in a call that the host makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Receiver {
+    Undefined,
+    /// The global object, as for the callback of a timer.
+    Global,
+}
+
+/// Whether the promise jobs run once an evaluation or a call of the host ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Jobs {
+    Run,
+    Leave,
+}
+
 pub struct Runtime {
     vm: Vm,
     limits: Limits,
     /// The `name` of the constructor of the value the last `EvalError::Thrown` reported.
     last_thrown_constructor: String,
+    thrown: Option<ThrownDetails>,
 }
 
 /// The step of [`Runtime::eval_module_phased`] at which an error arose.
@@ -311,6 +332,7 @@ impl Runtime {
             vm,
             limits,
             last_thrown_constructor: String::new(),
+            thrown: None,
         })
     }
 
@@ -345,6 +367,7 @@ impl Runtime {
                 vm,
                 limits,
                 last_thrown_constructor: String::new(),
+                thrown: None,
             },
             RuntimeInitProfile {
                 heap: heap_elapsed,
@@ -639,6 +662,28 @@ impl Runtime {
         handle: HostHandle,
         args: &[HostValue],
     ) -> Result<Completion, EvalError> {
+        self.call_internal(handle, Receiver::Undefined, args, Jobs::Run)
+    }
+
+    /// Calls the function kept under `handle` as one task: the promise jobs that it queues stay
+    /// queued, for [`Runtime::run_one_job`].
+    pub fn call_handle_task(
+        &mut self,
+        handle: HostHandle,
+        receiver: Receiver,
+        args: &[HostValue],
+    ) -> Result<Completion, EvalError> {
+        self.call_internal(handle, receiver, args, Jobs::Leave)
+    }
+
+    fn call_internal(
+        &mut self,
+        handle: HostHandle,
+        receiver: Receiver,
+        args: &[HostValue],
+        jobs: Jobs,
+    ) -> Result<Completion, EvalError> {
+        self.thrown = None;
         self.vm.enter_from_host();
         self.vm.reset_budget();
         self.preflight()?;
@@ -655,11 +700,14 @@ impl Runtime {
         let result = converted.and_then(|()| {
             values.extend_from_slice(&self.vm.native_roots[base..]);
             let function = self.vm.host_value(handle).unwrap_or(function);
-            self.vm
-                .call_value_from_host(function, Value::UNDEFINED, &values)
+            let this = match receiver {
+                Receiver::Undefined => Value::UNDEFINED,
+                Receiver::Global => Value::object(self.vm.realm.global),
+            };
+            self.vm.call_value_from_host(function, this, &values)
         });
         self.vm.native_roots.truncate(base);
-        let result = self.checkpoint(result);
+        let result = self.checkpoint(result, jobs);
         self.outcome(result)
     }
 
@@ -768,6 +816,7 @@ impl Runtime {
         source: &str,
         key: &str,
     ) -> Result<ModuleState, (ModulePhase, EvalError)> {
+        self.thrown = None;
         let parse = |error| (ModulePhase::Parse, error);
         self.vm.enter_from_host();
         self.vm.reset_budget();
@@ -827,18 +876,64 @@ impl Runtime {
         &self.last_thrown_constructor
     }
 
+    /// What the value said of itself that the last evaluation, call or job threw. `None` when it
+    /// threw nothing. No script ran to find out.
+    #[must_use]
+    pub fn thrown(&self) -> Option<&ThrownDetails> {
+        self.thrown.as_ref()
+    }
+
     /// The error that reports a thrown `value`, recording its constructor's name.
     fn thrown_error(&mut self, value: Value) -> EvalError {
         self.vm.native_roots.push(value);
-        let (name, message) = builtins::describe_thrown(&mut self.vm, value);
-        let value = self.vm.native_roots.pop().unwrap_or(value);
-        self.last_thrown_constructor = builtins::thrown_constructor_name(&mut self.vm, value);
+        let (name, message) = self.vm.describe_thrown(value);
+        self.thrown = Some(self.vm.thrown_details(value));
+        self.last_thrown_constructor = self.vm.thrown_constructor_name(value);
+        self.vm.native_roots.pop();
         EvalError::Thrown { name, message }
     }
 
     /// Parses, compiles and runs a script, returning its completion value.
     pub fn eval(&mut self, source: &str) -> Result<Completion, EvalError> {
-        self.eval_internal(source, None)
+        self.eval_internal(source, compiler::ScriptKind::Script, Jobs::Run, None)
+    }
+
+    /// Parses, compiles and runs a script as one task of a host that schedules the promise jobs
+    /// itself: they stay queued, for [`Runtime::run_one_job`]. With `strict` it is strict code
+    /// from its start, as if in a strict function.
+    pub fn eval_task(&mut self, source: &str, strict: bool) -> Result<Completion, EvalError> {
+        let kind = if strict {
+            compiler::ScriptKind::StrictScript
+        } else {
+            compiler::ScriptKind::Script
+        };
+        self.eval_internal(source, kind, Jobs::Leave, None)
+    }
+
+    /// Whether a promise job is queued.
+    #[must_use]
+    pub fn has_pending_jobs(&self) -> bool {
+        self.vm.has_pending_jobs()
+    }
+
+    /// Runs the oldest queued promise job, with a tick budget of its own, and gives whether there
+    /// was one. A job that fails is consumed, and the jobs after it stay queued. The targets that
+    /// WeakRefs keep alive are let go once the queue is empty.
+    pub fn run_one_job(&mut self) -> Result<bool, EvalError> {
+        self.thrown = None;
+        self.vm.enter_from_host();
+        self.vm.reset_budget();
+        self.preflight()?;
+        let result = self.vm.run_one_job();
+        self.end_task();
+        result.map_err(|error| self.execution_error(error))
+    }
+
+    /// Lets go of the targets that WeakRefs keep alive, unless a promise job waits.
+    fn end_task(&mut self) {
+        if !self.vm.job_drain_active && !self.vm.has_pending_jobs() {
+            self.vm.clear_kept_objects();
+        }
     }
 
     /// Runs the identical script/checkpoint path with optional phase clocks.
@@ -852,15 +947,23 @@ impl Runtime {
             last: Some(Instant::now()),
             ..EvalPhaseProfile::default()
         };
-        let result = self.eval_internal(source, Some(&mut phases));
+        let result = self.eval_internal(
+            source,
+            compiler::ScriptKind::Script,
+            Jobs::Run,
+            Some(&mut phases),
+        );
         (result, phases)
     }
 
     fn eval_internal(
         &mut self,
         source: &str,
+        kind: compiler::ScriptKind,
+        jobs: Jobs,
         mut profile: Option<&mut EvalPhaseProfile>,
     ) -> Result<Completion, EvalError> {
+        self.thrown = None;
         self.vm.enter_from_host();
         self.vm.reset_budget();
         let preflight = self.preflight();
@@ -873,7 +976,7 @@ impl Runtime {
         }
         let parsed = parser::Parser::new(source)
             .with_stack(self.vm.stack_guard())
-            .parse_script();
+            .parse_script_in(kind == compiler::ScriptKind::StrictScript);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Parse);
         }
@@ -885,7 +988,7 @@ impl Runtime {
             &mut self.vm.heap.atoms,
             available,
             cancellation,
-            compiler::ScriptKind::Script,
+            kind,
             &self.vm.global_names,
         )
         .map_err(|error| match error {
@@ -931,7 +1034,7 @@ impl Runtime {
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
         }
-        let result = self.checkpoint(script_result);
+        let result = self.checkpoint(script_result, jobs);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Jobs);
         }
@@ -945,7 +1048,11 @@ impl Runtime {
 
     /// Runs the promise jobs after script work ending in `script_result`, and gives that result
     /// unless a job failed for want of memory or by interruption.
-    fn checkpoint(&mut self, script_result: VmResult<Value>) -> VmResult<Value> {
+    fn checkpoint(&mut self, script_result: VmResult<Value>, jobs: Jobs) -> VmResult<Value> {
+        if jobs == Jobs::Leave {
+            self.end_task();
+            return script_result;
+        }
         // Promise jobs run at the checkpoint even when the script throws. Keep
         // either the completion or the thrown value rooted while jobs may GC.
         self.vm.pending_completion = match script_result {
@@ -1490,7 +1597,7 @@ fn run_global_script(
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, text);
     let script = register(vm, templates, text).map_err(Exn::from)?;
-    declare_globals(vm, &declarations, kind != compiler::ScriptKind::Script)?;
+    declare_globals(vm, &declarations, kind == compiler::ScriptKind::Eval)?;
     vm.run_script(script)
 }
 

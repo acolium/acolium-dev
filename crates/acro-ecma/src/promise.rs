@@ -321,59 +321,82 @@ impl Vm {
     }
 
     fn drain_jobs(&mut self) -> VmResult<()> {
-        loop {
-            let queue = self.realm.job_queue;
-            let length = self.array_length(queue)?;
-            if self.job_head >= length {
-                if length > 0 {
-                    // Empty the queue in place: every realm of the agent holds this same
-                    // array, so replacing it would strand jobs that other realms queue later.
-                    self.heap.discard_element_prefix(queue, length)?;
-                    self.job_head = 0;
-                }
-                return Ok(());
-            }
-            let index = self.job_head;
-            let job = self
-                .array_entry(queue, index)?
-                .as_object()
-                .ok_or(Exn(&Failure::Internal("promise job")))?;
-            self.job_head += 1;
-            // Keep the current job rooted in the queue throughout its call:
-            // native/JS callbacks can trigger a compacting collection. Once
-            // it finishes, immediately release its handler, argument and
-            // derived promise, including on a job error. Otherwise every
-            // executed closure remains strongly retained until the *entire*
-            // (possibly very long) microtask queue finally empties.
-            let result = self.run_job(job);
-            let queue = self.realm.job_queue;
-            if !self.heap.set_element(queue, index, Value::UNDEFINED)? {
-                return Err(Exn(&Failure::Internal("executed promise job slot")));
-            }
-            result?;
-            // Jobs run without an interpreter loop around them, so a chain of short
-            // handlers (no loops, no calls back into the interpreter's safepoints)
-            // would otherwise allocate until the limit without ever collecting.
-            // No Rust frame holds a raw value here: the queue is reloaded below.
-            let mut acc = Value::UNDEFINED;
-            self.safepoint(&mut acc);
-            // A job that spins on the clock (a host's timer stand-in) must see waiters time out.
-            if !self.async_waiters.is_empty() {
-                self.expire_async_waiters()?;
-            }
+        while self.run_next_job()? {}
+        Ok(())
+    }
 
-            // A chain which adds one job for every completed job would make
-            // the array length grow with total jobs ever executed. Rebase its
-            // private unread suffix only after consuming at least half (and
-            // at least 1,024 jobs). Total suffix-copy work is amortized linear.
-            let queue = self.realm.job_queue;
-            let length = self.array_length(queue)?;
-            if self.job_head >= 1024 && self.job_head < length && self.job_head >= length / 2 {
-                self.charge_native_work(u64::from(length - self.job_head))?;
-                self.heap.discard_element_prefix(queue, self.job_head)?;
+    /// Whether a job waits in the queue.
+    pub(crate) fn has_pending_jobs(&self) -> bool {
+        self.array_length(self.realm.job_queue)
+            .is_ok_and(|length| self.job_head < length)
+    }
+
+    /// Runs the job at the head of the queue and gives whether there was one. A host that
+    /// schedules the jobs itself calls this, and never while [`Vm::run_jobs`] does.
+    pub(crate) fn run_one_job(&mut self) -> VmResult<bool> {
+        if self.job_drain_active {
+            return Ok(false);
+        }
+        self.job_drain_active = true;
+        let result = self.run_next_job();
+        self.job_drain_active = false;
+        result
+    }
+
+    #[inline(always)]
+    fn run_next_job(&mut self) -> VmResult<bool> {
+        let queue = self.realm.job_queue;
+        let length = self.array_length(queue)?;
+        if self.job_head >= length {
+            if length > 0 {
+                // Empty the queue in place: every realm of the agent holds this same
+                // array, so replacing it would strand jobs that other realms queue later.
+                self.heap.discard_element_prefix(queue, length)?;
                 self.job_head = 0;
             }
+            return Ok(false);
         }
+        let index = self.job_head;
+        let job = self
+            .array_entry(queue, index)?
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("promise job")))?;
+        self.job_head += 1;
+        // Keep the current job rooted in the queue throughout its call:
+        // native/JS callbacks can trigger a compacting collection. Once
+        // it finishes, immediately release its handler, argument and
+        // derived promise, including on a job error. Otherwise every
+        // executed closure remains strongly retained until the *entire*
+        // (possibly very long) microtask queue finally empties.
+        let result = self.run_job(job);
+        let queue = self.realm.job_queue;
+        if !self.heap.set_element(queue, index, Value::UNDEFINED)? {
+            return Err(Exn(&Failure::Internal("executed promise job slot")));
+        }
+        result?;
+        // Jobs run without an interpreter loop around them, so a chain of short
+        // handlers (no loops, no calls back into the interpreter's safepoints)
+        // would otherwise allocate until the limit without ever collecting.
+        // No Rust frame holds a raw value here: the queue is reloaded below.
+        let mut acc = Value::UNDEFINED;
+        self.safepoint(&mut acc);
+        // A job that spins on the clock (a host's timer stand-in) must see waiters time out.
+        if !self.async_waiters.is_empty() {
+            self.expire_async_waiters()?;
+        }
+
+        // A chain which adds one job for every completed job would make
+        // the array length grow with total jobs ever executed. Rebase its
+        // private unread suffix only after consuming at least half (and
+        // at least 1,024 jobs). Total suffix-copy work is amortized linear.
+        let queue = self.realm.job_queue;
+        let length = self.array_length(queue)?;
+        if self.job_head >= 1024 && self.job_head < length && self.job_head >= length / 2 {
+            self.charge_native_work(u64::from(length - self.job_head))?;
+            self.heap.discard_element_prefix(queue, self.job_head)?;
+            self.job_head = 0;
+        }
+        Ok(true)
     }
 
     /// The body that awaits as `handler`, if it is one, with the realm it runs in.

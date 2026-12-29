@@ -11088,66 +11088,6 @@ fn dispatch_native(
     }
 }
 
-/// Bounded host-facing summary of a thrown value.
-/// The `name` of the `constructor` of a thrown object, or empty.
-pub(crate) fn thrown_constructor_name(vm: &mut Vm, value: Value) -> String {
-    if value.as_object().is_none() {
-        return String::new();
-    }
-    let constructor = match vm.get_named_uncached(value, names::CONSTRUCTOR) {
-        Ok(constructor) if constructor.as_object().is_some() => constructor,
-        _ => return String::new(),
-    };
-    vm.get_named_uncached(constructor, names::NAME)
-        .ok()
-        .and_then(|name| name.as_string())
-        .and_then(|name| vm.heap.flat(name).ok().map(JsStr::to_rust_string))
-        .unwrap_or_default()
-}
-
-pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
-    const MAX: usize = 1024;
-    let truncate = |mut text: String| {
-        if text.len() > MAX {
-            let mut end = MAX;
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            text.truncate(end);
-        }
-        text
-    };
-    if value.as_object().is_some() {
-        let read = |vm: &mut Vm, object: Value, atom| -> Option<String> {
-            vm.get_named_uncached(object, atom)
-                .ok()
-                .and_then(|text| text.as_string())
-                .and_then(|text| vm.heap.flat(text).ok().map(JsStr::to_rust_string))
-        };
-        // An object without a string `name` (Test262's harness error, for one) is described
-        // by its constructor's name, as Test262 runners identify negative outcomes.
-        let name = match read(vm, value, names::NAME) {
-            Some(name) => name,
-            None => match vm.get_named_uncached(value, names::CONSTRUCTOR) {
-                Ok(constructor) if constructor.as_object().is_some() => {
-                    read(vm, constructor, names::NAME).unwrap_or_default()
-                }
-                _ => String::new(),
-            },
-        };
-        let message = read(vm, value, names::MESSAGE).unwrap_or_default();
-        return (truncate(name), truncate(message));
-    }
-    let message = if let Some(number) = value.as_number() {
-        number_to_string(number)
-    } else {
-        vm.coerce_js_string(value)
-            .map(|text| text.to_rust_string())
-            .unwrap_or_default()
-    };
-    (String::new(), truncate(message))
-}
-
 /// EvaluateImportCall after its arguments are evaluated (ECMA-262 13.3.10.1 steps 5-12): the
 /// specifier is converted to a string and the import attributes are read, and an error rejects
 /// the promise. Otherwise the module is loaded, linked and evaluated (ContinueDynamicImport).

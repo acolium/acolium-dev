@@ -113,12 +113,12 @@ impl Compiler<'_> {
         kind: super::ScriptKind,
     ) -> CResult<CodeTemplate> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let strict = super::has_use_strict(body);
+        let strict = kind == super::ScriptKind::StrictScript || super::has_use_strict(body);
         let mut state = Self::new_fn(captured, 0, 0, strict);
         state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
-        let local = strict && kind != super::ScriptKind::Script;
+        let local = strict && kind == super::ScriptKind::Eval;
         let mut decls = vec![Decl::new(
             Rc::from(THIS),
             BindingKind::Var,
@@ -180,7 +180,7 @@ impl Compiler<'_> {
         // A script's own lexical declarations become script-scope bindings; eval code keeps
         // its own.
         let mut script_lexicals = Vec::new();
-        if kind == super::ScriptKind::Script {
+        if kind != super::ScriptKind::Eval {
             let base = names.lexicals.len();
             for decl in &mut decls[lexical_start..] {
                 let atom = self.intern(&decl.name, decl.pos)?;

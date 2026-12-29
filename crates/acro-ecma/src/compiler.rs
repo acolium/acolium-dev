@@ -1361,6 +1361,8 @@ pub struct GlobalNames {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptKind {
     Script,
+    /// A script that the host runs as strict code, whatever directives it has.
+    StrictScript,
     /// Indirect eval code, whose global bindings are configurable.
     Eval,
 }
