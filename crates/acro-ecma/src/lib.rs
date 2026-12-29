@@ -7,6 +7,7 @@
 //! with shared shapes and contiguous slot slabs, property access uses per-site inline caches,
 //! and a compacting collector reclaims memory exactly within an enforced byte limit.
 
+mod array_runs;
 mod ast;
 mod async_generator;
 mod atomics;

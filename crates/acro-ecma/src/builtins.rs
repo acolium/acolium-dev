@@ -4818,6 +4818,40 @@ impl Output {
         }
     }
 
+    /// Stores the elements of `source` from `start` up to `end` in the places from `count` on,
+    /// and leaves out those that are not there. Gives the place after the last one.
+    fn append(
+        &self,
+        vm: &mut Vm,
+        mut count: u64,
+        source: Value,
+        start: u64,
+        end: u64,
+    ) -> VmResult<u64> {
+        let mut work = Work::new();
+        let mut index = start;
+        while index < end {
+            if let Output::Plain(array) = *self {
+                if u64::from(Heap::element_len(vm.heap.object(array)?)) == count {
+                    let run = vm.append_run(array, source, index, end)?;
+                    index += run;
+                    count += run;
+                    if index == end {
+                        break;
+                    }
+                }
+            }
+            work.add(vm, 1)?;
+            if let Some(value) = present_element(vm, source, index)? {
+                self.store(vm, count, value)?;
+            }
+            index += 1;
+            count += 1;
+        }
+        work.finish(vm)?;
+        Ok(count)
+    }
+
     /// Set(A, "length", length, true) for the methods that set the length of their result.
     fn set_length(&self, vm: &mut Vm, length: u64) -> VmResult<()> {
         match self {
@@ -5091,6 +5125,9 @@ fn array_unshift(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 fn array_reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
+    if vm.try_reverse_elements(object, length)? {
+        return Ok(object);
+    }
     let mut work = Work::new();
     for lower in 0..length / 2 {
         work.add(vm, 1)?;
@@ -5138,12 +5175,7 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     }
     let removed = species_array(vm, object, delete_count)?;
     let mut work = Work::new();
-    for offset in 0..delete_count {
-        work.add(vm, 1)?;
-        if let Some(value) = present_element(vm, object, start + offset)? {
-            removed.store(vm, offset, value)?;
-        }
-    }
+    removed.append(vm, 0, object, start, start + delete_count)?;
     removed.set_length(vm, delete_count)?;
     let new_length = length - delete_count + item_count;
     if vm.try_replace_elements(object, length, start, delete_count, items)? {
@@ -5286,8 +5318,13 @@ fn array_to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
     array_create_length(vm, length)?;
-    // The elements are read from the end, so each Get happens in the order the spec gives.
     let mut values = Vec::new();
+    if vm.read_run(object, 0, length, &mut values)? == length {
+        values.reverse();
+        return array_of_values(vm, &values);
+    }
+    // The elements are read from the end, so each Get happens in the order the spec gives.
+    values.clear();
     let mut work = Work::new();
     for index in (0..length).rev() {
         work.add(vm, 1)?;
@@ -5315,17 +5352,9 @@ fn array_with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let replaced = actual as u64;
     let replacement = arg(args, 1);
     let mut values = Vec::new();
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        let value = if index == replaced {
-            replacement
-        } else {
-            get_index(vm, object, index)?
-        };
-        values.push(value);
-    }
-    work.finish(vm)?;
+    read_range(vm, object, 0, replaced, &mut values)?;
+    values.push(replacement);
+    read_range(vm, object, replaced + 1, length, &mut values)?;
     array_of_values(vm, &values)
 }
 
@@ -5349,17 +5378,9 @@ fn array_to_spliced(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     }
     array_create_length(vm, output_length)?;
     let mut values = Vec::new();
-    let mut work = Work::new();
-    for index in 0..start {
-        work.add(vm, 1)?;
-        values.push(get_index(vm, object, index as u64)?);
-    }
+    read_range(vm, object, 0, start as u64, &mut values)?;
     values.extend_from_slice(items);
-    for index in start + skip..total {
-        work.add(vm, 1)?;
-        values.push(get_index(vm, object, index as u64)?);
-    }
-    work.finish(vm)?;
+    read_range(vm, object, (start + skip) as u64, total as u64, &mut values)?;
     array_of_values(vm, &values)
 }
 
@@ -5367,13 +5388,29 @@ fn array_to_spliced(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
 fn read_all(vm: &mut Vm, object: Value) -> VmResult<Vec<Value>> {
     let length = array_index_length(vm, object)?;
     let mut values = Vec::new();
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        values.push(get_index(vm, object, index)?);
-    }
-    work.finish(vm)?;
+    read_range(vm, object, 0, length, &mut values)?;
     Ok(values)
+}
+
+/// Appends the elements of an array-like from `start` up to `end` to `values`, each by a Get.
+fn read_range(
+    vm: &mut Vm,
+    object: Value,
+    start: u64,
+    end: u64,
+    values: &mut Vec<Value>,
+) -> VmResult<()> {
+    let mut work = Work::new();
+    let mut index = start;
+    while index < end {
+        index += vm.read_run(object, index, end, values)?;
+        if index < end {
+            work.add(vm, 1)?;
+            values.push(get_index(vm, object, index)?);
+            index += 1;
+        }
+    }
+    work.finish(vm)
 }
 
 /// A new array holding `values` in order.
@@ -5384,9 +5421,7 @@ pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> 
     let length = u32::try_from(values.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
     if length != 0 {
         vm.heap.reserve_element_capacity(array, length)?;
-    }
-    for (index, &value) in values.iter().enumerate() {
-        store_element(vm, array, index as u32, value)?;
+        vm.heap.append_cells(array, values)?;
     }
     Ok(Value::object(array))
 }
@@ -6835,6 +6870,9 @@ fn array_copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     let count = end.saturating_sub(from).min(length - target);
     // Copy backwards when the ranges overlap with the target after the source.
     let backward = from < target && target < from + count;
+    if vm.try_copy_elements(object, from, target, count)? {
+        return Ok(object);
+    }
     let mut work = Work::new();
     for step in 0..count {
         work.add(vm, 1)?;
@@ -8057,7 +8095,16 @@ fn dispatch_native(
             }
             let start = relative_index(number_arg(vm, args, 1)?, length as usize) as u64;
             let mut work = Work::new();
-            for index in start..length {
+            let mut index = start;
+            while index < length {
+                let (next, found) = vm.search_run(object, needle, index, length, false)?;
+                if found {
+                    return Ok(Value::number(next as f64));
+                }
+                index = next;
+                if index == length {
+                    break;
+                }
                 work.add(vm, 1)?;
                 if let Some(element) = present_element(vm, object, index)? {
                     if vm.strict_equals(element, needle)? {
@@ -8065,6 +8112,7 @@ fn dispatch_native(
                         return Ok(Value::number(index as f64));
                     }
                 }
+                index += 1;
             }
             work.finish(vm)?;
             Ok(Value::number(-1.0))
@@ -8076,23 +8124,20 @@ fn dispatch_native(
                 return Ok(Value::FALSE);
             }
             let start = relative_index(number_arg(vm, args, 1)?, length);
-            let own_array = match this.as_object() {
-                Some(object) if vm.heap.object(object)?.kind == Kind::Array => Some(object),
-                _ => None,
-            };
             let mut work = Work::new();
-            for index in start..length {
+            let (mut index, length) = (start as u64, length as u64);
+            while index < length {
+                let (next, found) = vm.search_run(this, needle, index, length, true)?;
+                if found {
+                    return Ok(Value::TRUE);
+                }
+                index = next;
+                if index == length {
+                    break;
+                }
                 work.add(vm, 1)?;
-                let element = match own_array {
-                    Some(array) if index < u32::MAX as usize => {
-                        let record = *vm.heap.object(array)?;
-                        match vm.heap.element(&record, index as u32)? {
-                            Some(element) => element,
-                            None => vm.get_by_key(this, Key::Index(index as u32))?,
-                        }
-                    }
-                    _ => vm.get_keyed(this, Value::number(index as f64))?,
-                };
+                let element = vm.get_keyed(this, Value::number(index as f64))?;
+                index += 1;
                 let equal = vm.strict_equals(element, needle)?
                     || (element.as_number().is_some_and(f64::is_nan)
                         && needle.as_number().is_some_and(f64::is_nan));
@@ -8960,7 +9005,6 @@ fn dispatch_native(
             let object = array_receiver(vm, this)?;
             let result = species_array(vm, object, 0)?;
             let mut count = 0u64;
-            let mut work = Work::new();
             for item in core::iter::once(object).chain(args.iter().copied()) {
                 if !is_concat_spreadable(vm, item)? {
                     result.store(vm, count, item)?;
@@ -8974,16 +9018,9 @@ fn dispatch_native(
                         "Array length exceeds the safe integer limit",
                     ));
                 }
-                for index in 0..length as u64 {
-                    work.add(vm, 1)?;
-                    if let Some(value) = present_element(vm, item, index)? {
-                        result.store(vm, count, value)?;
-                    }
-                    count += 1;
-                }
+                count = result.append(vm, count, item, 0, length as u64)?;
             }
             result.set_length(vm, count)?;
-            work.finish(vm)?;
             Ok(result.value())
         }
         Native::ArraySlice => {
@@ -8996,17 +9033,8 @@ fn dispatch_native(
                 relative_index(number_arg(vm, args, 1)?, length as usize) as u64
             };
             let result = species_array(vm, object, end.saturating_sub(start))?;
-            let mut count = 0u64;
-            let mut work = Work::new();
-            for index in start..end.max(start) {
-                work.add(vm, 1)?;
-                if let Some(value) = present_element(vm, object, index)? {
-                    result.store(vm, count, value)?;
-                }
-                count += 1;
-            }
+            let count = result.append(vm, 0, object, start, end.max(start))?;
             result.set_length(vm, count)?;
-            work.finish(vm)?;
             Ok(result.value())
         }
         Native::ArrayLastIndexOf => {
@@ -9034,6 +9062,14 @@ fn dispatch_native(
             let mut index = start as u64;
             let mut work = Work::new();
             loop {
+                let (first, found) = vm.search_run_back(this, needle, index + 1)?;
+                if found {
+                    return Ok(Value::number(first as f64));
+                }
+                if first == 0 {
+                    break;
+                }
+                index = first - 1;
                 work.add(vm, 1)?;
                 if let Some(value) = present_element(vm, this, index)? {
                     if vm.strict_equals(value, needle)? {
@@ -10539,17 +10575,11 @@ fn dispatch_native(
             };
             let value = arg(args, 0);
             let mut work = Work::new();
-            let plain = match vm.default_packed_array(this)? {
-                Some((array, dense)) if end <= dense as usize => Some(array),
-                _ => None,
-            };
+            if vm.try_fill_elements(this, start, end, value)? {
+                return Ok(this);
+            }
             for index in start..end {
                 work.add(vm, 1)?;
-                // No script runs, so what was asked about the array stays true.
-                if let Some(array) = plain {
-                    vm.heap.store_element(array, index as u32, value)?;
-                    continue;
-                }
                 vm.set_keyed_throwing(this, Value::number(index as f64), value)?;
             }
             work.finish(vm)?;

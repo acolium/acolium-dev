@@ -3585,18 +3585,41 @@ impl Heap {
             .iter()
             .position(|value| value.is_hole())
             .unwrap_or(values.len()) as u32;
+        // Most literals with a spread have a few values more.
+        let more = Self::element_len(self.object(target)?).saturating_add(count);
+        let _ = self.reserve_element_capacity(target, more.saturating_add(more / 8 + 2));
+        self.append_elements(target, source, start, count)?;
+        Ok(count)
+    }
+
+    /// Appends `count` elements of `source` from `start`, which has them, to the array `target`,
+    /// which has no indices among its named properties.
+    pub(crate) fn append_elements(
+        &mut self,
+        target: ObjRef,
+        source: ObjRef,
+        start: u32,
+        count: u32,
+    ) -> HeapResult<()> {
+        let from = *self.object(source)?;
         let len = Self::element_len(self.object(target)?);
         let new_len = len.checked_add(count).ok_or(Fault::OUT_OF_MEMORY)?;
-        // Most literals with a spread have a few values more.
-        let more = new_len.saturating_add(new_len / 8 + 2);
-        self.reserve_element_capacity(target, more)
-            .or_else(|_| self.reserve_element_capacity(target, new_len))?;
+        self.reserve_element_capacity(target, new_len)?;
         // The run of the source has not moved, nor has its record.
         let first = (from.elems + start) as usize;
         let to = (self.object(target)?.elems + len) as usize;
         self.elems.copy_within(first..first + count as usize, to);
         self.object_mut(target)?.elem_len = new_len;
-        Ok(count)
+        Ok(())
+    }
+
+    /// The elements of an object, holes included.
+    pub(crate) fn elements_mut(&mut self, handle: ObjRef) -> HeapResult<&mut [Value]> {
+        let object = *self.object(handle)?;
+        let first = object.elems as usize;
+        self.elems
+            .get_mut(first..first + object.elem_len as usize)
+            .ok_or(Fault(&Failure::Internal("element out of range")))
     }
 
     /// The capacity for a run of elements that is full: twice as much. A long run that grows in
@@ -3702,6 +3725,25 @@ impl Heap {
             .get_mut(start..start + values.len())
             .ok_or(Fault(&Failure::Internal("element out of range")))?
             .copy_from_slice(values);
+        Ok(())
+    }
+
+    /// Stores `value` in the elements from `start`, which is no later than the end, up to `end`.
+    pub(crate) fn fill_elements(
+        &mut self,
+        handle: ObjRef,
+        start: u32,
+        end: u32,
+        value: Value,
+    ) -> HeapResult<()> {
+        self.reserve_element_capacity(handle, end)?;
+        let object = self.object_mut(handle)?;
+        object.elem_len = object.elem_len.max(end);
+        let first = object.elems as usize;
+        self.elems
+            .get_mut(first + start as usize..first + end as usize)
+            .ok_or(Fault(&Failure::Internal("element out of range")))?
+            .fill(value);
         Ok(())
     }
 

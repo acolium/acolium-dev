@@ -1143,7 +1143,11 @@ impl Vm {
 
     /// [`Vm::default_packed_array`], which also accepts an Array that keeps a writable length past
     /// its elements if `sparse` is set.
-    fn default_array(&self, receiver: Value, sparse: bool) -> VmResult<Option<(ObjRef, u32)>> {
+    pub(crate) fn default_array(
+        &self,
+        receiver: Value,
+        sparse: bool,
+    ) -> VmResult<Option<(ObjRef, u32)>> {
         let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
             return Ok(None);
         };
@@ -1315,6 +1319,30 @@ impl Vm {
         }
         self.charge_native_work(length - u64::from(start))?;
         Ok(self.heap.replace_elements(array, start, removed, values)?)
+    }
+
+    /// Fills a part of an ordinary Array whose length includes `end`, as one operation. The result
+    /// is `false`, with nothing changed, if `receiver` is not one, if holes would stay before the
+    /// part, or if there is no memory for all of it.
+    pub(crate) fn try_fill_elements(
+        &mut self,
+        receiver: Value,
+        start: usize,
+        end: usize,
+        value: Value,
+    ) -> VmResult<bool> {
+        let Some((array, elements)) = self.default_array(receiver, true)? else {
+            return Ok(false);
+        };
+        let (Ok(start), Ok(end)) = (u32::try_from(start), u32::try_from(end)) else {
+            return Ok(false);
+        };
+        let length = self.array_length_of(self.heap.object(array)?);
+        if start >= end || start > elements || end > length {
+            return Ok(false);
+        }
+        self.charge_native_work(u64::from(end - start))?;
+        Ok(self.heap.fill_elements(array, start, end, value).is_ok())
     }
 
     /// The termination flag and deadline, for work outside the interpreter such as compiling.
