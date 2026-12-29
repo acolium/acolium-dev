@@ -1,4 +1,89 @@
-## Tenth review fixed, faster arrays, buffers and compiling — 2026-12-29 (latest)
+## Eleventh review fixed, large scripts — 2026-12-29 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `0f43ab8`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F3 of the review of `419a03f` are fixed. Of F4 (slow items) the ones listed under "Still slower" remain.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `419a03f`):
+
+| Commit | Change |
+|---|---|
+| `8829014` (F1, F3) | The native stack limits recursion through built-ins, and the host sets it (`Limits::native_stack_bytes`) |
+| `6201624` | Errors in native code are one word |
+| `80d5c2c` | The parser counts against the same stack limit |
+| `a80aa4d` (F2) | A frozen array asks its prototypes before it refuses a new element |
+| `4629094` | Array built-ins copy, fill, move and search runs of elements |
+| `ee599a0` | A full array made with a length is like any other |
+| `c001b1b` | `switch` with four or more constant cases jumps through a table |
+| `6511971` | Typed array built-ins work by the word |
+| `dcbad57` | `shift` on a long array does not move the others |
+| `11a8875` | `localeCompare` does not normalize plain text |
+| `c43f1ef` | Compiling needs fewer allocations |
+| `127dd87` | Every joining built-in keeps to the limits, and numbers join without strings |
+| `0f43ab8` | A slice of nothing from past the end of a smaller buffer |
+
+- `127dd87` fixes a defect that no review reported: the `join` of typed arrays and iterators and both `toLocaleString` methods grew a buffer that no limit covered, so a long separator could use up the memory of the process.
+- `0f43ab8` fixes a regression of `6511971`, which the census found and no other test had.
+
+**Recursion** (F1), levels before the RangeError, was 64 or fewer through a built-in: `call` 4,999 like a direct call, `toString` 840, getter 799, `map` 401, `replace` 374, `sort` 330. The reviewer's `tree_walk.js` and `frozen_setter.js` now give what Node gives.
+
+**Speed**, second runs in ms, at the largest size of each, one shared 4-core machine:
+
+| Workload | QuickJS-NG | `419a03f` | Now |
+|---|---:|---:|---:|
+| `switch` with thousands of cases | 483 | 777 | 9.5 |
+| Array as a queue | 150 | 74 | 2.3 |
+| `localeCompare` sort | 26.6 | 122 | 18.8 |
+| `concat` in a loop | 26.3 | 18.6 | 3.7 |
+| `indexOf` over an array | 4.3 | 10.2 | 3.4 |
+| Typed array: fill and sum | 8.2 | 21.7 | 7.2 |
+| Large array literal | 34.6 | 43.6 | 33.3 |
+| Long function body | 20.9 | 22.4 | 18.8 |
+| Script with thousands of functions | 35.7 | 57.3 | 53.2 |
+| `new Function` | 10.1 | 15.5 | 13.6 |
+
+`splice` from the middle of an array made with a length did not finish the largest size before, nor does it in QuickJS-NG. It takes 43 ms now.
+
+- Groups of single operations against QuickJS-NG, before and now: 31 on typed arrays 0.35 → 0.90, 33 on arrays 0.63 → 1.44, small switches 1.15 → 1.56, joins 0.68 → 1.08.
+- 130 ordinary workloads at several link placements: 1.5 % less time than after `6201624`, which itself took 2.2 % off. The slowest reads 1.07 of its old time (`short_for_of`), within what placement alone does.
+- Instruction counts of 16 programs: 0.956 of those of `419a03f`, the highest 1.021.
+- The speed gate, three runs, 18 workloads: 1.77, 1.78 and 1.77 on average, lowest 1.04 (`fib_recursive`). The round before read 1.73, 1.71 and 1.69.
+
+**Memory**, exact heap peaks while compiling: 20,000 functions 57.6 → 50.2 MB, 8,000 longer ones 38.3 → 30.5, a class of 10,000 methods 19.9 → 16.8, 5,000 nested closures 14.2 → 10.8. Of 15 data workloads 13 are the same within 1 %. `objects` and `small_arrays` read 13 and 10 % more at their exact size. At seven other sizes each they are between 23 % lower and 9 % higher, mostly equal, so this is when the collector runs.
+
+**Still slower than QuickJS-NG** (above 1 is faster): zeroed 64 kB buffers 0.18, scripts with thousands of functions 0.67, spread in a loop 0.74, `new Function` 0.75, Map add and delete 0.77, large classes 0.78, objects with many accessors 0.79, closures nested in one scope 0.80. A RegExp with a repeated group before `$` takes quadratic time in both. Compiling large scripts still takes 1.4 to 2.6 times the memory of QuickJS-NG, which makes no syntax tree.
+
+Tried and dropped, each measured:
+- Giving back the spare room of every list in the syntax tree: 6 % less memory, 4 % more instructions for small scripts.
+- A cache of 256 recent names in place of 64: no gain for large scripts, 3 % slower for small ones.
+
+**Verification**, at `0f43ab8`:
+- The three censuses above, and one with a collection every 97 allocations: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,283 passed, in debug and in release. The rest of the workspace: 1,912 passed. Examples: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- 546 nesting cases on stacks of 512 KiB to 8 MiB: none ends the process or hangs.
+- The reviewer's probes: all finish, with the four known differences from Node.
+- Random programs against Node with new seeds, for arrays, switches, typed arrays, jumps and mixtures, and the older kinds. The remaining differences are V8's: `Object.isFrozen` is true for an empty array that is not extensible, and the wording of one error.
+- 33,440 calls of typed array methods whose argument resizes the buffer: 116 differ from Node, for `includes(undefined, i)` and `with`. By the specification acro-ecma is right in both. The nearest Test262 case for `with` is `index-validated-against-current-length`.
+
+**Not verified:** random programs with `using`, which the Node here does not parse. Clippy 1.100 is not installed. The whole workspace on 1.87. Windows and macOS.
+
+**Known limits and risks:**
+- **Native stack:** a host whose threads have less than about 1.25 MiB of free stack must lower `Limits::native_stack_bytes` (see `Limits::NATIVE_STACK_MARGIN`).
+- **Runs over buffers:** a run helper must ask the length after the last conversion and accept an empty run that starts anywhere.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the findings are fixed, and what is left of the time and memory of compiling is the syntax tree itself.
+
+**Next target:** the memory of compiling, for example by compiling each function when its body has been parsed and freeing its part of the tree. Invariants: Test262 stays at 54,022, early errors keep their order, and no run of `Vm::dispatch` gets slower by instruction count.
+
+**PR and CI:** the work belongs to [pull request 19](https://github.com/acolium/acolium-dev/pull/19). Do not open another one without being told to, do not force-push, and keep `.github/workflows/` absent.
+
+## Tenth review fixed, faster arrays, buffers and compiling — 2026-12-29
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `58e1b7d`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 and F2 of the review of `b388176` are fixed and F3 (slow items) is improved. The threefold speed-up that was asked for is **not** reached: the geometric means of eight groups of workloads rise by 3 to 22 %.
 
