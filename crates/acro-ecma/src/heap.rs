@@ -733,6 +733,8 @@ const DICTIONARY_THRESHOLD: u32 = 64;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;
 /// The bytes in use below which only young collections run.
 const MIN_MAJOR_THRESHOLD: usize = 160 * 1024;
+/// The least by which the bytes in use grow between two full collections.
+const MIN_MAJOR_GROWTH: usize = 96 * 1024;
 /// The least that is allocated between two collections.
 const MIN_YOUNG_BYTES: usize = 64 * 1024;
 /// The part of the live bytes that is allocated between two collections, if that is more.
@@ -2275,6 +2277,8 @@ impl Heap {
             "external release exceeds its charges"
         );
         self.external = self.external.saturating_sub(bytes);
+        // What takes this room next is new, even if it is no more than was released.
+        self.uncounted_bytes = self.uncounted_bytes.min(self.uncounted_bytes_now());
     }
 
     /// Takes everything that exists as old. A new realm calls this, as all of it stays alive.
@@ -5100,7 +5104,11 @@ impl Heap {
     ) -> HeapResult<Collected> {
         let words = self.words.len().min(KEPT_BUFFER_BYTES / 8);
         let young = worth_it
-            && self.live_bytes() <= self.major_threshold
+            // Only a full collection frees code, so one runs if that is most of what is new.
+            && self.uncounted_bytes_now().saturating_sub(self.uncounted_bytes)
+                <= self.live_bytes().saturating_sub(self.live_after_collection) / 2
+            // New blocks say nothing about how much garbage is old.
+            && self.live_bytes() <= self.major_threshold.saturating_add(self.blocks.new_bytes())
             && self.used_bytes() <= self.full_threshold.min(self.limit / 4)
             && !self.sweep_due;
         let result = self.try_collect(roots, worth_it, young);
@@ -5129,9 +5137,13 @@ impl Heap {
             && (GROWING_BYTES..self.limit / 8).contains(&live);
         if !young || result.is_err() {
             let more = if growing { live } else { live / 2 };
-            self.major_threshold = live.saturating_add(more).max(MIN_MAJOR_THRESHOLD).min(most);
+            self.major_threshold = live
+                .saturating_add(more.max(MIN_MAJOR_GROWTH))
+                .max(MIN_MAJOR_THRESHOLD)
+                .min(most);
         }
         self.live_after_collection = live;
+        self.blocks.age();
         let room = if growing { live } else { live / YOUNG_SHARE };
         self.gc_threshold = live
             .saturating_add(room.max(MIN_YOUNG_BYTES))

@@ -27,6 +27,8 @@ pub(crate) struct Blocks {
     free: Vec<u32>,
     bytes: usize,
     spare_bytes: usize,
+    /// The bytes that buffers got since the last collection.
+    new_bytes: usize,
 }
 
 impl Blocks {
@@ -38,6 +40,15 @@ impl Blocks {
     /// The bytes of the blocks that no buffer has.
     pub(crate) fn spare_bytes(&self) -> usize {
         self.spare_bytes
+    }
+
+    pub(crate) fn new_bytes(&self) -> usize {
+        self.new_bytes
+    }
+
+    /// Takes the blocks that exist as those from before the last collection.
+    pub(crate) fn age(&mut self) {
+        self.new_bytes = 0;
     }
 
     /// The bytes that a block of `count` words adds, of which there are none if one is left over.
@@ -58,6 +69,7 @@ impl Blocks {
             let index = self.spare.remove(at);
             let block = self.blocks.get_mut(index as usize)?;
             self.spare_bytes -= block.words.capacity() * 8;
+            self.new_bytes += block.words.capacity() * 8;
             let written = core::mem::replace(&mut block.written, NOTHING);
             let end = written.end.min(block.words.len());
             if let Some(words) = block.words.get_mut(written.start..end) {
@@ -91,6 +103,7 @@ impl Blocks {
             }
         };
         self.bytes += bytes;
+        self.new_bytes += bytes;
         Some(index)
     }
 
