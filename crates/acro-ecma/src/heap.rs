@@ -882,7 +882,6 @@ fn capacity_for(cells: u32) -> HeapResult<u32> {
     Ok(digits << shift)
 }
 
-/// A mask of the low `count` bytes, at most eight.
 /// The eight bytes from byte `at` on, with zeros past the end.
 #[inline]
 fn bytes_at(words: &[u64], at: usize) -> u64 {
@@ -904,6 +903,7 @@ fn put_bytes(words: &mut [u64], at: usize, count: usize, bits: u64) {
     }
 }
 
+/// A mask of the low `count` bytes, at most eight.
 #[inline]
 fn byte_mask(count: usize) -> u64 {
     match count {
@@ -963,6 +963,41 @@ fn pack_capacity(cells: u32) -> u16 {
 #[inline]
 fn unpack_capacity(packed: u16) -> u32 {
     u32::from(packed & 0x3ff) << (packed >> 10 & 31)
+}
+
+/// An array from whose front elements were taken by moving the start of its run. A capacity past
+/// 1,024 cells is rounded, so the record can only have a lower bound of what is left.
+#[derive(Clone, Copy)]
+struct Queue {
+    array: u32,
+    /// The run as it was, and how many of its cells are now in front of the array.
+    start: u32,
+    capacity: u32,
+    taken: u32,
+    /// How often the elements had to move, as there was no room to spare.
+    moved: u32,
+}
+
+impl Queue {
+    const NONE: Self = Self {
+        array: NO_OBJECT,
+        start: 0,
+        capacity: 0,
+        taken: 0,
+        moved: 0,
+    };
+    const COUNT: usize = 8;
+    /// A run without room to spare gets some after its elements have moved this often.
+    const MOST_MOVES: u32 = 16;
+    /// Shorter arrays move their elements, which costs less than a run that has to grow again.
+    const LEAST_LENGTH: u32 = 128;
+
+    /// Whether this is about the run that `object`, the record of `array`, has now.
+    fn is_of(&self, array: ObjRef, object: &Object) -> bool {
+        self.array == array.0
+            && self.start + self.taken == object.elems
+            && object.elem_cap() <= self.capacity - self.taken
+    }
 }
 
 impl Object {
@@ -1604,6 +1639,8 @@ pub struct Heap {
     elems: Vec<Value>,
     /// The element runs of `Kind::Bytes` records.
     words: Vec<u64>,
+    /// The last arrays that were used as queues since the last collection.
+    queues: [Queue; Queue::COUNT],
     /// For each code index, the slot run with the `length` and `name` that every closure of the
     /// code borrows until one of its properties changes, or `NO_OBJECT`. A borrower has a
     /// `slot_cap` of 0, so that every write to its run goes through `own_slots`. The entries do
@@ -1768,6 +1805,7 @@ impl Heap {
             slots: Vec::new(),
             elems: Vec::new(),
             words: Vec::new(),
+            queues: [Queue::NONE; Queue::COUNT],
             closure_runs: Vec::new(),
             strings: Vec::new(),
             string_bytes: 0,
@@ -3708,10 +3746,95 @@ impl Heap {
         Ok(true)
     }
 
+    /// Removes the first element of an array without a look at the others, if it is a long one.
+    /// The result is `false`, with nothing changed, if it is not, or if its record cannot say what
+    /// room is left.
+    pub(crate) fn take_first(&mut self, handle: ObjRef) -> HeapResult<bool> {
+        let object = *self.object(handle)?;
+        if object.elem_len < Queue::LEAST_LENGTH {
+            return Ok(false);
+        }
+        let known = self
+            .queues
+            .iter()
+            .position(|queue| queue.is_of(handle, &object));
+        let mut queue = known.map_or(
+            Queue {
+                array: handle.0,
+                start: object.elems,
+                capacity: object.elem_cap(),
+                taken: 0,
+                moved: 0,
+            },
+            |at| self.queues[at],
+        );
+        // A new queue takes the place of the one that was new the longest time ago.
+        let at = known.unwrap_or(0);
+        if known.is_none() {
+            self.queues.rotate_right(1);
+        }
+        // The largest capacity of at most the cells that are left which a record can hold.
+        let left = queue.capacity - queue.taken - 1;
+        let shift = 22_u32.saturating_sub(left.leading_zeros());
+        let capacity = left >> shift << shift;
+        if capacity < object.elem_len - 1 {
+            queue.moved += 1;
+            self.queues[at] = queue;
+            if queue.moved == Queue::MOST_MOVES {
+                // The next ones find room. Without memory for that they move as before.
+                let _ = self.reserve_element_capacity(handle, queue.capacity + queue.capacity / 4);
+            }
+            return Ok(false);
+        }
+        queue.taken += 1;
+        self.queues[at] = queue;
+        let record = self.object_mut(handle)?;
+        record.elems += 1;
+        record.elem_len -= 1;
+        record.set_elem_cap(capacity);
+        Ok(true)
+    }
+
+    /// Moves the elements of a queue back to where its run starts, if they need no more room than
+    /// that has and enough of it is unused to pay for the move.
+    fn rewind_queue(&mut self, handle: ObjRef, object: &Object, len: u32) -> HeapResult<bool> {
+        let known = self
+            .queues
+            .iter()
+            .position(|queue| queue.is_of(handle, object));
+        let Some(at) = known else {
+            return Ok(false);
+        };
+        let Queue {
+            start,
+            capacity,
+            taken,
+            ..
+        } = self.queues[at];
+        if len > capacity || taken < object.elem_len / 4 {
+            return Ok(false);
+        }
+        let first = object.elems as usize;
+        self.elems
+            .copy_within(first..first + object.elem_len as usize, start as usize);
+        self.queues[at] = Queue::NONE;
+        let record = self.object_mut(handle)?;
+        record.elems = start;
+        record.set_elem_cap(capacity);
+        Ok(true)
+    }
+
     /// Makes room for `len` elements in `handle`, which is `object`, and for more to come.
     #[inline]
     fn widen_elements(&mut self, handle: ObjRef, object: &Object, len: u32) -> HeapResult<()> {
         if len <= object.elem_cap() {
+            return Ok(());
+        }
+        self.widen_run(handle, object, len)
+    }
+
+    fn widen_run(&mut self, handle: ObjRef, object: &Object, len: u32) -> HeapResult<()> {
+        if self.rewind_queue(handle, object, len)? {
             return Ok(());
         }
         let capacity = len.max(self.wider_run(object)).max(4);
@@ -4582,6 +4705,7 @@ impl Heap {
     /// The result is the number of dead bytes if [`Self::collect_if`] should leave them.
     fn try_collect(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<Option<usize>> {
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
+        self.queues = [Queue::NONE; Queue::COUNT];
         let used_before = self.used_bytes();
         // ---- mark: no heap mutation
         let object_count = self.objects.len();

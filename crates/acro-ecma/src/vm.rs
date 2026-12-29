@@ -1319,7 +1319,9 @@ impl Vm {
             return Ok(None);
         }
         let first = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
-        self.heap.discard_element_prefix(array, 1)?;
+        if !self.heap.take_first(array)? {
+            self.heap.discard_element_prefix(array, 1)?;
+        }
         Ok(Some(first))
     }
 
