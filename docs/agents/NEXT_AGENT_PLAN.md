@@ -1,4 +1,49 @@
-## Eleventh review fixed, large scripts — 2026-12-29 (latest)
+## Twelfth review: the oldest entry of a Map or Set — 2026-12-29 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `511bf09`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. The review of `68fcf74` found no wrong result and no crash, and recommends the merge as a staged engine. Its two findings, both of low severity, are about speed. F1 is fixed. F2, a list of operations that are slower than in QuickJS-NG, is open.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commit:** `511bf09` (F1). The store of a Map or Set remembers how many entries at its start are deleted, and a new iterator starts after them. Before, each new iterator passed them one by one. The idea is the reviewer's.
+
+Nanoseconds for one insertion and the removal of the oldest entry, the best of three runs:
+
+| Entries | QuickJS-NG | Before | Now |
+|---|---:|---:|---:|
+| Map, 1,000 | 750 | 610 | 430 |
+| Map, 10,000 | 580 | 2,220 | 570 |
+| Map, 50,000 | 930 | 21,610 | 670 |
+| Set, 50,000 | 970 | 19,530 | 600 |
+
+A collection takes 8 bytes more for it.
+
+**The description of [pull request 19](https://github.com/acolium/acolium-dev/pull/19)** was rewritten for the final state. It has the tables of speed and memory. Update it when one of its statements stops being true.
+
+**Verification**, at `511bf09`:
+- The three runs of Test262 above, and one with a collection every 97 allocations: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,285 passed, in debug and in release. The rest of the workspace: 1,912 passed. Examples: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- 3,000 random programs that change maps and sets under open iterators, also with forced collections: all 12,000 results match Node.
+- The speed gate, three runs, 18 workloads: 1.79, 1.73 and 1.75 on average, lowest 1.12 (`fib_recursive`).
+- `the_oldest_entry_is_found_at_once` fails without the change.
+
+**Not verified:** Clippy 1.100, with which the reviewer reports one deprecated call in `acro-image`, a crate that this branch does not change. The whole workspace on 1.87. Windows and macOS.
+
+**Known limits and risks:**
+- **F2, zeroed buffers:** a new 64 kB buffer takes about five times as long as in QuickJS-NG. A profile shows the zeroing of memory that is not in the cache, and the collections. The arena uses the place of a dead buffer again only after a collection, and QuickJS-NG at once.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the target, F1 and the description, is complete.
+
+**Next target:** as in the section below, the memory and time of compiling large scripts. Its invariants hold.
+
+**PR and CI:** do not open another pull request without being told to, do not force-push, and keep `.github/workflows/` absent.
+
+## Eleventh review fixed, large scripts — 2026-12-29
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `0f43ab8`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F3 of the review of `419a03f` are fixed. Of F4 (slow items) the ones listed under "Still slower" remain.
 
