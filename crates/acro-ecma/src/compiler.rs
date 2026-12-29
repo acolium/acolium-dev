@@ -560,20 +560,29 @@ impl FreeNames<'_> {
     }
 }
 
+thread_local! {
+    /// The names that every non-arrow function binds. One allocation of each serves all analyses.
+    static IMPLICIT_NAMES: [Name; 5] = [
+        Rc::from(THIS),
+        // Every non-arrow function binds its own `arguments`, so a nested function's use of it
+        // does not count as a free reference of the enclosing function.
+        Rc::from(ARGUMENTS),
+        Rc::from(HOME),
+        Rc::from(FUNCTION),
+        Rc::from(NEW_TARGET),
+    ];
+}
+
 fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
-    let mut names: Vec<Name> = function.params.iter().map(|(n, _)| Rc::clone(n)).collect();
+    // Room for the parameters, the implicit names and that of the function.
+    let mut names: Vec<Name> = Vec::with_capacity(function.params.len() + 6);
+    names.extend(function.params.iter().map(|(n, _)| Rc::clone(n)));
     let mut vars = Vec::new();
     collect_var_names(&function.body, &mut vars);
     names.extend(vars.into_iter().map(|(name, _)| name));
     names.extend(lexical_names(&function.body));
     if !function.is_arrow {
-        names.push(Rc::from(THIS));
-        // Every non-arrow function binds its own `arguments`, so a nested function's use of it
-        // does not count as a free reference of the enclosing function.
-        names.push(Rc::from(ARGUMENTS));
-        names.push(Rc::from(HOME));
-        names.push(Rc::from(FUNCTION));
-        names.push(Rc::from(NEW_TARGET));
+        IMPLICIT_NAMES.with(|implicit| names.extend_from_slice(implicit));
     }
     if function.self_binding {
         if let Some(name) = &function.name {
@@ -1428,7 +1437,8 @@ fn compile_templates(
         poll_countdown: POLL_INTERVAL,
         interrupted: None,
         templates: vec![None],
-        fns: Vec::new(),
+        // Most code nests functions no deeper; the records are large.
+        fns: Vec::with_capacity(2),
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
         pending_eval: None,
