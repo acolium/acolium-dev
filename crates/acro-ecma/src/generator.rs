@@ -7,7 +7,7 @@ use crate::bytecode::Instr;
 use crate::heap::{ATTR_WRITABLE, Kind, NO_OBJECT, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exit, Exn, Frame, LoopStep, Vm, VmResult};
+use crate::vm::{ErrorKind, Exit, Exn, Failure, Frame, LoopStep, Vm, VmResult};
 
 /// States of a generator, as `Kind::Generator` records them.
 pub const START: u32 = 0;
@@ -79,7 +79,7 @@ impl Vm {
         let generator = frame
             .generator
             .as_object()
-            .ok_or(Exn::Internal("yield outside a generator"))?;
+            .ok_or(Exn(&Failure::Internal("yield outside a generator")))?;
         let record = self.generator_record(generator)?;
         self.save_frame(record, frame, frame_size)?;
         self.yielded = true;
@@ -253,7 +253,7 @@ impl Vm {
         self.yielded_raw = raw;
         let suspended = (|| {
             let frame = self.frames.last().copied();
-            let frame = frame.ok_or(Exn::Internal("yield without frame"))?;
+            let frame = frame.ok_or(Exn(&Failure::Internal("yield without frame")))?;
             let code = self.codes.get(frame.code as usize);
             let size = code.map_or(0, |code| usize::from(code.frame_size));
             self.suspend_generator(frame, size)?;
@@ -263,7 +263,7 @@ impl Vm {
             let generator = frame
                 .generator
                 .as_object()
-                .ok_or(Exn::Internal("yield outside a generator"))?;
+                .ok_or(Exn(&Failure::Internal("yield outside a generator")))?;
             self.heap.object_mut(generator)?.kind = Kind::Generator { state: SUSPENDED };
             self.yielded = false;
             self.frames.pop();
@@ -279,7 +279,7 @@ impl Vm {
         let generator = frame
             .generator
             .as_object()
-            .ok_or(Exn::Internal("generator frame"))?;
+            .ok_or(Exn(&Failure::Internal("generator frame")))?;
         self.stack.truncate(frame.base as usize);
         let yielded = core::mem::take(&mut self.yielded);
         self.yielded_raw = false;
@@ -294,14 +294,14 @@ impl Vm {
         let top = self
             .frames
             .last_mut()
-            .ok_or(Exn::Internal("generator without a caller"))?;
+            .ok_or(Exn(&Failure::Internal("generator without a caller")))?;
         let code = self.codes.get(top.code as usize);
         match code.and_then(|code| code.instrs.get(top.pc as usize - 1)) {
             Some(&Instr::IteratorNext { exit, .. }) => {
                 top.pc = exit;
                 Ok(())
             }
-            _ => Err(Exn::Internal("generator step")),
+            _ => Err(Exn(&Failure::Internal("generator step"))),
         }
     }
 
@@ -338,7 +338,7 @@ impl Vm {
         self.heap
             .slot_value(object, 0)?
             .as_object()
-            .ok_or(Exn::Internal("generator record"))
+            .ok_or(Exn(&Failure::Internal("generator record")))
     }
 
     /// Writes the frame's program counter, environment, callee and registers into `record`.
@@ -366,21 +366,21 @@ impl Vm {
     pub(crate) fn restore_frame(&mut self, generator: ObjRef, record: ObjRef) -> VmResult<()> {
         let record = self.heap.object(record)?;
         let [pc, env, callee, saved @ ..] = self.heap.elements_from(record, 0)? else {
-            return Err(Exn::Internal("generator frame"));
+            return Err(Exn(&Failure::Internal("generator frame")));
         };
         let pc = pc.as_number().unwrap_or(0.0) as u32;
         let env = env.as_object().map_or(NO_OBJECT, |env| env.0);
         let callee = *callee;
         let callee_object = callee
             .as_object()
-            .ok_or(Exn::Internal("generator callee"))?;
+            .ok_or(Exn(&Failure::Internal("generator callee")))?;
         let Kind::Closure { code, .. } = self.heap.object(callee_object)?.kind else {
-            return Err(Exn::Internal("generator callee kind"));
+            return Err(Exn(&Failure::Internal("generator callee kind")));
         };
         let frame_size = usize::from(
             self.codes
                 .get(code as usize)
-                .ok_or(Exn::Internal("generator code"))?
+                .ok_or(Exn(&Failure::Internal("generator code")))?
                 .frame_size,
         );
         let window = self.stack.len();
@@ -491,7 +491,7 @@ impl Vm {
         let promise = self
             .get_named_uncached(Value::object(coroutine), names::ASYNC_PROMISE)?
             .as_object()
-            .ok_or(Exn::Internal("async promise"))?;
+            .ok_or(Exn(&Failure::Internal("async promise")))?;
         match result {
             Ok(result) => self.resolve_promise(promise, result),
             Err(error) => {
@@ -511,7 +511,7 @@ impl Vm {
         let coroutine = frame
             .generator
             .as_object()
-            .ok_or(Exn::Internal("await outside an async body"))?;
+            .ok_or(Exn(&Failure::Internal("await outside an async body")))?;
         let promise = resolve_value(self, value)?;
         // The job that resumes the body tells by its kind how the promise settled.
         let coroutine = Value::object(coroutine);

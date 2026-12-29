@@ -16,7 +16,7 @@ use crate::value::{ObjRef, StrRef, Value};
 use core::ops::ControlFlow;
 
 use crate::vm::{
-    ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
+    ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Failure, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
 };
 
 /// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
@@ -148,7 +148,7 @@ impl Vm {
         if self.unit_strings.is_empty() {
             self.unit_strings
                 .try_reserve_exact(ASCII_COUNT)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             self.unit_strings.resize(ASCII_COUNT, Value::UNDEFINED);
         }
         let known = self.unit_strings[index];
@@ -163,7 +163,7 @@ impl Vm {
     /// The text of a name as a string value, with any unpaired surrogates.
     pub(crate) fn name_value(&mut self, atom: Atom) -> VmResult<Value> {
         let name = self.heap.atoms.name(atom).cloned();
-        self.alloc_string_value(name.ok_or(Exn::Internal("name of an atom"))?)
+        self.alloc_string_value(name.ok_or(Exn(&Failure::Internal("name of an atom")))?)
     }
 
     /// As [`Vm::name_value`], but the strings of the last names are kept until the next collection.
@@ -193,7 +193,7 @@ impl Vm {
         let value = self.alloc_string_value(JsStr::from_str_lossless(text))?;
         self.common_strings
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.common_strings.push((text, value));
         Ok(value)
     }
@@ -648,7 +648,9 @@ impl Vm {
         let left = self.coerce_string_value(left)?;
         let right = self.coerce_string_value(right)?;
         let (Some(a), Some(b)) = (left.as_string(), right.as_string()) else {
-            return Err(Exn::Internal("string concatenation without strings"));
+            return Err(Exn(&Failure::Internal(
+                "string concatenation without strings",
+            )));
         };
         self.join(a, b)
     }
@@ -687,7 +689,7 @@ impl Vm {
             vm.stack
                 .get(at)
                 .copied()
-                .ok_or(Exn::Internal("template part"))
+                .ok_or(Exn(&Failure::Internal("template part")))
         };
         let mut most = 0;
         for at in start..end {
@@ -719,7 +721,7 @@ impl Vm {
                         Some(integer) => push(integer_digits(integer, &mut [0; 20])),
                         None => push(NumberText::of(number).as_bytes()),
                     },
-                    _ => return Err(Exn::Internal("template part")),
+                    _ => return Err(Exn(&Failure::Internal("template part"))),
                 };
                 if pushed.is_none() {
                     narrow = false;
@@ -738,10 +740,10 @@ impl Vm {
         Ok(joined)
     }
 
-    fn join(&mut self, a: StrRef, b: StrRef) -> VmResult<Value> {
+    pub(crate) fn join(&mut self, a: StrRef, b: StrRef) -> VmResult<Value> {
         match self.heap.concat(a, b) {
             Ok(joined) => Ok(Value::string(joined)),
-            Err(Fault::StringTooLong) => {
+            Err(Fault::STRING_TOO_LONG) => {
                 Err(self.throw_error(ErrorKind::Range, "Invalid string length"))
             }
             Err(fault) => Err(fault.into()),
@@ -1083,7 +1085,7 @@ impl Vm {
         };
         let handle = key
             .as_string()
-            .ok_or(Exn::Internal("property key is not a string"))?;
+            .ok_or(Exn(&Failure::Internal("property key is not a string")))?;
         self.heap.flat(handle)?;
         let string = self.heap.string(handle)?;
         if let Some(index) = parse_array_index(string) {
@@ -1097,7 +1099,7 @@ impl Vm {
         }
         // Reject before copying: the copy itself is not yet accounted.
         if !self.heap.atom_fits(string) {
-            return Err(Exn::OutOfMemory);
+            return Err(Exn::OUT_OF_MEMORY);
         }
         let owned = string.clone();
         Ok(Key::Atom(self.heap.intern(owned)?))
@@ -1330,7 +1332,11 @@ impl Vm {
             }
         }
         let atom = code.names.get(usize::from(name)).copied();
-        self.get_named(target, atom.ok_or(Exn::Internal("bad name"))?, site)
+        self.get_named(
+            target,
+            atom.ok_or(Exn(&Failure::Internal("bad name")))?,
+            site,
+        )
     }
 
     /// A named store that [`Self::set_own_cached`] did not make.
@@ -1345,7 +1351,7 @@ impl Vm {
         pc: usize,
     ) -> VmResult<()> {
         let atom = code.names.get(usize::from(name)).copied();
-        let atom = atom.ok_or(Exn::Internal("bad name"))?;
+        let atom = atom.ok_or(Exn(&Failure::Internal("bad name")))?;
         if self.set_named_cached(target, atom, value, site) {
             return Ok(());
         }
@@ -1920,7 +1926,7 @@ impl Vm {
         let bound_this = self.heap.element(&record, 1)?.unwrap_or(Value::UNDEFINED);
         let mut args = Vec::new();
         args.try_reserve_exact(length.saturating_sub(2) as usize)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for index in 2..length {
             args.push(
                 self.heap
@@ -2147,7 +2153,7 @@ impl Vm {
         }
         indices
             .try_reserve_exact(Heap::element_len(&record) as usize)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for index in 0..Heap::element_len(&record) {
             if self.heap.element(&record, index)?.is_some() {
                 indices.push(index);
@@ -2156,7 +2162,9 @@ impl Vm {
         // A String wrapper lists its characters as read-only indices.
         let mut sorted = true;
         if let Some(length) = self.string_wrapper_length(&record)? {
-            indices.try_reserve(length).map_err(|_| Exn::OutOfMemory)?;
+            indices
+                .try_reserve(length)
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             indices.extend((0..length).map(|index| index as u32));
             sorted = false;
         }
@@ -2180,7 +2188,7 @@ impl Vm {
         }
         let mut keys = Vec::new();
         keys.try_reserve_exact(indices.len() + strings.len() + named.len() + 1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         keys.extend(indices.into_iter().map(Key::Index));
         if is_array {
             keys.push(Key::Atom(names::LENGTH));
@@ -2365,7 +2373,9 @@ impl Vm {
         value: Value,
         site: &Cell<Ic>,
     ) -> VmResult<()> {
-        let object = target.as_object().ok_or(Exn::Internal("literal target"))?;
+        let object = target
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("literal target")))?;
         let record = *self.heap.object(object)?;
         let entry = site.get();
         if entry.shape == record.shape
@@ -2591,7 +2601,7 @@ impl Vm {
                 }
                 let atom = self
                     .index_atom(index, true)?
-                    .ok_or(Exn::Internal("index atom"))?;
+                    .ok_or(Exn(&Failure::Internal("index atom")))?;
                 if let Some(value) = element {
                     // The element moves to a named property with the default attributes an
                     // element has, and the descriptor then applies to it. Moving it first keeps
@@ -2663,7 +2673,7 @@ impl Vm {
                 }
                 self.define_named(target, atom, desc)
             }
-            Key::Absent => Err(Exn::Internal("interned key reported absent")),
+            Key::Absent => Err(Exn(&Failure::Internal("interned key reported absent"))),
         }
     }
 
@@ -2965,7 +2975,7 @@ impl Vm {
     fn private_key(key: Value) -> VmResult<Atom> {
         key.as_symbol()
             .map(Atom)
-            .ok_or(Exn::Internal("private key"))
+            .ok_or(Exn(&Failure::Internal("private key")))
     }
 
     /// The object and the private name of an access to `target`, which must be an object.
@@ -3038,11 +3048,11 @@ impl Vm {
     /// first two cases the *original* thrown value still wins. Keep it and the
     /// iterator receiver as independently traced, reentrant roots until cleanup ends.
     pub fn close_iterator_on_error(&mut self, iterator: Value, error: Exn) -> Exn {
-        let thrown = matches!(error, Exn::Thrown);
+        let thrown = matches!(error, Exn::THROWN);
         let base = self.native_roots.len();
         let count = if thrown { 2 } else { 1 };
         if self.native_roots.try_reserve(count).is_err() {
-            return Exn::OutOfMemory;
+            return Exn::OUT_OF_MEMORY;
         }
         self.native_roots.push(iterator);
         if thrown {
@@ -3068,8 +3078,7 @@ impl Vm {
         };
         self.native_roots.truncate(base);
         match cleanup {
-            Err(Exn::Interrupted(reason)) => Exn::Interrupted(reason),
-            Err(Exn::OutOfMemory) => Exn::OutOfMemory,
+            Err(stop @ Exn(Failure::Interrupted(_) | Failure::OutOfMemory)) => stop,
             _ => {
                 if thrown {
                     self.exception = original;
@@ -3137,7 +3146,7 @@ impl Vm {
     /// that began the close is the one that propagates.
     pub fn iterator_close_quietly(&mut self, iterator: Value) -> VmResult<()> {
         match self.iterator_close(iterator) {
-            Err(Exn::Thrown) => Ok(()),
+            Err(Exn::THROWN) => Ok(()),
             other => other,
         }
     }
@@ -3184,13 +3193,13 @@ impl Vm {
                     Key::Atom(atom) => atom,
                     Key::Index(index) => self
                         .index_atom(index, true)?
-                        .ok_or(Exn::Internal("index atom"))?,
+                        .ok_or(Exn(&Failure::Internal("index atom")))?,
                     Key::Absent => continue,
                 };
                 if seen.contains_key(&atom) {
                     continue;
                 }
-                seen.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                seen.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 seen.insert(atom, ());
                 let enumerable = crate::builtins::own_descriptor(self, handle, key)?
                     .is_some_and(|desc| desc.enumerable == Some(true));
@@ -3198,16 +3207,16 @@ impl Vm {
                     continue;
                 }
                 let value = self.name_value(atom)?;
-                keys.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                keys.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 keys.push(value);
             }
             // A proxy says what its prototype is.
             current = self.prototype_of_object(handle)?.as_object();
         }
         for (offset, key) in keys.into_iter().rev().enumerate() {
-            let index = u32::try_from(offset + 2).map_err(|_| Exn::OutOfMemory)?;
+            let index = u32::try_from(offset + 2).map_err(|_| Exn::OUT_OF_MEMORY)?;
             if !self.heap.set_element(state, index, key)? {
-                return Err(Exn::OutOfMemory);
+                return Err(Exn::OUT_OF_MEMORY);
             }
         }
         Ok(Value::object(state))
@@ -3241,7 +3250,7 @@ impl Vm {
         let elements = Heap::element_len(&record);
         let mut keys = Vec::new();
         keys.try_reserve_exact(named.len() + elements as usize)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for &(atom, attrs) in named.iter().rev() {
             if self.heap.atoms.is_symbol(atom)
                 || record.kind == Kind::Array && atom == names::LENGTH
@@ -3616,7 +3625,7 @@ impl Vm {
                     // Too sparse for dense elements: keep it as a named property.
                     let atom = self
                         .index_atom(index, true)?
-                        .ok_or(Exn::Internal("index atom"))?;
+                        .ok_or(Exn(&Failure::Internal("index atom")))?;
                     let stored = self.put_named(target, atom, value, None)?;
                     if stored && matches!(record.kind, Kind::Array) {
                         self.note_array_index(object, index)?;
@@ -3627,7 +3636,7 @@ impl Vm {
                 Ok(true)
             }
             Key::Atom(atom) => self.put_named(target, atom, value, None),
-            Key::Absent => Err(Exn::Internal("interned key reported absent")),
+            Key::Absent => Err(Exn(&Failure::Internal("interned key reported absent"))),
         }
     }
 }

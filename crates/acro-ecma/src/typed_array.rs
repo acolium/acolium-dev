@@ -607,7 +607,8 @@ impl View {
         let present = target.length(vm)?.unwrap_or(0).saturating_sub(to);
         let count = count.min(present);
         let mut raw = Vec::new();
-        raw.try_reserve_exact(count).map_err(|_| Exn::OutOfMemory)?;
+        raw.try_reserve_exact(count)
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for index in from..from + count {
             raw.push(read_bytes(
                 vm,

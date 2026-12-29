@@ -77,7 +77,7 @@ use bytecode::{Code, Constant};
 use heap::{Heap, Kind};
 use string::number_to_string;
 use value::{ObjRef, Value};
-use vm::{ErrorKind, Exn, Vm, VmLimits, VmResult};
+use vm::{ErrorKind, Exn, Failure, Vm, VmLimits, VmResult};
 
 /// Execution and memory limits for one runtime.
 ///
@@ -447,7 +447,7 @@ impl Runtime {
             self.vm.cleanup_registry = Value::object(registry);
             while completed < max_callbacks {
                 let Some(current) = self.vm.cleanup_registry.as_object() else {
-                    error = Some(Exn::Internal("cleanup registry root lost"));
+                    error = Some(Exn(&Failure::Internal("cleanup registry root lost")));
                     break;
                 };
                 let next = weak_refs::take_ready_cleanup(&mut self.vm, current);
@@ -477,19 +477,19 @@ impl Runtime {
         }
         // A finalizer may queue Promise reactions. Drain those at the normal
         // checkpoint, not inside GC, before releasing its kept-alive targets.
-        if matches!(error, Some(Exn::Thrown)) {
+        if matches!(error, Some(Exn::THROWN)) {
             self.vm.pending_completion = self.vm.exception;
             self.vm.exception = Value::UNDEFINED;
         }
         let jobs = if matches!(
             error,
-            Some(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))
+            Some(error) if error.stops_jobs()
         ) {
             Ok(())
         } else {
             self.vm.run_jobs()
         };
-        if matches!(error, Some(Exn::Thrown)) {
+        if matches!(error, Some(Exn::THROWN)) {
             self.vm.exception = self.vm.pending_completion;
             self.vm.pending_completion = Value::UNDEFINED;
         }
@@ -940,7 +940,7 @@ impl Runtime {
         // either the completion or the thrown value rooted while jobs may GC.
         self.vm.pending_completion = match script_result {
             Ok(value) => value,
-            Err(Exn::Thrown) => {
+            Err(Exn::THROWN) => {
                 let thrown = self.vm.exception;
                 self.vm.exception = Value::UNDEFINED;
                 thrown
@@ -949,7 +949,7 @@ impl Runtime {
         };
         let jobs = if matches!(
             script_result,
-            Err(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))
+            Err(error) if error.stops_jobs()
         ) {
             Ok(())
         } else {
@@ -958,9 +958,9 @@ impl Runtime {
         let completion = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
         let result = match script_result {
             Ok(_) => jobs.map(|_| completion),
-            Err(Exn::Thrown) => {
+            Err(Exn::THROWN) => {
                 self.vm.exception = completion;
-                Err(Exn::Thrown)
+                Err(Exn::THROWN)
             }
             Err(error) => Err(error),
         };
@@ -977,43 +977,47 @@ impl Runtime {
     fn outcome(&mut self, result: VmResult<Value>) -> Result<Completion, EvalError> {
         match result {
             Ok(value) => self.completion(value),
-            Err(Exn::Thrown) => {
+            Err(Exn::THROWN) => {
                 let thrown = self.vm.exception;
                 self.vm.exception = Value::UNDEFINED;
                 Err(self.thrown_error(thrown))
             }
-            Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
-            Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
-            Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
-            Err(Exn::Entered) => Err(EvalError::Internal(ENTERED)),
+            Err(error) => Err(Self::stopped(error.0)),
         }
     }
 
     /// Reports a pending termination, an expired deadline or an exhausted budget before work.
     fn preflight(&mut self) -> Result<(), EvalError> {
-        self.vm.interrupt_preflight().map_err(|error| match error {
-            Exn::Interrupted(reason) => EvalError::Interrupted(reason),
-            _ => EvalError::Internal("interrupt preflight returned a non-interruption"),
-        })
+        self.vm
+            .interrupt_preflight()
+            .map_err(|error| match *error.0 {
+                Failure::Interrupted(reason) => EvalError::Interrupted(reason),
+                _ => EvalError::Internal("interrupt preflight returned a non-interruption"),
+            })
     }
 
     fn map_fault(fault: heap::Fault) -> EvalError {
-        match fault {
-            heap::Fault::OutOfMemory | heap::Fault::StringTooLong => EvalError::OutOfMemory,
-            heap::Fault::Internal(message) => EvalError::Internal(message),
+        Self::stopped(fault.0)
+    }
+
+    /// The error of work that failed without a value that script threw.
+    fn stopped(failure: &Failure) -> EvalError {
+        match *failure {
+            Failure::OutOfMemory | Failure::StringTooLong => EvalError::OutOfMemory,
+            Failure::Interrupted(reason) => EvalError::Interrupted(reason),
+            Failure::Internal(message) => EvalError::Internal(message),
+            Failure::Entered => EvalError::Internal(ENTERED),
+            Failure::Thrown => EvalError::Internal("an exception without its value"),
         }
     }
 
     fn execution_error(&mut self, error: Exn) -> EvalError {
         match error {
-            Exn::Thrown => {
+            Exn::THROWN => {
                 let thrown = std::mem::replace(&mut self.vm.exception, Value::UNDEFINED);
                 self.thrown_error(thrown)
             }
-            Exn::OutOfMemory => EvalError::OutOfMemory,
-            Exn::Interrupted(reason) => EvalError::Interrupted(reason),
-            Exn::Internal(message) => EvalError::Internal(message),
-            Exn::Entered => EvalError::Internal(ENTERED),
+            error => Self::stopped(error.0),
         }
     }
 
@@ -1034,13 +1038,10 @@ impl Runtime {
             return Ok(Completion::String(text.to_rust_string()));
         }
         if value.is_bigint() {
-            let number = self.vm.read_bigint(value).map_err(|error| match error {
-                Exn::OutOfMemory => EvalError::OutOfMemory,
-                Exn::Interrupted(reason) => EvalError::Interrupted(reason),
-                Exn::Internal(message) => EvalError::Internal(message),
-                Exn::Entered => EvalError::Internal(ENTERED),
-                Exn::Thrown => EvalError::Internal("BigInt completion unexpectedly threw"),
-            })?;
+            let number = self
+                .vm
+                .read_bigint(value)
+                .map_err(|error| Self::stopped(error.0))?;
             return Ok(Completion::BigInt(number.to_string_radix(10)));
         }
         if let Some(symbol) = value.as_symbol() {
@@ -1134,7 +1135,7 @@ fn register_codes(
     let mut slots = Vec::new();
     slots
         .try_reserve_exact(templates.len())
-        .map_err(|_| heap::Fault::OutOfMemory)?;
+        .map_err(|_| heap::Fault::OUT_OF_MEMORY)?;
     for _ in 0..templates.len() {
         match vm.claim_code_slot() {
             Ok(slot) => slots.push(slot),
@@ -1147,7 +1148,7 @@ fn register_codes(
     let script = slots
         .first()
         .copied()
-        .ok_or(heap::Fault::Internal("empty script"))?;
+        .ok_or(heap::Fault(&Failure::Internal("empty script")))?;
     for (template, &slot) in templates.into_iter().zip(&slots) {
         let mut constants = Vec::new();
         if constants
@@ -1155,7 +1156,7 @@ fn register_codes(
             .is_err()
         {
             vm.release_code_slots(&slots);
-            return Err(heap::Fault::OutOfMemory);
+            return Err(heap::Fault::OUT_OF_MEMORY);
         }
         for constant in template.constants {
             constants.push(match constant {
@@ -1175,7 +1176,7 @@ fn register_codes(
         let mut children = Vec::new();
         if children.try_reserve_exact(template.children.len()).is_err() {
             vm.release_code_slots(&slots);
-            return Err(heap::Fault::OutOfMemory);
+            return Err(heap::Fault::OUT_OF_MEMORY);
         }
         children.extend(
             template
@@ -1333,7 +1334,7 @@ fn declare_globals(
     vm.global_names
         .lexicals
         .try_reserve(lexicals.len())
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     let scope = vm.realm.script_scope;
     for &(atom, constant) in lexicals {
         let expected = vm.global_names.lexicals.len();
@@ -1341,7 +1342,7 @@ fn declare_globals(
             .heap
             .add_property_with(scope, atom, Value::HOLE, heap::ATTR_WRITABLE)?;
         if usize::try_from(slot).ok() != Some(expected) {
-            return Err(Exn::Internal("script scope slot out of order"));
+            return Err(Exn(&Failure::Internal("script scope slot out of order")));
         }
         vm.global_names
             .lexicals
@@ -1383,8 +1384,8 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<
     };
     // The source names the function `anonymous` for its text, but that name is not bound in
     // its body (ECMA-262 20.2.1.1.1 CreateDynamicFunction).
-    let function =
-        std::rc::Rc::get_mut(function).ok_or(Exn::Internal("dynamic function node is shared"))?;
+    let function = std::rc::Rc::get_mut(function)
+        .ok_or(Exn(&Failure::Internal("dynamic function node is shared")))?;
     function.name = None;
     function.self_binding = false;
     run_global_script(vm, body, &text, compiler::ScriptKind::Script)
@@ -1400,11 +1401,11 @@ pub(crate) fn direct_eval(
 ) -> VmResult<Value> {
     vm.check_native_stack()?;
     if source.len() > vm.limits.source_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     let (source, lone) = source.to_source_text();
     if source.len() > vm.limits.source_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     let body = match parser::Parser::with_lone_surrogates(&source, &lone).parse_eval(
         scope.is_strict(),
@@ -1428,18 +1429,15 @@ pub(crate) fn direct_eval(
         Err(compiler::CompileError::Source(error)) => {
             return Err(vm.throw_error(ErrorKind::Syntax, error.message));
         }
-        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {
-            return Err(Exn::Interrupted(reason));
+            return Err(Exn::interrupted(reason));
         }
     };
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, &source);
-    let code = register(vm, templates, text).map_err(|fault| match fault {
-        heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
-        heap::Fault::Internal(message) => Exn::Internal(message),
-    })?;
+    let code = register(vm, templates, text).map_err(Exn::from)?;
     declare_globals(vm, &declarations, true)?;
     vm.run_eval_code(code, env)
 }
@@ -1450,11 +1448,11 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>
     // this check, eval/Function could bypass the bound on transient compiler memory. The unit
     // count is checked before the text is made, and the text's byte length after.
     if source.len() > vm.limits.source_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     let (source, lone) = source.to_source_text();
     if source.len() > vm.limits.source_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     match parser::Parser::with_lone_surrogates(&source, &lone).parse_script() {
         Ok(body) => Ok((body, source)),
@@ -1482,18 +1480,15 @@ fn run_global_script(
         Err(compiler::CompileError::Source(error)) => {
             return Err(vm.throw_error(ErrorKind::Syntax, error.message));
         }
-        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {
-            return Err(Exn::Interrupted(reason));
+            return Err(Exn::interrupted(reason));
         }
     };
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, text);
-    let script = register(vm, templates, text).map_err(|fault| match fault {
-        heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
-        heap::Fault::Internal(message) => Exn::Internal(message),
-    })?;
+    let script = register(vm, templates, text).map_err(Exn::from)?;
     declare_globals(vm, &declarations, kind != compiler::ScriptKind::Script)?;
     vm.run_script(script)
 }
@@ -1772,7 +1767,7 @@ mod allocation_regressions {
         runtime.vm.heap.fail_next_object_allocation_for_test();
         let failed =
             regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto);
-        assert!(matches!(failed, Err(Exn::OutOfMemory)));
+        assert!(matches!(failed, Err(Exn::OUT_OF_MEMORY)));
         assert_eq!(
             runtime.heap_stats().external_bytes,
             before,
@@ -1803,7 +1798,7 @@ mod allocation_regressions {
         runtime.vm.heap.fail_next_object_allocation_for_test();
         let failed =
             regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto);
-        assert!(matches!(failed, Err(Exn::OutOfMemory)));
+        assert!(matches!(failed, Err(Exn::OUT_OF_MEMORY)));
         assert_eq!(runtime.vm.regexp_entries.len(), before_entries);
         assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup);
 

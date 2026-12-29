@@ -34,7 +34,7 @@ use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Kind};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The native id of the first Temporal function.
 pub(crate) const BASE: u16 = 0x4000;
@@ -729,7 +729,7 @@ pub(crate) fn dispatch(
     construct: bool,
 ) -> VmResult<Value> {
     let Some(op) = op_of(id) else {
-        return Err(Exn::Internal("unknown native function"));
+        return Err(Exn(&Failure::Internal("unknown native function")));
     };
     if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
@@ -784,7 +784,9 @@ pub(crate) fn alloc(vm: &mut Vm, class: u8, slots: &[f64]) -> VmResult<Value> {
         *value = Value::number(slot + 0.0);
     }
     let data = array_of_values(vm, &values[..slots.len()])?;
-    let data = data.as_object().ok_or(Exn::Internal("temporal data"))?;
+    let data = data
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("temporal data")))?;
     let proto = Value::object(vm.realm.temporal_protos[usize::from(class)]);
     let object = vm.heap.alloc_object(
         proto,

@@ -10,7 +10,7 @@ use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
 use crate::string::{JsStr, NumberText, Search, TextBuilder, lowest_bit, number_to_string};
 use crate::value::{ObjRef, StrRef, Value};
-use crate::vm::{ErrorKind, Exn, Realm, Rounds, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Realm, Rounds, Vm, VmResult};
 use std::fmt::Write as _;
 use std::rc::Rc;
 
@@ -4094,11 +4094,11 @@ fn append_join_units(out: &mut TextBuilder, source: &JsStr, heap_limit: usize) -
     let next_len = out
         .len()
         .checked_add(source.len())
-        .ok_or(Exn::OutOfMemory)?;
+        .ok_or(Exn::OUT_OF_MEMORY)?;
     if next_len > heap_limit {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
-    out.push(source).ok_or(Exn::OutOfMemory)
+    out.push(source).ok_or(Exn::OUT_OF_MEMORY)
 }
 
 fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -4178,7 +4178,7 @@ fn units_of(string: &JsStr) -> VmResult<Vec<u16>> {
 fn push_string_units(units: &mut Vec<u16>, string: &JsStr) -> VmResult<()> {
     units
         .try_reserve(string.len())
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     string.push_units_to(units);
     Ok(())
 }
@@ -4197,7 +4197,7 @@ pub(crate) fn substring_value(
     }
     if to == from + 1 {
         let unit = vm.heap.unit_at(text, from)?;
-        return vm.unit_string(unit.ok_or(Exn::Internal("string index"))?);
+        return vm.unit_string(unit.ok_or(Exn(&Failure::Internal("string index")))?);
     }
     Ok(Value::string(vm.heap.substring(text, from, to)?))
 }
@@ -4238,7 +4238,7 @@ pub(crate) fn flat_text(vm: &mut Vm, value: Value) -> VmResult<StrRef> {
     let text = vm
         .coerce_string_value(value)?
         .as_string()
-        .ok_or(Exn::Internal("string conversion"))?;
+        .ok_or(Exn(&Failure::Internal("string conversion")))?;
     vm.heap.flat(text)?;
     Ok(text)
 }
@@ -4519,7 +4519,7 @@ fn unread_text(vm: &mut Vm, this: Value) -> VmResult<StrRef> {
     }
     vm.coerce_string_value(this)?
         .as_string()
-        .ok_or(Exn::Internal("string conversion"))
+        .ok_or(Exn(&Failure::Internal("string conversion")))
 }
 
 /// The length of an array-like receiver, up to 2^53 - 1.
@@ -4657,7 +4657,7 @@ pub(crate) fn call_back(vm: &mut Vm, rounds: &mut Rounds, first: &[Value]) -> Vm
     match *first {
         [value] => vm.call_rounds(rounds, &[value, position, this]),
         [sum, value] => vm.call_rounds(rounds, &[sum, value, position, this]),
-        _ => Err(Exn::Internal("callback arguments")),
+        _ => Err(Exn(&Failure::Internal("callback arguments"))),
     }
 }
 
@@ -5192,7 +5192,7 @@ fn text_order(vm: &mut Vm, values: &[Value]) -> VmResult<Vec<u32>> {
         }
     } else {
         made.try_reserve_exact(values.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for &value in values {
             made.push(vm.coerce_js_string(value)?);
         }
@@ -5201,12 +5201,12 @@ fn text_order(vm: &mut Vm, values: &[Value]) -> VmResult<Vec<u32>> {
     let mut texts: Vec<(u64, u32, &JsStr)> = Vec::new();
     texts
         .try_reserve_exact(values.len())
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     for (index, value) in values.iter().enumerate() {
         let text = match (made.get(index), value.as_string()) {
             (Some(text), _) => text,
             (None, Some(text)) => vm.heap.string(text)?,
-            _ => return Err(Exn::Internal("sort key")),
+            _ => return Err(Exn(&Failure::Internal("sort key"))),
         };
         texts.push((0, index as u32, text));
     }
@@ -5250,7 +5250,7 @@ fn sorted_values(
     let mut sorted = Vec::new();
     sorted
         .try_reserve_exact(total)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     sorted.extend(order.iter().map(|&index| values[index as usize]));
     sorted.resize(total, Value::UNDEFINED);
     Ok(sorted)
@@ -5381,7 +5381,7 @@ pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> 
     let array = new_array(vm)?;
     // All elements are known up front. Avoid the doubling copies and retired
     // dense runs that repeated appends would leave behind until the next GC.
-    let length = u32::try_from(values.len()).map_err(|_| Exn::OutOfMemory)?;
+    let length = u32::try_from(values.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
     if length != 0 {
         vm.heap.reserve_element_capacity(array, length)?;
     }
@@ -5435,7 +5435,7 @@ fn flatten_into(
             let inner = array_index_length(vm, element)?;
             flatten_into(vm, out, element, inner, depth - 1.0)?;
         } else {
-            out.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            out.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
             out.push(element);
         }
     }
@@ -5941,7 +5941,7 @@ pub(crate) const fn forwards_call(id: u16) -> bool {
 pub(crate) fn argument_list(vm: &mut Vm, list: Value) -> VmResult<Vec<Value>> {
     let object = list
         .as_object()
-        .ok_or(Exn::Internal("argument list object"))?;
+        .ok_or(Exn(&Failure::Internal("argument list object")))?;
     let record = *vm.heap.object(object)?;
     if record.kind == Kind::Array {
         // Without a hole, no read can run script.
@@ -5949,7 +5949,7 @@ pub(crate) fn argument_list(vm: &mut Vm, list: Value) -> VmResult<Vec<Value>> {
         let mut values = Vec::new();
         values
             .try_reserve_exact(length.min(Heap::element_len(&record)) as usize)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for index in 0..length {
             match vm.heap.element(&record, index)? {
                 Some(value) => values.push(value),
@@ -5968,7 +5968,7 @@ pub(crate) fn argument_list(vm: &mut Vm, list: Value) -> VmResult<Vec<Value>> {
     let mut values = Vec::new();
     values
         .try_reserve_exact(length)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     let mut work = Work::new();
     for index in 0..length {
         work.add(vm, 1)?;
@@ -6003,7 +6003,7 @@ fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             work.add(vm, 1)?;
             let result = vm.native_roots[at + 2]
                 .as_object()
-                .ok_or(Exn::Internal("entries"))?;
+                .ok_or(Exn(&Failure::Internal("entries")))?;
             if let Err(error) = add_entry(vm, result, entry) {
                 return Err(vm.close_iterator_on_error(vm.native_roots[at], error));
             }
@@ -6287,7 +6287,7 @@ fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             let value = vm.native_roots[at + 4];
             let result = vm.native_roots[at + 3]
                 .as_object()
-                .ok_or(Exn::Internal("groups"))?;
+                .ok_or(Exn(&Failure::Internal("groups")))?;
             let group = vm.get_by_key(Value::object(result), key)?;
             if group.is_undefined() {
                 let array = array_of_values(vm, &[value])?;
@@ -6436,7 +6436,7 @@ pub(crate) fn create_data_index(
 ) -> VmResult<()> {
     let object = target
         .as_object()
-        .ok_or(Exn::Internal("array result object"))?;
+        .ok_or(Exn(&Failure::Internal("array result object")))?;
     if vm.try_store_plain(target, Value::number(index as f64), value)? {
         return Ok(());
     }
@@ -6656,7 +6656,7 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     for index in 0..length {
         work.add(vm, 1)?;
         if let Some(value) = present_element(vm, object, index)? {
-            values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            values.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
             values.push(value);
         }
     }
@@ -6818,7 +6818,7 @@ pub(crate) fn sort_roots(
     })();
     let merge = vm.merges.pop();
     result?;
-    merge.ok_or(Exn::Internal("sort"))
+    merge.ok_or(Exn(&Failure::Internal("sort")))
 }
 
 /// Array.prototype.copyWithin.
@@ -6855,7 +6855,7 @@ fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
     match key {
         Key::Index(index) => vm.alloc_string_value(JsStr::from_number(f64::from(index))),
         Key::Atom(atom) => vm.name_value(atom),
-        Key::Absent => Err(Exn::Internal("absent own key")),
+        Key::Absent => Err(Exn(&Failure::Internal("absent own key"))),
     }
 }
 
@@ -6875,8 +6875,8 @@ fn key_atom(vm: &mut Vm, key: Key) -> VmResult<Atom> {
         Key::Atom(atom) => Ok(atom),
         Key::Index(index) => vm
             .index_atom(index, true)?
-            .ok_or(Exn::Internal("index atom")),
-        Key::Absent => Err(Exn::Internal("absent own key")),
+            .ok_or(Exn(&Failure::Internal("index atom"))),
+        Key::Absent => Err(Exn(&Failure::Internal("absent own key"))),
     }
 }
 
@@ -6924,7 +6924,7 @@ fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> 
         // A name such as "0" is an array index, whichever form the source stored it in.
         let name = key_value(vm, key)?;
         let key = vm.property_key(name, true)?;
-        pending.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        pending.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         pending.push((key, desc));
     }
     for (key, desc) in pending {
@@ -6946,7 +6946,7 @@ fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Valu
     let source = to_object_value(vm, subject)?;
     let source_object = source
         .as_object()
-        .ok_or(Exn::Internal("enumerable source"))?;
+        .ok_or(Exn(&Failure::Internal("enumerable source")))?;
     let array = new_array(vm)?;
     let mut count = 0u32;
     for key in vm.own_keys(source_object)? {
@@ -7016,7 +7016,7 @@ pub(crate) fn copy_data_properties(
     }
     let from = to_object_value(vm, source)?
         .as_object()
-        .ok_or(Exn::Internal("copy source"))?;
+        .ok_or(Exn(&Failure::Internal("copy source")))?;
     debug_assert!(
         !excluded_sorted
             || excluded
@@ -7464,7 +7464,7 @@ fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
     let prefix = vm.alloc_string_value(JsStr::from_str_lossless("bound "))?;
     match (prefix.as_string(), name.as_string()) {
         // Joined as in `+`, so that a chain of bound functions shares the text of its names.
-        (Some(prefix), Some(name)) => Ok(Value::string(vm.heap.concat(prefix, name)?)),
+        (Some(prefix), Some(name)) => vm.join(prefix, name),
         _ => Ok(prefix),
     }
 }
@@ -7545,7 +7545,7 @@ pub(crate) fn create_error_with_prototype(
     let base = vm.native_roots.len();
     vm.native_roots
         .try_reserve(1)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(Value::object(proto));
     let result = (|| -> VmResult<Value> {
         let error = vm.heap.alloc_object(vm.native_roots[base], Kind::Error)?;
@@ -7947,7 +7947,7 @@ fn dispatch_native(
                     return Ok(Value::object(array));
                 }
             }
-            let count = u32::try_from(args.len()).map_err(|_| Fault::OutOfMemory)?;
+            let count = u32::try_from(args.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
             vm.heap.reserve_element_capacity(array, count)?;
             for (index, &value) in args.iter().enumerate() {
                 vm.heap.set_element(array, index as u32, value)?;
@@ -7988,7 +7988,7 @@ fn dispatch_native(
             let receiver = array_receiver(vm, this)?;
             let array = receiver
                 .as_object()
-                .ok_or(Exn::Internal("array receiver"))?;
+                .ok_or(Exn(&Failure::Internal("array receiver")))?;
             // Length is captured before separator coercion, which can run script.
             let length = array_index_length(vm, receiver)?;
             // An Array may contain itself directly or through other arrays. A join that
@@ -8000,7 +8000,7 @@ fn dispatch_native(
                 value if value.is_undefined() => JsStr::from_str_lossless(","),
                 value => vm.coerce_js_string(value)?,
             };
-            vm.joining.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            vm.joining.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.joining.push(array);
             let result = vm.with_roots(&[receiver], |vm, at| {
                 let heap_limit = vm.heap.stats().limit_bytes;
@@ -8038,7 +8038,7 @@ fn dispatch_native(
                 .heap
                 .atoms
                 .lookup(&JsStr::from_str_lossless("join"))
-                .ok_or(Exn::Internal("missing Array.prototype.join atom"))?;
+                .ok_or(Exn(&Failure::Internal("missing Array.prototype.join atom")))?;
             let function = vm.get_named_uncached(this, join)?;
             if vm.is_callable(function) {
                 vm.call_value(function, this, &[])
@@ -8219,14 +8219,14 @@ fn dispatch_native(
             Ok(Value::object(vm.wrap_primitive(proto, string)?))
         }
         Native::StringFromCharCode | Native::StringFromCodePoint => {
-            let capacity = args.len().checked_mul(2).ok_or(Exn::OutOfMemory)?;
+            let capacity = args.len().checked_mul(2).ok_or(Exn::OUT_OF_MEMORY)?;
             if args.len() > vm.heap.stats().limit_bytes {
-                return Err(Exn::OutOfMemory);
+                return Err(Exn::OUT_OF_MEMORY);
             }
             let mut units: Vec<u16> = Vec::new();
             units
                 .try_reserve_exact(capacity)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             let mut work = Work::new();
             for index in 0..args.len() {
                 work.add(vm, 1)?;
@@ -8286,7 +8286,7 @@ fn dispatch_native(
             }
             let index = position as usize;
             let first = vm.heap.unit_at(text, index)?;
-            let first = first.ok_or(Exn::Internal("string index"))?;
+            let first = first.ok_or(Exn(&Failure::Internal("string index")))?;
             let code_point = if (0xD800..=0xDBFF).contains(&first) {
                 match vm.heap.unit_at(text, index + 1)? {
                     Some(second) if (0xDC00..=0xDFFF).contains(&second) => {
@@ -8320,7 +8320,7 @@ fn dispatch_native(
                 return Ok(Value::UNDEFINED);
             }
             let unit = vm.heap.unit_at(text, index as usize)?;
-            let unit = unit.ok_or(Exn::Internal("string index"))?;
+            let unit = unit.ok_or(Exn(&Failure::Internal("string index")))?;
             vm.unit_string(unit)
         }
         Native::StringIndexOf => {
@@ -8339,17 +8339,17 @@ fn dispatch_native(
                 return vm.intern_value("");
             }
             let unit = vm.heap.unit_at(text, position as usize)?;
-            let unit = unit.ok_or(Exn::Internal("string index"))?;
+            let unit = unit.ok_or(Exn(&Failure::Internal("string index")))?;
             vm.unit_string(unit)
         }
         Native::StringConcat => {
             let mut out = TextBuilder::new();
             let receiver = this_text(vm, this)?;
             out.push(vm.heap.string(receiver)?)
-                .ok_or(Exn::OutOfMemory)?;
+                .ok_or(Exn::OUT_OF_MEMORY)?;
             for &value in args {
                 let text = flat_text(vm, value)?;
-                out.push(vm.heap.string(text)?).ok_or(Exn::OutOfMemory)?;
+                out.push(vm.heap.string(text)?).ok_or(Exn::OUT_OF_MEMORY)?;
             }
             vm.alloc_string_value(out.finish())
         }
@@ -8484,7 +8484,7 @@ fn dispatch_native(
                         pad(&mut out)
                     }
                 })
-                .ok_or(Exn::OutOfMemory)?;
+                .ok_or(Exn::OUT_OF_MEMORY)?;
             vm.alloc_string_value(out.finish())
         }
         Native::StringToLowerCase | Native::StringToUpperCase => {
@@ -8494,7 +8494,7 @@ fn dispatch_native(
                 if bytes.is_ascii() {
                     let mut copy = Vec::new();
                     copy.try_reserve_exact(bytes.len())
-                        .map_err(|_| Exn::OutOfMemory)?;
+                        .map_err(|_| Exn::OUT_OF_MEMORY)?;
                     copy.extend_from_slice(bytes);
                     if native == Native::StringToLowerCase {
                         copy.make_ascii_lowercase();
@@ -8633,16 +8633,16 @@ fn dispatch_native(
                 return vm.intern_value("");
             }
             let count = count as usize;
-            let total = string.len().checked_mul(count).ok_or(Exn::OutOfMemory)?;
+            let total = string.len().checked_mul(count).ok_or(Exn::OUT_OF_MEMORY)?;
             if total > MAX_STRING_UNITS || total > vm.heap.stats().limit_bytes {
-                return Err(Exn::OutOfMemory);
+                return Err(Exn::OUT_OF_MEMORY);
             }
             let mut out = TextBuilder::new();
-            out.reserve_like(&string, total).ok_or(Exn::OutOfMemory)?;
+            out.reserve_like(&string, total).ok_or(Exn::OUT_OF_MEMORY)?;
             let mut work = Work::new();
             for _ in 0..count {
                 work.add(vm, string.len())?;
-                out.push(&string).ok_or(Exn::OutOfMemory)?;
+                out.push(&string).ok_or(Exn::OUT_OF_MEMORY)?;
             }
             work.finish(vm)?;
             vm.alloc_string_value(out.finish())
@@ -8921,7 +8921,7 @@ fn dispatch_native(
             let mut values = Vec::new();
             values
                 .try_reserve_exact(args.len())
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             for index in 0..args.len() {
                 values.push(number_arg(vm, args, index)?);
             }
@@ -9629,7 +9629,7 @@ fn dispatch_native(
             }
             let object = array_receiver(vm, this)?
                 .as_object()
-                .ok_or(Exn::Internal("receiver object"))?;
+                .ok_or(Exn(&Failure::Internal("receiver object")))?;
             vm.prototype_of_object(object)
         }
         Native::ObjectProtoSet => {
@@ -9679,7 +9679,7 @@ fn dispatch_native(
         Native::ObjectDefineGetter | Native::ObjectDefineSetter => {
             let object = array_receiver(vm, this)?
                 .as_object()
-                .ok_or(Exn::Internal("receiver object"))?;
+                .ok_or(Exn(&Failure::Internal("receiver object")))?;
             let function = arg(args, 1);
             if !vm.is_callable(function) {
                 return Err(vm.throw_error(
@@ -10774,7 +10774,7 @@ fn dispatch_native(
             let source = to_object_value(vm, subject)?;
             let source_object = source
                 .as_object()
-                .ok_or(Exn::Internal("descriptor source"))?;
+                .ok_or(Exn(&Failure::Internal("descriptor source")))?;
             let proto = Value::object(vm.realm.object_proto);
             let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
             for key in vm.own_keys(source_object)? {
@@ -10802,14 +10802,18 @@ fn dispatch_native(
                     }
                     let object = to_object_value(vm, vm.native_roots[from])?;
                     vm.native_roots[source] = object;
-                    let object = object.as_object().ok_or(Exn::Internal("assign source"))?;
+                    let object = object
+                        .as_object()
+                        .ok_or(Exn(&Failure::Internal("assign source")))?;
                     // The string keys come before the symbols, and each key's enumerability is
                     // read when its turn comes.
                     let keys = vm.own_keys(object)?;
                     vm.root_keys(&keys)?;
                     for key in keys {
                         let value = vm.native_roots[source];
-                        let object = value.as_object().ok_or(Exn::Internal("assign source"))?;
+                        let object = value
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("assign source")))?;
                         let enumerable = own_descriptor(vm, object, key)?
                             .is_some_and(|desc| desc.enumerable == Some(true));
                         if !enumerable {

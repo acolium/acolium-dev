@@ -9,7 +9,7 @@ use crate::builtins::Native;
 use crate::shared_memory::SharedMemory;
 use crate::string::JsStr;
 use crate::value::Value;
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// A value passed between a host and script.
 #[derive(Clone, Debug)]
@@ -148,10 +148,10 @@ impl Vm {
         name: &str,
         function: HostFunction,
     ) -> VmResult<()> {
-        let index = u32::try_from(self.host_functions.len()).map_err(|_| Exn::OutOfMemory)?;
+        let index = u32::try_from(self.host_functions.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_functions
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let bound = [Value::number(f64::from(index))];
         let value = self.bound_native(Native::HostFunction, Value::UNDEFINED, &bound)?;
         self.define_host_property(self.realm.global, name, value, false)?;
@@ -175,13 +175,13 @@ impl Vm {
                 generation: self.host_handle_generations[index],
             });
         }
-        let index = u32::try_from(self.host_handles.len()).map_err(|_| Exn::OutOfMemory)?;
+        let index = u32::try_from(self.host_handles.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_handles
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_handle_generations
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_handles.push(Some(value));
         self.host_handle_generations.push(0);
         Ok(HostHandle {
@@ -234,12 +234,12 @@ pub(crate) fn call(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let index = args
         .first()
         .and_then(|value| value.as_number())
-        .ok_or(Exn::Internal("host function index"))? as usize;
+        .ok_or(Exn(&Failure::Internal("host function index")))? as usize;
     let function = vm
         .host_functions
         .get(index)
         .cloned()
-        .ok_or(Exn::Internal("unknown host function"))?;
+        .ok_or(Exn(&Failure::Internal("unknown host function")))?;
     let Ok(mut body) = function.try_borrow_mut() else {
         return Err(vm.throw_error(ErrorKind::Type, "host function called re-entrantly"));
     };

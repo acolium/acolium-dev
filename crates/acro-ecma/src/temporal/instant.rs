@@ -335,7 +335,9 @@ pub(super) fn dispatch(
             }
             create(vm, time as i128 * 1_000_000)
         }
-        _ => Err(crate::vm::Exn::Internal("not a Temporal.Instant function")),
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
+            "not a Temporal.Instant function",
+        ))),
     }
 }
 

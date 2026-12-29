@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use crate::heap::Kind;
 use crate::value::{ObjRef, Value};
-use crate::vm::{Exn, Vm, VmResult};
+use crate::vm::{Exn, Failure, Vm, VmResult};
 
 /// A handle on the bytes of a SharedArrayBuffer, which a host passes between runtimes (agents)
 /// on any thread.
@@ -248,7 +248,7 @@ impl Vm {
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(length)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         bytes.resize(length, 0);
         let block = Arc::new(SharedBlock {
             state: Mutex::new(BlockState {
@@ -265,7 +265,7 @@ impl Vm {
         let charge = block.lock().bytes.len();
         self.shared_blocks
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.heap.charge_external(charge)?;
         let index = match self.shared_blocks.iter().position(Option::is_none) {
             Some(index) => {
@@ -277,7 +277,7 @@ impl Vm {
                 self.shared_blocks.len() - 1
             }
         };
-        u32::try_from(index).map_err(|_| Exn::OutOfMemory)
+        u32::try_from(index).map_err(|_| Exn::OUT_OF_MEMORY)
     }
 
     /// A new SharedArrayBuffer of this realm over the bytes of `memory`.
@@ -328,7 +328,7 @@ impl Vm {
             .shared_blocks
             .get(block as usize)
             .and_then(Option::as_ref)
-            .ok_or(Exn::Internal("missing shared block"))?;
+            .ok_or(Exn(&Failure::Internal("missing shared block")))?;
         Ok(Some(Arc::clone(&entry.0)))
     }
 
@@ -346,7 +346,7 @@ impl Vm {
             .shared_blocks
             .get(block as usize)
             .and_then(Option::as_ref)
-            .ok_or(Exn::Internal("missing shared block"))?;
+            .ok_or(Exn(&Failure::Internal("missing shared block")))?;
         Ok(Some(&entry.0))
     }
 
@@ -360,10 +360,10 @@ impl Vm {
             ..
         } = self.heap.object(buffer)?.kind
         else {
-            return Err(Exn::Internal("grow of a non-shared buffer"));
+            return Err(Exn(&Failure::Internal("grow of a non-shared buffer")));
         };
         let Some(Some((entry, charge))) = self.shared_blocks.get(block as usize) else {
-            return Err(Exn::Internal("missing shared block"));
+            return Err(Exn(&Failure::Internal("missing shared block")));
         };
         let entry = Arc::clone(entry);
         let charge = *charge;
@@ -376,7 +376,7 @@ impl Vm {
         self.heap.charge_external(added)?;
         if state.bytes.try_reserve_exact(length - current).is_err() {
             self.heap.release_external(added);
-            return Err(Exn::OutOfMemory);
+            return Err(Exn::OUT_OF_MEMORY);
         }
         state.bytes.resize(length, 0);
         drop(state);

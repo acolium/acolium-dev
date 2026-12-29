@@ -297,7 +297,9 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo
         };
         behaviour = OffsetBehaviour::of_string(parsed.offset);
         calendar = calendar::parsed_calendar(vm, &parsed)?;
-        date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+        date = parsed
+            .date
+            .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed date")))?;
         time = parsed.time;
     }
     let Some(zone) = zone else {
@@ -601,7 +603,9 @@ pub(super) fn dispatch(
             ErrorKind::Type,
             "Temporal.Duration has no primitive value; use Temporal.Duration.compare",
         )),
-        _ => Err(crate::vm::Exn::Internal("not a Temporal.Duration function")),
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
+            "not a Temporal.Duration function",
+        ))),
     }
 }
 

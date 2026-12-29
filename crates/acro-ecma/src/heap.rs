@@ -10,6 +10,7 @@ use std::rc::Rc;
 use crate::string::{FastMap, IdMap, JsStr};
 use crate::typed_array::Element;
 use crate::value::{ObjRef, StrRef, Value};
+use crate::vm::Failure;
 use core::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -140,12 +141,13 @@ pub mod names {
     pub const FLAGS: Atom = Atom(58);
 }
 
+/// The failure of an operation of the heap: `OutOfMemory`, `StringTooLong` or `Internal`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
-    OutOfMemory,
-    /// A string would exceed the maximum length; script sees a `RangeError`.
-    StringTooLong,
-    Internal(&'static str),
+pub struct Fault(pub &'static Failure);
+
+impl Fault {
+    pub const OUT_OF_MEMORY: Self = Self(&Failure::OutOfMemory);
+    pub const STRING_TOO_LONG: Self = Self(&Failure::StringTooLong);
 }
 
 /// Maximum string length in UTF-16 code units (2^30 - 1, as in common engines).
@@ -287,13 +289,13 @@ impl AtomTable {
 
     /// Makes room for one new atom, given the capacity that [`Self::capacity_for_one`] chose.
     fn reserve_atom(&mut self, capacity: usize) -> HeapResult<()> {
-        u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?;
+        u32::try_from(self.names.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.names
             .try_reserve_exact(capacity.saturating_sub(self.names.len()))
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.kinds
             .try_reserve_exact(capacity.saturating_sub(self.kinds.len()))
-            .map_err(|_| Fault::OutOfMemory)
+            .map_err(|_| Fault::OUT_OF_MEMORY)
     }
 
     /// The capacity of the lists after adding an atom, and the bytes this adds. They grow by a
@@ -466,11 +468,11 @@ impl AtomTable {
         }
         let cost = self.cost(&name, available);
         if cost > available {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         let before = self.table_bytes();
         self.reserve_atom(self.capacity_for_one(available).0)?;
-        self.map.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        self.map.try_reserve(1).map_err(|_| Fault::OUT_OF_MEMORY)?;
         let payload = name.payload_bytes() + ATOM_RC_BYTES;
         let name = Rc::new(name);
         let atom = self.store_name(Rc::clone(&name), TEXT);
@@ -552,7 +554,7 @@ impl AtomTable {
             .map_or(0, |name| name.payload_bytes() + ATOM_RC_BYTES)
             .saturating_add(growth);
         if cost > available {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         self.reserve_atom(capacity)?;
         let name = description.map_or_else(|| Rc::clone(&self.no_name), Rc::new);
@@ -611,11 +613,11 @@ impl AtomTable {
         let growth = table_bytes_after_insert(len, capacity, ATOM_ENTRY_BYTES)
             - table_bytes(capacity, ATOM_ENTRY_BYTES);
         if key.payload_bytes() + ATOM_RC_BYTES + growth > available {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         self.registry
             .try_reserve(1)
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         let payload = key.payload_bytes() + ATOM_RC_BYTES;
         self.registry.insert(Rc::new(key), atom);
         self.bytes += payload + self.table_bytes() - before;
@@ -875,7 +877,7 @@ fn capacity_for(cells: u32) -> HeapResult<u32> {
     let shift = 22_u32.saturating_sub(cells.leading_zeros());
     let digits = cells.div_ceil(1 << shift);
     if digits << shift >> shift != digits {
-        return Err(Fault::OutOfMemory);
+        return Err(Fault::OUT_OF_MEMORY);
     }
     Ok(digits << shift)
 }
@@ -911,7 +913,7 @@ fn grow_run<T: Copy>(
     let end = start
         .checked_add(capacity as usize)
         .filter(|&end| end <= u32::MAX as usize)
-        .ok_or(Fault::OutOfMemory)?;
+        .ok_or(Fault::OUT_OF_MEMORY)?;
     let added = reserve(slab, end - len, used, limit)?;
     if !is_last {
         slab.extend_from_within(from..from + object.elem_len as usize);
@@ -1704,7 +1706,7 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
     let needed = vec
         .len()
         .checked_add(additional)
-        .ok_or(Fault::OutOfMemory)?;
+        .ok_or(Fault::OUT_OF_MEMORY)?;
     if needed <= vec.capacity() {
         return Ok(0);
     }
@@ -1723,14 +1725,14 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
     let mut target = needed.max(before.saturating_add(before / 2)).max(8);
     if !fits(target) {
         if !fits(needed) {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         // Close to the limit, take half of what is left, so that growing stays geometric.
         let left = (limit - used) / size.max(1);
         target = needed.max(before.saturating_add(left / 2));
     }
     vec.try_reserve_exact(target - vec.len())
-        .map_err(|_| Fault::OutOfMemory)?;
+        .map_err(|_| Fault::OUT_OF_MEMORY)?;
     Ok((vec.capacity() - before) * size)
 }
 
@@ -2043,12 +2045,12 @@ impl Heap {
         self.used_bytes()
             .checked_add(extra)
             .filter(|&total| total <= self.limit)
-            .ok_or(Fault::OutOfMemory)
+            .ok_or(Fault::OUT_OF_MEMORY)
     }
 
     fn charge(&self, extra: usize) -> HeapResult<()> {
         if self.used_bytes().saturating_add(extra) > self.limit {
-            Err(Fault::OutOfMemory)
+            Err(Fault::OUT_OF_MEMORY)
         } else {
             Ok(())
         }
@@ -2064,15 +2066,15 @@ impl Heap {
         let used_with_payload = self
             .used_bytes()
             .checked_add(bytes)
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         if used_with_payload > self.limit {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         if self.strings.len() == self.strings.capacity() {
             self.accounted += reserve(&mut self.strings, 1, used_with_payload, self.limit)?;
         }
         if self.strings.len() >= u32::MAX as usize {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         let handle = StrRef(self.strings.len() as u32);
         self.string_bytes += bytes;
@@ -2088,14 +2090,14 @@ impl Heap {
     fn entry(&self, handle: StrRef) -> HeapResult<&StrEntry> {
         self.strings
             .get(handle.0 as usize)
-            .ok_or(Fault::Internal("dangling string handle"))
+            .ok_or(Fault(&Failure::Internal("dangling string handle")))
     }
 
     /// Contents of a flat string. Callers flatten ropes first with [`Self::flat`].
     pub fn string(&self, handle: StrRef) -> HeapResult<&JsStr> {
         match self.entry(handle)? {
             StrEntry::Flat(string) => Ok(string),
-            _ => Err(Fault::Internal("string read without flattening")),
+            _ => Err(Fault(&Failure::Internal("string read without flattening"))),
         }
     }
 
@@ -2125,7 +2127,7 @@ impl Heap {
             JsStr::Latin1(bytes) => bytes.get(start..start + len),
             JsStr::Utf16(_) => None,
         }
-        .ok_or(Fault::Internal("Latin-1 slice"))
+        .ok_or(Fault(&Failure::Internal("Latin-1 slice")))
     }
 
     /// The unit at `index` of any string. A string that was only joined or cut a few times since it
@@ -2184,7 +2186,7 @@ impl Heap {
                 len: len as u32,
             });
         }
-        let part = text.slice(start, start + len).ok_or(Fault::OutOfMemory)?;
+        let part = text.slice(start, start + len).ok_or(Fault::OUT_OF_MEMORY)?;
         self.alloc_string(part)
     }
 
@@ -2197,7 +2199,7 @@ impl Heap {
             Some(StrEntry::Flat(text)) => {
                 Ok(core::mem::replace(text, JsStr::Latin1(Default::default())))
             }
-            _ => Err(Fault::Internal("flat string")),
+            _ => Err(Fault(&Failure::Internal("flat string"))),
         }
     }
 
@@ -2214,7 +2216,7 @@ impl Heap {
         let len = left_len
             .checked_add(right_len)
             .filter(|&len| len <= MAX_STRING_UNITS)
-            .ok_or(Fault::StringTooLong)?;
+            .ok_or(Fault::STRING_TOO_LONG)?;
         if right_len == 0 {
             return Ok(left);
         }
@@ -2283,11 +2285,11 @@ impl Heap {
         if latin1 {
             latin1_units
                 .try_reserve_exact(len)
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
         } else {
             utf16_units
                 .try_reserve_exact(len)
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
         }
         let mut pending = vec![handle];
         while let Some(next) = pending.pop() {
@@ -2306,7 +2308,7 @@ impl Heap {
                 }
                 StrEntry::Flat(JsStr::Utf16(units)) => {
                     if latin1 {
-                        return Err(Fault::Internal("rope Latin-1 flag is wrong"));
+                        return Err(Fault(&Failure::Internal("rope Latin-1 flag is wrong")));
                     }
                     utf16_units.extend_from_slice(units);
                 }
@@ -2318,12 +2320,12 @@ impl Heap {
             JsStr::Utf16(utf16_units.into())
         };
         if flat.len() != len {
-            return Err(Fault::Internal("rope length mismatch"));
+            return Err(Fault(&Failure::Internal("rope length mismatch")));
         }
         let entry = self
             .strings
             .get_mut(handle.0 as usize)
-            .ok_or(Fault::Internal("dangling string handle"))?;
+            .ok_or(Fault(&Failure::Internal("dangling string handle")))?;
         let old_bytes = entry.payload_bytes();
         *entry = StrEntry::Flat(flat);
         self.string_bytes = self.string_bytes - old_bytes + payload;
@@ -2336,7 +2338,7 @@ impl Heap {
     pub fn alloc_object(&mut self, proto: Value, kind: Kind) -> HeapResult<ObjRef> {
         #[cfg(test)]
         if core::mem::take(&mut self.fail_next_object_alloc) {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         self.allocated = true;
         // Reusing an already charged object arena cannot allocate. Only pay
@@ -2346,7 +2348,7 @@ impl Heap {
             self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
         }
         if self.objects.len() >= ENV_BIT as usize {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         let handle = ObjRef(self.objects.len() as u32);
         self.objects.push(Object {
@@ -2387,7 +2389,7 @@ impl Heap {
         }
         // The last index stays free: with ENV_BIT it would be NO_OBJECT.
         if self.envs.len() >= (ENV_BIT - 1) as usize {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         let handle = ObjRef(self.envs.len() as u32 | ENV_BIT);
         self.envs.push(env);
@@ -2402,7 +2404,7 @@ impl Heap {
             let size = copy.size as usize;
             let start = self.slots.len();
             if start + size > u32::MAX as usize {
-                return Err(Fault::OutOfMemory);
+                return Err(Fault::OUT_OF_MEMORY);
             }
             if start + size > self.slots.capacity() {
                 let used = self.used_bytes();
@@ -2419,21 +2421,21 @@ impl Heap {
         // An object's handle has no ENV_BIT, which leaves an index past the arena.
         self.envs
             .get((handle.0 ^ ENV_BIT) as usize)
-            .ok_or(Fault::Internal("environment chain is corrupt"))
+            .ok_or(Fault(&Failure::Internal("environment chain is corrupt")))
     }
 
     #[inline]
     pub fn object(&self, handle: ObjRef) -> HeapResult<&Object> {
         self.objects
             .get(handle.0 as usize)
-            .ok_or(Fault::Internal("dangling object handle"))
+            .ok_or(Fault(&Failure::Internal("dangling object handle")))
     }
 
     #[inline]
     pub fn object_mut(&mut self, handle: ObjRef) -> HeapResult<&mut Object> {
         self.objects
             .get_mut(handle.0 as usize)
-            .ok_or(Fault::Internal("dangling object handle"))
+            .ok_or(Fault(&Failure::Internal("dangling object handle")))
     }
 
     fn alloc_run(&mut self, size: usize, slots: bool) -> HeapResult<u32> {
@@ -2446,7 +2448,7 @@ impl Heap {
         let end = start
             .checked_add(size)
             .filter(|&end| end <= u32::MAX as usize)
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         // Each already reserved slab cell is fully charged. Only the actual
         // growth path needs an allocator call and an updated budget check.
         if end > capacity {
@@ -2477,7 +2479,7 @@ impl Heap {
     pub fn env_get(&self, env: ObjRef, slot: u16) -> HeapResult<Value> {
         let env = self.env(env)?;
         if u32::from(slot) >= env.size {
-            return Err(Fault::Internal("environment slot out of range"));
+            return Err(Fault(&Failure::Internal("environment slot out of range")));
         }
         if env.size == 1 {
             return Ok(env.binding);
@@ -2485,7 +2487,7 @@ impl Heap {
         self.slots
             .get(env.run() as usize + usize::from(slot))
             .copied()
-            .ok_or(Fault::Internal("environment slot out of range"))
+            .ok_or(Fault(&Failure::Internal("environment slot out of range")))
     }
 
     #[inline]
@@ -2493,9 +2495,9 @@ impl Heap {
         let env = self
             .envs
             .get_mut((env.0 ^ ENV_BIT) as usize)
-            .ok_or(Fault::Internal("environment chain is corrupt"))?;
+            .ok_or(Fault(&Failure::Internal("environment chain is corrupt")))?;
         if u32::from(slot) >= env.size {
-            return Err(Fault::Internal("environment slot out of range"));
+            return Err(Fault(&Failure::Internal("environment slot out of range")));
         }
         if env.size == 1 {
             env.binding = value;
@@ -2504,7 +2506,7 @@ impl Heap {
         let cell = self
             .slots
             .get_mut(env.run() as usize + usize::from(slot))
-            .ok_or(Fault::Internal("environment slot out of range"))?;
+            .ok_or(Fault(&Failure::Internal("environment slot out of range")))?;
         *cell = value;
         Ok(())
     }
@@ -2562,7 +2564,7 @@ impl Heap {
         let existing = match &self
             .shapes
             .get(shape as usize)
-            .ok_or(Fault::Internal("bad shape"))?
+            .ok_or(Fault(&Failure::Internal("bad shape")))?
             .transitions
         {
             Transitions::None => None,
@@ -2577,7 +2579,7 @@ impl Heap {
         let parent = &self
             .shapes
             .get(shape as usize)
-            .ok_or(Fault::Internal("bad shape"))?
+            .ok_or(Fault(&Failure::Internal("bad shape")))?
             .transitions;
         let table_before = transition_bytes(parent);
         let table_after = match parent {
@@ -2609,11 +2611,11 @@ impl Heap {
                 *self
                     .shapes
                     .get_mut(free as usize)
-                    .ok_or(Fault::Internal("bad free shape"))? = created;
+                    .ok_or(Fault(&Failure::Internal("bad free shape")))? = created;
                 free
             }
             None => {
-                let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
+                let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
                 self.shapes.push(created);
                 next
             }
@@ -2621,7 +2623,7 @@ impl Heap {
         let node = self
             .shapes
             .get_mut(shape as usize)
-            .ok_or(Fault::Internal("bad shape"))?;
+            .ok_or(Fault(&Failure::Internal("bad shape")))?;
         node.transitions = match core::mem::replace(&mut node.transitions, Transitions::None) {
             Transitions::None => Transitions::One(transition_key, next),
             Transitions::One(atom, other) => {
@@ -2651,21 +2653,21 @@ impl Heap {
             let dict = self
                 .dicts
                 .get((object.shape & !DICT_FLAG) as usize)
-                .ok_or(Fault::Internal("bad dictionary"))?;
+                .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
             out.try_reserve_exact(dict.live())
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
             out.extend(dict.entries());
         } else {
             let count = self.slot_count(object) as usize;
             out.try_reserve_exact(count)
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
             out.resize(count, (Atom(0), ATTR_DEFAULT));
             let mut shape = object.shape;
             while shape != ROOT_SHAPE {
                 let node = self
                     .shapes
                     .get(shape as usize)
-                    .ok_or(Fault::Internal("bad shape"))?;
+                    .ok_or(Fault(&Failure::Internal("bad shape")))?;
                 if let Some(entry) = out.get_mut(node.count as usize - 1) {
                     *entry = (node.key, node.attrs);
                 }
@@ -2746,14 +2748,14 @@ impl Heap {
         let dict = self
             .dicts
             .get_mut((object.shape & !DICT_FLAG) as usize)
-            .ok_or(Fault::Internal("bad dictionary"))?;
-        let slot = dict
-            .slot(key)
-            .ok_or(Fault::Internal("attributes set on an absent property"))?;
+            .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
+        let slot = dict.slot(key).ok_or(Fault(&Failure::Internal(
+            "attributes set on an absent property",
+        )))?;
         let cell = dict
             .attrs
             .get_mut(slot as usize)
-            .ok_or(Fault::Internal("bad dictionary"))?;
+            .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
         *cell = attrs;
         Ok(())
     }
@@ -2770,7 +2772,7 @@ impl Heap {
             let node = self
                 .shapes
                 .get(object.shape as usize)
-                .ok_or(Fault::Internal("bad shape"))?;
+                .ok_or(Fault(&Failure::Internal("bad shape")))?;
             if node.key == key {
                 let parent = node.parent;
                 self.set_slot_value(handle, slot, Value::UNDEFINED)?;
@@ -2784,10 +2786,10 @@ impl Heap {
         let dict = self
             .dicts
             .get_mut((shape & !DICT_FLAG) as usize)
-            .ok_or(Fault::Internal("bad dictionary"))?;
+            .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
         let (place, _) = dict
             .find(key)
-            .ok_or(Fault::Internal("missing dictionary key"))?;
+            .ok_or(Fault(&Failure::Internal("missing dictionary key")))?;
         dict.vacate(place);
         dict.keys[slot as usize] = GAP;
         dict.gaps += 1;
@@ -2809,13 +2811,13 @@ impl Heap {
         let dict = self
             .dicts
             .get_mut((object.shape & !DICT_FLAG) as usize)
-            .ok_or(Fault::Internal("bad dictionary"))?;
+            .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
         let before = dict.bytes();
         let start = object.slots as usize;
         let run = self
             .slots
             .get_mut(start..start + dict.keys.len())
-            .ok_or(Fault::Internal("property slot out of range"))?;
+            .ok_or(Fault(&Failure::Internal("property slot out of range")))?;
         let mut live = 0;
         for slot in 0..dict.keys.len() {
             if dict.keys[slot] != GAP {
@@ -2863,7 +2865,7 @@ impl Heap {
         self.slots
             .get((object.slots + slot) as usize)
             .copied()
-            .ok_or(Fault::Internal("property slot out of range"))
+            .ok_or(Fault(&Failure::Internal("property slot out of range")))
     }
 
     /// The attributes of the property at `slot`, if the object has a dictionary and the property
@@ -2890,7 +2892,7 @@ impl Heap {
         let cell = self
             .slots
             .get_mut((start + slot) as usize)
-            .ok_or(Fault::Internal("property slot out of range"))?;
+            .ok_or(Fault(&Failure::Internal("property slot out of range")))?;
         *cell = value;
         Ok(())
     }
@@ -2900,7 +2902,7 @@ impl Heap {
     fn set_borrowed_slot(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
         self.own_slots(handle)?;
         if self.object(handle)?.slot_cap() == 0 {
-            return Err(Fault::Internal("property slot out of range"));
+            return Err(Fault(&Failure::Internal("property slot out of range")));
         }
         self.set_slot_value(handle, slot, value)
     }
@@ -3007,7 +3009,7 @@ impl Heap {
             let dict = self
                 .dicts
                 .get((object.shape & !DICT_FLAG) as usize)
-                .ok_or(Fault::Internal("bad dictionary"))?;
+                .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
             return Ok(dict.entries().any(|(key, _)| numeric(key)));
         }
         let mut shape = object.shape;
@@ -3015,7 +3017,7 @@ impl Heap {
             let node = self
                 .shapes
                 .get(shape as usize)
-                .ok_or(Fault::Internal("bad shape"))?;
+                .ok_or(Fault(&Failure::Internal("bad shape")))?;
             if numeric(node.key) {
                 return Ok(true);
             }
@@ -3044,7 +3046,7 @@ impl Heap {
         let start = self.slots.len();
         let old_end = (object.slots as usize)
             .checked_add(object.slot_cap() as usize)
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         if old_end == start {
             // Like dense array elements, a property run at the tail can grow
             // without copying its live values into a second arena run. The
@@ -3052,7 +3054,7 @@ impl Heap {
             let end = (object.slots as usize)
                 .checked_add(new_cap as usize)
                 .filter(|&end| end <= u32::MAX as usize)
-                .ok_or(Fault::OutOfMemory)?;
+                .ok_or(Fault::OUT_OF_MEMORY)?;
             let used = self.used_bytes();
             self.accounted += reserve(
                 &mut self.slots,
@@ -3067,7 +3069,7 @@ impl Heap {
         let end = start
             .checked_add(new_cap as usize)
             .filter(|&end| end <= u32::MAX as usize)
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
         let live = self.slot_count(&object) as usize;
@@ -3093,7 +3095,7 @@ impl Heap {
     ) -> HeapResult<()> {
         let start = self.slots.len();
         if start > u32::MAX as usize - 2 {
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         self.allocated = true;
         // Reserved arena cells are already fully budgeted. Closure creation
@@ -3138,7 +3140,7 @@ impl Heap {
             || record.shape != ROOT_SHAPE
             || record.slot_cap() != 0
         {
-            return Err(Fault::Internal("invalid native bootstrap layout"));
+            return Err(Fault(&Failure::Internal("invalid native bootstrap layout")));
         }
         self.initialize_two_slot_function(handle, shape, length, name)
     }
@@ -3175,7 +3177,7 @@ impl Heap {
             || record.shape != ROOT_SHAPE
             || record.slot_cap() != 0
         {
-            return Err(Fault::Internal("invalid closure function layout"));
+            return Err(Fault(&Failure::Internal("invalid closure function layout")));
         }
         self.initialize_two_slot_function(handle, shape, length, name)
     }
@@ -3275,7 +3277,7 @@ impl Heap {
             let dict = self
                 .dicts
                 .get(index)
-                .ok_or(Fault::Internal("bad dictionary"))?;
+                .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
             let before = dict.bytes();
             let keys_cap = if dict.keys.len() < dict.keys.capacity() {
                 dict.keys.capacity()
@@ -3291,19 +3293,19 @@ impl Heap {
             let dict = self
                 .dicts
                 .get_mut(index)
-                .ok_or(Fault::Internal("bad dictionary"))?;
+                .ok_or(Fault(&Failure::Internal("bad dictionary")))?;
             let len = dict.keys.len();
             dict.keys
                 .try_reserve_exact(keys_cap - len)
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
             dict.attrs
                 .try_reserve_exact(keys_cap - len)
-                .map_err(|_| Fault::OutOfMemory)?;
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
             let mut larger = Vec::new();
             if more_places {
                 larger
                     .try_reserve_exact(places)
-                    .map_err(|_| Fault::OutOfMemory)?;
+                    .map_err(|_| Fault::OUT_OF_MEMORY)?;
                 larger.resize(places, NO_SLOT);
             }
             dict.keys.push(key);
@@ -3360,23 +3362,23 @@ impl Heap {
         let bytes = count
             .checked_mul(core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
             .and_then(|keys| keys.checked_add(places_for(count) * core::mem::size_of::<u32>()))
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         let used_with_payload = self.charged_total(bytes)?;
         let mut keys = Vec::new();
         keys.try_reserve_exact(count)
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         keys.resize(count, Atom(0));
         let mut attrs = Vec::new();
         attrs
             .try_reserve_exact(count)
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         attrs.resize(count, ATTR_DEFAULT);
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
             let node = self
                 .shapes
                 .get(shape as usize)
-                .ok_or(Fault::Internal("bad shape"))?;
+                .ok_or(Fault(&Failure::Internal("bad shape")))?;
             if let Some(key) = keys.get_mut(node.count as usize - 1) {
                 *key = node.key;
                 attrs[node.count as usize - 1] = node.attrs;
@@ -3386,7 +3388,7 @@ impl Heap {
         let mut places = Vec::new();
         places
             .try_reserve_exact(places_for(count))
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         places.resize(places_for(count), NO_SLOT);
         let mut dict = Dict {
             keys,
@@ -3399,7 +3401,7 @@ impl Heap {
         let bytes = dict.bytes();
         self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
         self.accounted += bytes;
-        let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OutOfMemory)?;
+        let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.dicts.push(dict);
         self.object_mut(handle)?.shape = DICT_FLAG | dict_index;
         Ok(())
@@ -3420,7 +3422,7 @@ impl Heap {
             .elems
             .get((object.elems + index) as usize)
             .copied()
-            .ok_or(Fault::Internal("element out of range"))?;
+            .ok_or(Fault(&Failure::Internal("element out of range")))?;
         if value.is_hole() {
             return Ok(None);
         }
@@ -3436,21 +3438,35 @@ impl Heap {
         }
     }
 
+    /// The own element of an ordinary object or Array, or [`Value::HOLE`] if there is none.
+    #[inline]
+    pub(crate) fn dense_element(&self, object: &Object, index: u32) -> Value {
+        if index >= object.elem_len {
+            return Value::HOLE;
+        }
+        let at = object.elems as usize + index as usize;
+        self.elems.get(at).copied().unwrap_or(Value::HOLE)
+    }
+
     /// Read an internal dense slot without hiding the HOLE sentinel. This is
     /// for private WeakMap/WeakSet/FinalizationRegistry storage only: ordinary
     /// JavaScript indexed reads must keep using `element`, which maps holes to
     /// missing properties and handles mapped arguments.
     pub(crate) fn internal_element(&self, object: &Object, index: u32) -> HeapResult<Value> {
         if index >= object.elem_len {
-            return Err(Fault::Internal("internal element index out of bounds"));
+            return Err(Fault(&Failure::Internal(
+                "internal element index out of bounds",
+            )));
         }
         let offset = (object.elems as usize)
             .checked_add(index as usize)
-            .ok_or(Fault::Internal("internal element offset overflow"))?;
+            .ok_or(Fault(&Failure::Internal(
+                "internal element offset overflow",
+            )))?;
         self.elems
             .get(offset)
             .copied()
-            .ok_or(Fault::Internal("internal element out of range"))
+            .ok_or(Fault(&Failure::Internal("internal element out of range")))
     }
 
     /// The environment and slot of the parameter that an arguments object's index is mapped to.
@@ -3469,7 +3485,9 @@ impl Heap {
         let Some(slot) = self.element(table, index)? else {
             return Ok(None);
         };
-        let slot = slot.as_number().ok_or(Fault::Internal("argument slot"))?;
+        let slot = slot
+            .as_number()
+            .ok_or(Fault(&Failure::Internal("argument slot")))?;
         Ok(Some((ObjRef(env), slot as u16)))
     }
 
@@ -3568,7 +3586,7 @@ impl Heap {
             .position(|value| value.is_hole())
             .unwrap_or(values.len()) as u32;
         let len = Self::element_len(self.object(target)?);
-        let new_len = len.checked_add(count).ok_or(Fault::OutOfMemory)?;
+        let new_len = len.checked_add(count).ok_or(Fault::OUT_OF_MEMORY)?;
         // Most literals with a spread have a few values more.
         let more = new_len.saturating_add(new_len / 8 + 2);
         self.reserve_element_capacity(target, more)
@@ -3608,7 +3626,7 @@ impl Heap {
             let cell = self
                 .elems
                 .get_mut((object.elems + index) as usize)
-                .ok_or(Fault::Internal("element out of range"))?;
+                .ok_or(Fault(&Failure::Internal("element out of range")))?;
             *cell = value;
             return Ok(true);
         }
@@ -3620,7 +3638,7 @@ impl Heap {
         if index >= DENSE_HOLE_LIMIT && index - object.elem_len > 1024 {
             return Ok(false);
         }
-        let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
+        let new_len = index.checked_add(1).ok_or(Fault::OUT_OF_MEMORY)?;
         self.widen_elements(handle, &object, new_len)?;
         let record = *self.object(handle)?;
         for slot in record.elem_len..index {
@@ -3631,7 +3649,7 @@ impl Heap {
         let cell = self
             .elems
             .get_mut((record.elems + index) as usize)
-            .ok_or(Fault::Internal("element out of range"))?;
+            .ok_or(Fault(&Failure::Internal("element out of range")))?;
         *cell = value;
         self.object_mut(handle)?.elem_len = new_len;
         Ok(true)
@@ -3675,14 +3693,14 @@ impl Heap {
         let len = u32::try_from(values.len())
             .ok()
             .and_then(|count| object.elem_len.checked_add(count))
-            .ok_or(Fault::OutOfMemory)?;
+            .ok_or(Fault::OUT_OF_MEMORY)?;
         self.widen_elements(handle, &object, len)?;
         let record = self.object_mut(handle)?;
         let start = (record.elems + record.elem_len) as usize;
         record.elem_len = len;
         self.elems
             .get_mut(start..start + values.len())
-            .ok_or(Fault::Internal("element out of range"))?
+            .ok_or(Fault(&Failure::Internal("element out of range")))?
             .copy_from_slice(values);
         Ok(())
     }
@@ -3695,7 +3713,7 @@ impl Heap {
         }
         self.elems
             .get_mut((object.elems + object.elem_len) as usize..(object.elems + len) as usize)
-            .ok_or(Fault::Internal("element out of range"))?
+            .ok_or(Fault(&Failure::Internal("element out of range")))?
             .fill(Value::HOLE);
         self.object_mut(handle)?.elem_len = len;
         Ok(())
@@ -3723,7 +3741,7 @@ impl Heap {
         record.elem_len = count;
         self.elems
             .get_mut(start..start + count as usize)
-            .ok_or(Fault::Internal("element out of range"))?
+            .ok_or(Fault(&Failure::Internal("element out of range")))?
             .fill(value);
         Ok(())
     }
@@ -3738,7 +3756,7 @@ impl Heap {
     pub(crate) fn bytes_len(&self, bytes: ObjRef) -> HeapResult<u32> {
         match self.object(bytes)?.kind {
             Kind::Bytes(len) => Ok(len),
-            _ => Err(Fault::Internal("not a byte store")),
+            _ => Err(Fault(&Failure::Internal("not a byte store"))),
         }
     }
 
@@ -3772,12 +3790,12 @@ impl Heap {
     /// Allocates a BigInt with these limbs, the last of which is not zero.
     pub(crate) fn alloc_bigint(&mut self, negative: bool, limbs: &[u64]) -> HeapResult<ObjRef> {
         let number = self.alloc_object(Value::NULL, Kind::BigInt { negative })?;
-        let count = u32::try_from(limbs.len()).map_err(|_| Fault::OutOfMemory)?;
+        let count = u32::try_from(limbs.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.reserve_element_capacity(number, count)?;
         let start = self.object(number)?.elems as usize;
         self.words
             .get_mut(start..start + count as usize)
-            .ok_or(Fault::Internal("limb out of range"))?
+            .ok_or(Fault(&Failure::Internal("limb out of range")))?
             .copy_from_slice(limbs);
         self.object_mut(number)?.elem_len = count;
         Ok(number)
@@ -3787,7 +3805,7 @@ impl Heap {
     pub(crate) fn bigint_i128(&self, number: ObjRef) -> HeapResult<Option<i128>> {
         let object = self.object(number)?;
         let Kind::BigInt { negative } = object.kind else {
-            return Err(Fault::Internal("bigint kind"));
+            return Err(Fault(&Failure::Internal("bigint kind")));
         };
         let start = object.elems as usize;
         let magnitude = match self.words.get(start..start + object.elem_len as usize) {
@@ -3795,7 +3813,7 @@ impl Heap {
             Some(&[low]) => i128::from(low),
             Some(&[low, high]) if high < 1 << 62 => i128::from(high) << 64 | i128::from(low),
             Some(_) => return Ok(None),
-            None => return Err(Fault::Internal("limb out of range")),
+            None => return Err(Fault(&Failure::Internal("limb out of range"))),
         };
         Ok(Some(if negative { -magnitude } else { magnitude }))
     }
@@ -3804,13 +3822,13 @@ impl Heap {
     pub(crate) fn bigint_limbs(&self, number: ObjRef) -> HeapResult<(bool, &[u64])> {
         let object = self.object(number)?;
         let Kind::BigInt { negative } = object.kind else {
-            return Err(Fault::Internal("bigint kind"));
+            return Err(Fault(&Failure::Internal("bigint kind")));
         };
         let start = object.elems as usize;
         let words = self
             .words
             .get(start..start + object.elem_len as usize)
-            .ok_or(Fault::Internal("limb out of range"))?;
+            .ok_or(Fault(&Failure::Internal("limb out of range")))?;
         Ok((negative, words))
     }
 
@@ -3936,7 +3954,7 @@ impl Heap {
     fn word_run(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
         let object = self.object(bytes)?;
         if !matches!(object.kind, Kind::Bytes(_)) {
-            return Err(Fault::Internal("not a byte store"));
+            return Err(Fault(&Failure::Internal("not a byte store")));
         }
         let start = object.elems as usize;
         Ok(start..start + object.elem_len as usize)
@@ -3947,7 +3965,7 @@ impl Heap {
         let from = (object.elems + start.min(object.elem_len)) as usize;
         self.elems
             .get(from..(object.elems + object.elem_len) as usize)
-            .ok_or(Fault::Internal("element out of range"))
+            .ok_or(Fault(&Failure::Internal("element out of range")))
     }
 
     /// Makes `head` and then `size` more values the elements of a private array: those in `rest`,
@@ -3960,13 +3978,13 @@ impl Heap {
         size: usize,
     ) -> HeapResult<()> {
         let count = head.len() + size;
-        let len = u32::try_from(count).map_err(|_| Fault::OutOfMemory)?;
+        let len = u32::try_from(count).map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.reserve_element_capacity(handle, len)?;
         let start = self.object(handle)?.elems as usize;
         let cells = self
             .elems
             .get_mut(start..start + count)
-            .ok_or(Fault::Internal("element out of range"))?;
+            .ok_or(Fault(&Failure::Internal("element out of range")))?;
         let (first, others) = cells.split_at_mut(head.len());
         first.copy_from_slice(head);
         let (saved, missing) = others.split_at_mut(rest.len());
@@ -4039,14 +4057,14 @@ impl Heap {
     pub(crate) fn discard_element_prefix(&mut self, handle: ObjRef, count: u32) -> HeapResult<()> {
         let object = *self.object(handle)?;
         if count > object.elem_len {
-            return Err(Fault::Internal("element prefix exceeds length"));
+            return Err(Fault(&Failure::Internal("element prefix exceeds length")));
         }
         let start = object.elems as usize;
         let end = start
             .checked_add(object.elem_len as usize)
-            .ok_or(Fault::Internal("element run overflow"))?;
+            .ok_or(Fault(&Failure::Internal("element run overflow")))?;
         if end > self.elems.len() {
-            return Err(Fault::Internal("element run out of bounds"));
+            return Err(Fault(&Failure::Internal("element run out of bounds")));
         }
         self.elems.copy_within(start + count as usize..end, start);
         self.object_mut(handle)?.elem_len -= count;
@@ -4085,7 +4103,7 @@ impl Heap {
         let to = first + start as usize;
         let end = first + before.max(after) as usize;
         if end > self.elems.len() {
-            return Err(Fault::Internal("element run out of bounds"));
+            return Err(Fault(&Failure::Internal("element run out of bounds")));
         }
         self.elems.copy_within(
             first + rest as usize..first + before as usize,
@@ -4105,12 +4123,12 @@ impl Heap {
         #[cfg(test)]
         if let Some(remaining) = self.fail_scratch_after.as_mut() {
             if *remaining == 0 {
-                return Err(Fault::OutOfMemory);
+                return Err(Fault::OUT_OF_MEMORY);
             }
             *remaining -= 1;
         }
         vec.try_reserve_exact(additional)
-            .map_err(|_| Fault::OutOfMemory)
+            .map_err(|_| Fault::OUT_OF_MEMORY)
     }
 
     fn mark_bits(&mut self, len: usize) -> HeapResult<MarkBits> {
@@ -5063,7 +5081,7 @@ impl Heap {
         self.reserve_scratch(&mut kept, most_transitions)?;
         self.free_shapes
             .try_reserve(shape_count - self.free_shapes.len())
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
         // ---- mark. A collection has just run, so every cell belongs to something alive.
         roots.visit_names(&mut names);
         // Native code may hold a name that nothing else uses any more. A free place stays free.
@@ -5131,7 +5149,7 @@ impl Heap {
         self.atoms
             .free
             .try_reserve_exact(more)
-            .map_err(|_| Fault::OutOfMemory)?;
+            .map_err(|_| Fault::OUT_OF_MEMORY)?;
 
         // ---- commit: nothing below fails
         roots.forget_shapes(&names);
@@ -5498,7 +5516,7 @@ mod tests {
             let before = heap.stats();
             let original_roots = roots.0.clone();
             heap.fail_scratch_after = Some(failing);
-            assert_eq!(heap.collect(&mut roots), Err(Fault::OutOfMemory));
+            assert_eq!(heap.collect(&mut roots), Err(Fault::OUT_OF_MEMORY));
             assert_eq!(heap.stats().objects, before.objects);
             assert_eq!(roots.0, original_roots);
             assert_eq!(heap.accounted, heap.recount());
@@ -5736,12 +5754,12 @@ mod tests {
         let mut items: Vec<[u8; 32]> = Vec::new();
         assert_eq!(
             reserve(&mut items, usize::MAX / 4, 0, usize::MAX),
-            Err(Fault::OutOfMemory),
+            Err(Fault::OUT_OF_MEMORY),
         );
         assert!(items.is_empty());
         assert_eq!(
             reserve(&mut items, 8, usize::MAX - 64, usize::MAX),
-            Err(Fault::OutOfMemory),
+            Err(Fault::OUT_OF_MEMORY),
         );
     }
 
@@ -6591,7 +6609,7 @@ mod tests {
             );
             assert!(trimmed_capacity(capacity, cells) >= cells);
         }
-        assert_eq!(capacity_for(u32::MAX), Err(Fault::OutOfMemory));
+        assert_eq!(capacity_for(u32::MAX), Err(Fault::OUT_OF_MEMORY));
 
         let mut heap = Heap::new(1 << 22);
         let handle = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
@@ -6670,7 +6688,7 @@ mod tests {
             heap.fail_scratch_after = Some(failing);
             assert_eq!(
                 heap.collect(&mut roots),
-                Err(Fault::OutOfMemory),
+                Err(Fault::OUT_OF_MEMORY),
                 "reservation {failing}"
             );
             let after = heap.stats();
@@ -6704,7 +6722,7 @@ mod tests {
         let atom = heap.intern(name).expect("exact fit is accepted");
         assert_eq!(heap.used_bytes(), heap.limit);
         let before = heap.used_bytes();
-        assert_eq!(heap.intern_str("x"), Err(Fault::OutOfMemory));
+        assert_eq!(heap.intern_str("x"), Err(Fault::OUT_OF_MEMORY));
         assert_eq!(heap.used_bytes(), before, "a rejected name records nothing");
         assert_eq!(heap.atoms.lookup(&JsStr::from_str_lossless("x")), None);
         assert_eq!(
@@ -6722,7 +6740,7 @@ mod tests {
         let payload = entry.payload_bytes();
         assert!(payload >= core::mem::size_of::<StrEntry>());
         heap.limit = used + payload;
-        assert!(matches!(heap.push_string(entry), Err(Fault::OutOfMemory)));
+        assert!(matches!(heap.push_string(entry), Err(Fault::OUT_OF_MEMORY)));
         assert_eq!(heap.used_bytes(), used);
         assert!(heap.used_bytes() <= heap.limit);
     }

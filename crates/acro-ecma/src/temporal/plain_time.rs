@@ -143,7 +143,9 @@ pub(crate) fn to_time(vm: &mut Vm, item: Value, options: Value) -> VmResult<Time
     // A time string's calendar annotation is syntax only: no calendar applies to a time.
     let options = options_object(vm, options)?;
     overflow_option(vm, options)?;
-    parsed.time.ok_or(crate::vm::Exn::Internal("parsed time"))
+    parsed
+        .time
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed time")))
 }
 
 /// RoundTime: the time of day rounded to `increment` nanoseconds, and the days it carries
@@ -452,8 +454,8 @@ pub(super) fn dispatch(
             ErrorKind::Type,
             "Temporal.PlainTime has no primitive value; use Temporal.PlainTime.compare",
         )),
-        _ => Err(crate::vm::Exn::Internal(
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
             "not a Temporal.PlainTime function",
-        )),
+        ))),
     }
 }

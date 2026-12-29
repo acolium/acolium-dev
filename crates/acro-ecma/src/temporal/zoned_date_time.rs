@@ -356,7 +356,9 @@ pub(crate) fn to_zoned(vm: &mut Vm, item: Value, options: Value) -> VmResult<Zon
     let disambiguation = disambiguation_option(vm, options)?;
     let option = offset_option(vm, options, OffsetOption::Reject)?;
     overflow_option(vm, options)?;
-    let date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+    let date = parsed
+        .date
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed date")))?;
     let nanoseconds = interpret(
         vm,
         date,
@@ -942,8 +944,8 @@ pub(super) fn dispatch(
                 },
             )
         }
-        _ => Err(crate::vm::Exn::Internal(
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
             "not a Temporal.ZonedDateTime function",
-        )),
+        ))),
     }
 }

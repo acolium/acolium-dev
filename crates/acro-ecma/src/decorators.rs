@@ -18,7 +18,7 @@ use crate::ops::Key;
 use crate::ops::PropertyDescriptor;
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The kinds of element records, in the record's `KIND` slot.
 const FIELD: u32 = 0;
@@ -51,7 +51,7 @@ pub(crate) fn intrinsic(vm: &mut Vm, index: u8) -> VmResult<Value> {
     let intrinsic = Intrinsic::ALL
         .get(usize::from(index))
         .copied()
-        .ok_or(Exn::Internal("intrinsic"))?;
+        .ok_or(Exn(&Failure::Internal("intrinsic")))?;
     let native = match intrinsic {
         Intrinsic::AddElement => Native::DecoratorAddElement,
         Intrinsic::DecorateElements => Native::DecoratorDecorateElements,
@@ -111,7 +111,9 @@ fn holding<T>(
 }
 
 fn array(value: Value) -> VmResult<ObjRef> {
-    value.as_object().ok_or(Exn::Internal("decorator record"))
+    value
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("decorator record")))
 }
 
 fn entry(vm: &Vm, array_value: Value, index: u32) -> VmResult<Value> {
@@ -144,7 +146,7 @@ pub(crate) fn add_element(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         .map(|pair| (pair[0], pair.get(1).copied().unwrap_or(Value::UNDEFINED)))
         .collect();
     for (index, (function, receiver)) in pairs.into_iter().rev().enumerate() {
-        let at = u32::try_from(index * 2).map_err(|_| Exn::OutOfMemory)?;
+        let at = u32::try_from(index * 2).map_err(|_| Exn::OUT_OF_MEMORY)?;
         store_element(vm, decorators, at, function)?;
         store_element(vm, decorators, at + 1, receiver)?;
     }
@@ -348,7 +350,7 @@ fn context_function(vm: &mut Vm, native: Native, bound: &[Value], name: &str) ->
     if !name.is_empty() {
         let object = function
             .as_object()
-            .ok_or(Exn::Internal("context function"))?;
+            .ok_or(Exn(&Failure::Internal("context function")))?;
         let value = string(vm, name)?;
         let desc = PropertyDescriptor {
             value: Some(value),
@@ -408,7 +410,9 @@ fn element_context(
 
 /// DefineMethodProperty for a public method, getter, setter or auto-accessor.
 fn define_method(vm: &mut Vm, home: Value, record: Value, kind: u32) -> VmResult<()> {
-    let home = home.as_object().ok_or(Exn::Internal("home object"))?;
+    let home = home
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("home object")))?;
     let key = entry(vm, record, KEY)?;
     let key = vm.property_key(key, true)?;
     let value = entry(vm, record, VALUE)?;

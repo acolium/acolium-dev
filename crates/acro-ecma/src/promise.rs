@@ -5,7 +5,7 @@ use crate::builtins::{Native, arg, array_of_values, is_native_value, new_array, 
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 pub const PENDING: u32 = 0;
 pub const FULFILLED: u32 = 1;
@@ -53,7 +53,7 @@ impl Vm {
     pub(crate) fn promise_state(&self, promise: ObjRef) -> VmResult<u32> {
         match self.heap.object(promise)?.kind {
             Kind::Promise { state } => Ok(state),
-            _ => Err(Exn::Internal("not a promise")),
+            _ => Err(Exn(&Failure::Internal("not a promise"))),
         }
     }
 
@@ -73,7 +73,7 @@ impl Vm {
     /// The value a JS throw carries. Other failures are passed on unchanged.
     pub(crate) fn thrown_value(&mut self, error: Exn) -> VmResult<Value> {
         match error {
-            Exn::Thrown => {
+            Exn::THROWN => {
                 let value = self.exception;
                 self.exception = Value::UNDEFINED;
                 Ok(value)
@@ -194,9 +194,12 @@ impl Vm {
         let queued_before = self.array_length(queue)?;
         for index in 0..count {
             let reaction = self
-                .array_entry(reactions.ok_or(Exn::Internal("promise reactions"))?, index)?
+                .array_entry(
+                    reactions.ok_or(Exn(&Failure::Internal("promise reactions")))?,
+                    index,
+                )?
                 .as_object()
-                .ok_or(Exn::Internal("promise reaction"))?;
+                .ok_or(Exn(&Failure::Internal("promise reaction")))?;
             let handler = self.array_entry(reaction, 0)?;
             let derived = self.array_entry(reaction, 1)?;
             if let Err(error) = self.enqueue_job(kind, handler, value, derived) {
@@ -249,7 +252,7 @@ impl Vm {
                 let fulfill = self
                     .get_named_uncached(Value::object(promise), names::PROMISE_FULFILL)?
                     .as_object()
-                    .ok_or(Exn::Internal("promise reactions"))?;
+                    .ok_or(Exn(&Failure::Internal("promise reactions")))?;
                 self.heap.truncate_elements(fulfill, index)?;
                 return Err(error);
             }
@@ -334,7 +337,7 @@ impl Vm {
             let job = self
                 .array_entry(queue, index)?
                 .as_object()
-                .ok_or(Exn::Internal("promise job"))?;
+                .ok_or(Exn(&Failure::Internal("promise job")))?;
             self.job_head += 1;
             // Keep the current job rooted in the queue throughout its call:
             // native/JS callbacks can trigger a compacting collection. Once
@@ -345,7 +348,7 @@ impl Vm {
             let result = self.run_job(job);
             let queue = self.realm.job_queue;
             if !self.heap.set_element(queue, index, Value::UNDEFINED)? {
-                return Err(Exn::Internal("executed promise job slot"));
+                return Err(Exn(&Failure::Internal("executed promise job slot")));
             }
             result?;
             // Jobs run without an interpreter loop around them, so a chain of short
@@ -395,7 +398,9 @@ impl Vm {
         let argument = self.array_entry(job, 2)?;
         let mut derived = self.array_entry(job, 3)?;
         if kind == THENABLE {
-            let promise = derived.as_object().ok_or(Exn::Internal("thenable job"))?;
+            let promise = derived
+                .as_object()
+                .ok_or(Exn(&Failure::Internal("thenable job")))?;
             let (resolve, reject) = self.resolving_functions(promise)?;
             // The job loop is a host entry, so the handler may collect: root what is used after.
             let base = self.native_roots.len();
@@ -679,7 +684,7 @@ pub(crate) fn resolving_function(
     let promise = promise_receiver(vm, this)?;
     let flag = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("promise resolving flag"))?;
+        .ok_or(Exn(&Failure::Internal("promise resolving flag")))?;
     if vm.array_entry(flag, 0)? == Value::TRUE {
         return Ok(Value::UNDEFINED);
     }
@@ -795,11 +800,11 @@ fn keyed_steps(
 pub(crate) fn keyed_result(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let keys = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("keyed combinator keys"))?;
+        .ok_or(Exn(&Failure::Internal("keyed combinator keys")))?;
     let resolve = arg(args, 1);
     let values = arg(args, 2)
         .as_object()
-        .ok_or(Exn::Internal("keyed combinator values"))?;
+        .ok_or(Exn(&Failure::Internal("keyed combinator values")))?;
     let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     for index in 0..vm.array_length(keys)? {
         let key_value = vm.array_entry(keys, index)?;
@@ -876,7 +881,7 @@ pub(crate) fn new_capability(vm: &mut Vm, constructor: Value) -> VmResult<Capabi
 pub(crate) fn capability_executor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let slots = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("capability slots"))?;
+        .ok_or(Exn(&Failure::Internal("capability slots")))?;
     if !vm.array_entry(slots, 0)?.is_undefined() || !vm.array_entry(slots, 1)?.is_undefined() {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -1027,7 +1032,9 @@ fn aggregate_error(vm: &mut Vm, errors: ObjRef) -> VmResult<Value> {
         Value::UNDEFINED,
         Value::UNDEFINED,
     )?;
-    let object = error.as_object().ok_or(Exn::Internal("aggregate error"))?;
+    let object = error
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("aggregate error")))?;
     let key = vm.heap.intern_str("errors")?;
     vm.heap.add_property_with(
         object,
@@ -1050,14 +1057,14 @@ fn count_pending(vm: &mut Vm, remaining: ObjRef, delta: f64) -> VmResult<f64> {
 pub(crate) fn element(vm: &mut Vm, args: &[Value], kind: Element) -> VmResult<Value> {
     let values = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("combinator values"))?;
+        .ok_or(Exn(&Failure::Internal("combinator values")))?;
     let index = arg(args, 1).as_number().unwrap_or(0.0) as u32;
     let remaining = arg(args, 2)
         .as_object()
-        .ok_or(Exn::Internal("combinator count"))?;
+        .ok_or(Exn(&Failure::Internal("combinator count")))?;
     let flag = arg(args, 3)
         .as_object()
-        .ok_or(Exn::Internal("combinator flag"))?;
+        .ok_or(Exn(&Failure::Internal("combinator flag")))?;
     let settle = arg(args, 4);
     if vm.array_entry(flag, 0)? == Value::TRUE {
         return Ok(Value::UNDEFINED);

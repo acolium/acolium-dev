@@ -9,7 +9,7 @@ use crate::typed_array::{
     Element, Numeric, View, allocate_buffer, buffer_immutable, convert, view,
 };
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Rounds, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Rounds, Vm, VmResult};
 
 /// ValidateTypedArray: the receiver must be a typed array whose buffer is in bounds. Its length is
 /// returned with the view.
@@ -69,7 +69,7 @@ fn read_all(vm: &mut Vm, view: &View, length: usize) -> VmResult<Vec<Value>> {
     let mut values = Vec::new();
     values
         .try_reserve_exact(length)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     for index in 0..length {
         values.push(view.get(vm, index)?);
     }
@@ -246,7 +246,7 @@ fn walk(
 fn root_view(vm: &mut Vm, at: usize) -> VmResult<View> {
     let object = vm.native_roots[at]
         .as_object()
-        .ok_or(Exn::Internal("typed array"))?;
+        .ok_or(Exn(&Failure::Internal("typed array")))?;
     view_of(vm, object)
 }
 
@@ -473,7 +473,7 @@ pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
             let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
             vm.native_roots
                 .try_reserve(1)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.native_roots.push(value);
             let result = call_back(vm, &mut rounds, &[value])?;
             if !vm.to_boolean(result)? {
@@ -663,7 +663,7 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             let text = vm.coerce_js_string(value)?;
             units
                 .try_reserve(text.len())
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             text.push_units_to(&mut units);
         }
     }
@@ -680,7 +680,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
     let base = vm.native_roots.len();
     vm.native_roots
         .try_reserve(3)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(this);
     let result = (|| {
         let name = vm.heap.intern_str("toLocaleString")?;
@@ -689,7 +689,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
         for index in 0..length {
             work.add(vm, 1)?;
             if index > 0 {
-                units.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                units.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 units.push(',' as u16);
             }
             let receiver = vm.native_roots[base];
@@ -717,7 +717,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
             let text = vm.coerce_js_string(rendered)?;
             units
                 .try_reserve(text.len())
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             text.push_units_to(&mut units);
             vm.native_roots.truncate(base + 1);
         }
@@ -891,7 +891,7 @@ pub(crate) fn sorted_values(
     let count = values.len();
     let merge = Merge::new(count);
     let mut roots = values;
-    roots.try_reserve_exact(2).map_err(|_| Exn::OutOfMemory)?;
+    roots.try_reserve_exact(2).map_err(|_| Exn::OUT_OF_MEMORY)?;
     roots.extend_from_slice(&[comparator, *target]);
     let (values, merge) = vm.with_roots(&roots, |vm, at| {
         let merge = crate::builtins::sort_roots(vm, merge, at, at + count)?;
@@ -968,7 +968,7 @@ pub(crate) fn with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     let base = vm.native_roots.len();
     vm.native_roots
         .try_reserve(1)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(this);
     let result = (|| {
         let value = convert(vm, view.element, arg(args, 1))?;
@@ -1049,7 +1049,7 @@ pub(crate) fn from(vm: &mut Vm, mut this: Value, args: &[Value]) -> VmResult<Val
     let mut roots = Vec::new();
     roots
         .try_reserve_exact(values.len() + 4)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     roots.extend_from_slice(&[mapper, this_arg, Value::UNDEFINED]);
     roots.push(array_like.unwrap_or(Value::UNDEFINED));
     roots.extend_from_slice(&values);

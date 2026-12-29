@@ -164,7 +164,9 @@ fn to_year_month(vm: &mut Vm, item: Value, options: Value) -> VmResult<PlainYear
     }
     let options = options_object(vm, options)?;
     overflow_option(vm, options)?;
-    let parsed_date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+    let parsed_date = parsed
+        .date
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed date")))?;
     if !within_limits(parsed_date) {
         return Err(vm.throw_error(ErrorKind::Range, "the year and month are out of range"));
     }
@@ -419,8 +421,8 @@ pub(super) fn dispatch(
             let date = calendar::date_from_fields(vm, year_month.calendar, &fields, false)?;
             plain_date::create(vm, date, year_month.calendar)
         }
-        _ => Err(crate::vm::Exn::Internal(
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
             "not a Temporal.PlainYearMonth function",
-        )),
+        ))),
     }
 }

@@ -91,7 +91,7 @@ pub(crate) fn construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResul
     let base = vm.native_roots.len();
     vm.native_roots
         .try_reserve(3)
-        .map_err(|_| crate::vm::Exn::OutOfMemory)?;
+        .map_err(|_| crate::vm::Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(Value::object(buffer));
     let result = (|| -> VmResult<Value> {
         let offset = to_index(

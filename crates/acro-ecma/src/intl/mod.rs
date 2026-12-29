@@ -35,7 +35,7 @@ use crate::builtins::{array_like_length, array_of_values, present_element};
 use crate::heap::{ATTR_DEFAULT, Heap, Kind};
 use crate::temporal::string_value;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 pub(crate) use collator::locale_compare;
 pub(crate) use date_time_format::{Defaults, format_date, format_temporal};
 pub(crate) use durations::format_duration;
@@ -356,7 +356,7 @@ pub(crate) fn dispatch(
     construct: bool,
 ) -> VmResult<Value> {
     let Some(op) = op_of(id) else {
-        return Err(Exn::Internal("unknown native function"));
+        return Err(Exn(&Failure::Internal("unknown native function")));
     };
     if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
@@ -401,7 +401,9 @@ fn arg(args: &[Value], index: usize) -> Value {
 /// An Intl object of `class` with the prototype `proto`, whose internal slots are `slots`.
 fn alloc(vm: &mut Vm, class: u8, proto: ObjRef, slots: &[Value]) -> VmResult<Value> {
     let data = array_of_values(vm, slots)?;
-    let data = data.as_object().ok_or(Exn::Internal("Intl data"))?;
+    let data = data
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("Intl data")))?;
     let kind = Kind::Intl {
         class,
         data: data.0,

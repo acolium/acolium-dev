@@ -5,7 +5,7 @@
 use crate::builtins::{arg, array_of_values, new_array, store_element};
 use crate::heap::{Atom, Heap, Kind, names};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// CanBeHeldWeakly: an object, or a symbol that `Symbol.for` does not return.
 /// Every weak reference is made after this has allowed it, so the collector learns here that
@@ -224,7 +224,7 @@ pub(crate) fn take_ready_cleanup(
         .object(registry)?
         .kind
         .cleanup_callback()
-        .ok_or(Exn::Internal("finalization registry kind"))?;
+        .ok_or(Exn(&Failure::Internal("finalization registry kind")))?;
     let (_, cells) = registry_cells(vm, Value::object(registry), "FinalizationRegistry cleanup")?;
     let record = *vm.heap.object(cells)?;
     let length = Heap::element_len(&record);
@@ -258,7 +258,7 @@ pub(crate) fn aggregate_errors(vm: &mut Vm, iterable: Value) -> VmResult<Value> 
         // The list is temporary native memory, not a heap-managed allocation.
         // A failed growth must become the VM's OOM error instead of panicking.
         if errors.len() == errors.capacity() {
-            errors.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            errors.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         }
         errors.push(error);
     }

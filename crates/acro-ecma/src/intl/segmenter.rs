@@ -14,7 +14,7 @@ use crate::string::JsStr;
 use crate::temporal::{options_object, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 const GRANULARITY: [&str; 3] = ["grapheme", "word", "sentence"];
 
@@ -420,7 +420,9 @@ fn scan<T>(
     string: Value,
     scan: impl FnOnce(&mut Scanner<'_>) -> VmResult<T>,
 ) -> VmResult<T> {
-    let string = string.as_string().ok_or(Exn::Internal("segmented text"))?;
+    let string = string
+        .as_string()
+        .ok_or(Exn(&Failure::Internal("segmented text")))?;
     let text = vm.heap.take_flat(string)?;
     let mut scanner = Scanner {
         vm: &mut *vm,
@@ -454,7 +456,9 @@ fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 
 /// The string in a slot, not copied: a segment is found many times for one text.
 fn flat(vm: &mut Vm, string: Value) -> VmResult<&JsStr> {
-    let string = string.as_string().ok_or(Exn::Internal("segmented text"))?;
+    let string = string
+        .as_string()
+        .ok_or(Exn(&Failure::Internal("segmented text")))?;
     Ok(vm.heap.flat(string)?)
 }
 

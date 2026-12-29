@@ -217,14 +217,14 @@ impl Vm {
             None => u16::try_from(self.realms.len())
                 .ok()
                 .filter(|&id| id != crate::module::ANY_REALM)
-                .ok_or(Exn::OutOfMemory)?,
+                .ok_or(Exn::OUT_OF_MEMORY)?,
         };
-        self.realms.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.realms.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         // The collector allocates nothing when it frees realms.
         let room = self.realms.len() + 1 - self.free_realms.len();
         self.free_realms
             .try_reserve(room)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let mut realm = crate::builtins::create_realm(&mut self.heap, id)?;
         // An agent has one job queue, whichever realm queues a job.
         realm.job_queue = self.realm.job_queue;
@@ -247,7 +247,7 @@ impl Vm {
     pub(crate) fn define_host_global(&mut self, name: &str, kind: HostGlobal) -> VmResult<()> {
         self.host_globals
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.install_host_global(name, kind)?;
         self.host_globals.push((Rc::from(name), kind));
         Ok(())

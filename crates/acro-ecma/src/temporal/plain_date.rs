@@ -109,7 +109,9 @@ pub(crate) fn to_date(vm: &mut Vm, item: Value, options: Value) -> VmResult<Plai
     let calendar = calendar::parsed_calendar(vm, &parsed)?;
     let options = options_object(vm, options)?;
     overflow_option(vm, options)?;
-    let date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+    let date = parsed
+        .date
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed date")))?;
     if !date.within_limits() {
         return Err(vm.throw_error(ErrorKind::Range, "the date is out of range"));
     }
@@ -555,8 +557,8 @@ pub(super) fn dispatch(
             ErrorKind::Type,
             "Temporal.PlainDate has no primitive value; use Temporal.PlainDate.compare",
         )),
-        _ => Err(crate::vm::Exn::Internal(
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
             "not a Temporal.PlainDate function",
-        )),
+        ))),
     }
 }

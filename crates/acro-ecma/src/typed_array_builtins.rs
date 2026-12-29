@@ -8,7 +8,7 @@ use crate::typed_array::{
     buffer_immutable, buffer_len, buffer_max_length, convert, copy_bytes, resize_bytes, view,
 };
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// ToIndex: an integer from 0 to 2^53 - 1, where undefined is zero.
 pub(crate) fn to_index(vm: &mut Vm, value: Value, message: &str) -> VmResult<usize> {
@@ -269,8 +269,9 @@ fn from_typed(vm: &mut Vm, element: Element, source: View, proto: ObjRef) -> VmR
     })?;
     let target = allocate_typed(vm, element, length, proto)?
         .as_object()
-        .ok_or(crate::vm::Exn::Internal("typed array"))?;
-    let target_view = view(vm, target)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
+    let target_view =
+        view(vm, target)?.ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
     if source.element == element {
         source.copy_elements(vm, 0, length, &target_view, 0)?;
         return Ok(Value::object(target));
@@ -308,9 +309,9 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
         let target = allocate_typed(vm, element, length, proto)?;
         let target_object = target
             .as_object()
-            .ok_or(crate::vm::Exn::Internal("typed array"))?;
-        let target_view =
-            view(vm, target_object)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+            .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
+        let target_view = view(vm, target_object)?
+            .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
         for index in 0..length {
             let value = vm.get_keyed(source_value, Value::number(index as f64))?;
             let converted = convert(vm, element, value)?;
@@ -324,12 +325,13 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
     let values = vm.drain_iterator(iterator, next_method, &mut held)?;
     let proto = held[0]
         .as_object()
-        .ok_or(crate::vm::Exn::Internal("typed array"))?;
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
     let target = allocate_typed(vm, element, values.len(), proto)?;
     let target_object = target
         .as_object()
-        .ok_or(crate::vm::Exn::Internal("typed array"))?;
-    let target_view = view(vm, target_object)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
+    let target_view = view(vm, target_object)?
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
     for (index, value) in values.into_iter().enumerate() {
         let converted = convert(vm, element, value)?;
         target_view.store(vm, index, &converted)?;
@@ -549,7 +551,7 @@ pub(crate) fn array_buffer_transfer(
     // The bytes move to the new buffer, which takes no copy of them.
     let result = allocate_buffer(vm, 0, max, proto, false)?;
     let Some(bytes) = buffer_bytes(vm, buffer)? else {
-        return Err(Exn::Internal("a buffer without bytes"));
+        return Err(Exn(&Failure::Internal("a buffer without bytes")));
     };
     resize_bytes(vm, bytes, new_length)?;
     if let Kind::ArrayBuffer { block, .. } = &mut vm.heap.object_mut(result)?.kind {

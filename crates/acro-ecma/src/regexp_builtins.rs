@@ -14,7 +14,7 @@ use crate::regexp::{self, Captures, Compiled, Flags, Ranges};
 use crate::string::{FastHasher, JsStr, TextBuilder, to_uint32};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::{ObjRef, StrRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// A compiled pattern, shared by every RegExp object made from the same source and flags.
 pub struct RegExpEntry {
@@ -63,7 +63,9 @@ fn copy_units(text: &JsStr) -> VmResult<Vec<u16>> {
 /// `value` converted to a string, and the length of that.
 fn text_len(vm: &mut Vm, value: Value) -> VmResult<(Value, usize)> {
     let text = vm.coerce_string_value(value)?;
-    let string = text.as_string().ok_or(Exn::Internal("string conversion"))?;
+    let string = text
+        .as_string()
+        .ok_or(Exn(&Failure::Internal("string conversion")))?;
     Ok((text, vm.heap.string_len(string)?))
 }
 
@@ -74,7 +76,7 @@ fn copy_units_to(text: &JsStr, units: &mut Vec<u16>) -> VmResult<()> {
     // including widening Latin-1 to UTF-16 code units.
     units
         .try_reserve_exact(text.len())
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     text.push_units_to(units);
     Ok(())
 }
@@ -83,7 +85,7 @@ fn copy_units_to(text: &JsStr, units: &mut Vec<u16>) -> VmResult<()> {
 fn clone_units(units: &[u16]) -> VmResult<Vec<u16>> {
     let mut copy = Vec::new();
     copy.try_reserve_exact(units.len())
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     copy.extend_from_slice(units);
     Ok(copy)
 }
@@ -384,7 +386,7 @@ fn create_units(
         let entry = vm
             .regexp_entries
             .get(index as usize)
-            .ok_or(Exn::Internal("bad regexp cache chain"))?;
+            .ok_or(Exn(&Failure::Internal("bad regexp cache chain")))?;
         if entry.source == source && entry.flags == flag_units {
             found = Some(index);
             break;
@@ -407,16 +409,16 @@ fn create_units(
                     return Err(vm.throw_error(ErrorKind::Syntax, &text));
                 }
             };
-            let index = u32::try_from(vm.regexp_entries.len()).map_err(|_| Exn::OutOfMemory)?;
+            let index = u32::try_from(vm.regexp_entries.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
             // Reserve both native tables before publishing an index. A failed
             // growth must not leave a dangling lookup, and script-controlled
             // pattern churn must report VM OOM instead of an allocator panic.
             vm.regexp_entries
                 .try_reserve(1)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.regexp_lookup
                 .try_reserve(1)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             let compiled = Rc::new(compiled);
             let charged_bytes = compiled.native_payload_bytes()
                 + (source.capacity() + flag_units.capacity()) * core::mem::size_of::<u16>()
@@ -474,9 +476,10 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
             // source/flags into temporary strings and rehash/recompile them.
             // is_regexp above already performed the observable @@match Get.
             if vm.regexp_entries.get(index).is_none() {
-                return Err(Exn::Internal("bad regexp entry"));
+                return Err(Exn(&Failure::Internal("bad regexp entry")));
             }
-            let index = u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?;
+            let index =
+                u32::try_from(index).map_err(|_| Exn(&Failure::Internal("bad regexp entry")))?;
             let proto = prototype_from_new_target(vm, proto)?;
             return Ok(Value::object(instantiate(vm, index, proto)?));
         }
@@ -506,8 +509,11 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
 /// pattern and flags, or with those of another RegExp (B.2.4.1).
 pub fn compile(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     receiver_entry(vm, this, "compile")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let (realm, legacy) = legacy_realm(vm, object)?.ok_or(Exn::Internal("regexp receiver"))?;
+    let object = this
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("regexp receiver")))?;
+    let (realm, legacy) =
+        legacy_realm(vm, object)?.ok_or(Exn(&Failure::Internal("regexp receiver")))?;
     if realm != vm.realm_id {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -535,15 +541,17 @@ pub fn compile(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let entry = vm
             .regexp_entries
             .get(index)
-            .ok_or(Exn::Internal("bad regexp entry"))?;
+            .ok_or(Exn(&Failure::Internal("bad regexp entry")))?;
         let (source, flag_units) = (clone_units(&entry.source)?, clone_units(&entry.flags)?);
         create_units(vm, source, flag_units, proto)?
     } else {
         create(vm, pattern, flags, proto)?
     };
     let index = match entry_of(vm, compiled)? {
-        Some(index) => u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?,
-        None => return Err(Exn::Internal("compiled regexp")),
+        Some(index) => {
+            u32::try_from(index).map_err(|_| Exn(&Failure::Internal("bad regexp entry")))?
+        }
+        None => return Err(Exn(&Failure::Internal("compiled regexp"))),
     };
     vm.heap.object_mut(object)?.kind = Kind::RegExp {
         index,
@@ -614,7 +622,8 @@ fn exec_captures(
     // lastIndex is read first: its conversion may run `compile`, which replaces the pattern and
     // flags the match then uses.
     let raw = last_index(vm, object)?;
-    let index = entry_of(vm, Value::object(object))?.ok_or(Exn::Internal("regexp receiver"))?;
+    let index =
+        entry_of(vm, Value::object(object))?.ok_or(Exn(&Failure::Internal("regexp receiver")))?;
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     let flags = compiled.flags;
     let tracks_index = flags.global || flags.sticky;
@@ -853,7 +862,9 @@ fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
 /// RegExp.prototype.exec.
 pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     receiver_entry(vm, this, "exec")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
+    let object = this
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("regexp receiver")))?;
     // The result's `input` is the converted string, not the argument, which may be an object.
     let text = flat_text(vm, arg(args, 0))?;
     let Some((captures, compiled)) = exec_captures(vm, object, text)? else {
@@ -1130,7 +1141,7 @@ fn template_pieces(template: &JsStr, groups: usize, named: bool) -> Vec<Piece> {
 /// The text of the units `range` of a flat string.
 fn name_at(vm: &Vm, template: StrRef, range: &core::ops::Range<usize>) -> VmResult<String> {
     let name = vm.heap.string(template)?.slice(range.start, range.end);
-    Ok(name.ok_or(Exn::OutOfMemory)?.to_rust_string())
+    Ok(name.ok_or(Exn::OUT_OF_MEMORY)?.to_rust_string())
 }
 
 /// The matches of a pattern in a string, all in one list.
@@ -1188,7 +1199,7 @@ fn all_matches(
         matches
             .registers
             .try_reserve(matches.each)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         matches.registers.extend_from_slice(ranges.0);
         vm.regexp_scratch.recycle(captures);
     }
@@ -1224,9 +1235,12 @@ fn replace_plain(
         let mut out = TextBuilder::new();
         let length = {
             let text = vm.native_roots[at + 1];
-            let text = text.as_string().ok_or(Exn::Internal("replaced string"))?;
+            let text = text
+                .as_string()
+                .ok_or(Exn(&Failure::Internal("replaced string")))?;
             let text = vm.heap.string(text)?;
-            out.reserve_like(text, text.len()).ok_or(Exn::OutOfMemory)?;
+            out.reserve_like(text, text.len())
+                .ok_or(Exn::OUT_OF_MEMORY)?;
             text.len()
         };
         let mut next = 0;
@@ -1237,7 +1251,9 @@ fn replace_plain(
             append_part(vm, &mut out, text, next..start, limit)?;
             next = end;
             if template.is_undefined() {
-                let string = text.as_string().ok_or(Exn::Internal("replaced string"))?;
+                let string = text
+                    .as_string()
+                    .ok_or(Exn(&Failure::Internal("replaced string")))?;
                 args.clear();
                 for capture in captures.iter() {
                     args.push(capture_value(vm, string, capture)?);
@@ -1268,7 +1284,9 @@ fn replace_plain(
                         None => continue,
                     },
                     Piece::Name(range) => {
-                        let template = template.as_string().ok_or(Exn::Internal("template"))?;
+                        let template = template
+                            .as_string()
+                            .ok_or(Exn(&Failure::Internal("template")))?;
                         let name = name_at(vm, template, range)?;
                         let named = compiled.names.iter().find(|(known, _)| *known == name);
                         match named.and_then(|(_, groups)| {
@@ -1367,7 +1385,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             let mut captures: Vec<Value> = Vec::new();
             for number in 1..=captures_count {
                 let capture = vm.get_by_key(result, Key::Index(number as u32))?;
-                captures.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                captures.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 captures.push(if capture.is_undefined() {
                     capture
                 } else {
@@ -1403,7 +1421,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             let template_value = vm.native_roots[at + matches + 2];
             let template = template_value
                 .as_string()
-                .ok_or(Exn::Internal("template"))?;
+                .ok_or(Exn(&Failure::Internal("template")))?;
             let pieces = template_pieces(
                 vm.heap.string(template)?,
                 captures.len(),
@@ -1438,7 +1456,9 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
                     }
                 };
                 if !skipped {
-                    let string = value.as_string().ok_or(Exn::Internal("string part"))?;
+                    let string = value
+                        .as_string()
+                        .ok_or(Exn(&Failure::Internal("string part")))?;
                     vm.heap.flat(string)?;
                     append_part(vm, &mut out, value, part, limit)?;
                 }
@@ -1973,7 +1993,9 @@ fn append_part(
     part: core::ops::Range<usize>,
     limit: usize,
 ) -> VmResult<()> {
-    let text = text.as_string().ok_or(Exn::Internal("string part"))?;
+    let text = text
+        .as_string()
+        .ok_or(Exn(&Failure::Internal("string part")))?;
     if out.len() + part.len() <= limit
         && out
             .push_range(vm.heap.string(text)?, part.start, part.end)
@@ -2040,7 +2062,7 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     let input_value = Value::string(flat_text(vm, arg(args, 0))?);
     if let Some((object, compiled)) = plain_regexp_and_species(vm, this)? {
         // The copy that the constructor would make.
-        let index = entry_of(vm, this)?.ok_or(Exn::Internal("regexp receiver"))?;
+        let index = entry_of(vm, this)?.ok_or(Exn(&Failure::Internal("regexp receiver")))?;
         let copy = instantiate(vm, index as u32, vm.realm.regexp_proto)?;
         let last = last_index(vm, object)?;
         set_last_index(vm, copy, last)?;
@@ -2135,7 +2157,7 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
     if text_len(vm, matched)?.1 == 0 {
         let matcher_object = matcher
             .as_object()
-            .ok_or(Exn::Internal("regexp iterator matcher"))?;
+            .ok_or(Exn(&Failure::Internal("regexp iterator matcher")))?;
         let this_index = last_index(vm, matcher_object)?;
         let text = flat_text(vm, input_value)?;
         let unicode = bits & ITERATOR_UNICODE != 0;

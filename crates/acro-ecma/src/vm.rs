@@ -97,7 +97,7 @@ fn cells<T>(count: usize, values: impl Iterator<Item = T>) -> Result<Box<[Cell<T
     let mut cells = Vec::new();
     cells
         .try_reserve_exact(count)
-        .map_err(|_| Fault::OutOfMemory)?;
+        .map_err(|_| Fault::OUT_OF_MEMORY)?;
     cells.extend(values.map(Cell::new));
     Ok(cells.into_boxed_slice())
 }
@@ -137,11 +137,15 @@ impl Cancellation {
     }
 }
 
+/// Why an operation has no result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Exn {
+pub enum Failure {
     /// A JavaScript exception; the value is in `Vm::exception`.
     Thrown,
     OutOfMemory,
+    /// A string would exceed the maximum length; script sees a `RangeError`. Only concatenation
+    /// creates long strings, and it reports that itself. Elsewhere this is `OutOfMemory`.
+    StringTooLong,
     Interrupted(InterruptReason),
     Internal(&'static str),
     /// No error: the frame of a function is the last one now, and its result is that of the
@@ -149,13 +153,34 @@ pub enum Exn {
     Entered,
 }
 
+/// The failure of an operation of the machine. It is one word, so a result with a value fits in
+/// two registers, and the many calls of the instruction loop need no memory for theirs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Exn(pub &'static Failure);
+
+impl Exn {
+    pub const THROWN: Self = Self(&Failure::Thrown);
+    pub const OUT_OF_MEMORY: Self = Self(&Failure::OutOfMemory);
+    pub const ENTERED: Self = Self(&Failure::Entered);
+
+    /// Whether no more jobs may run after this.
+    pub fn stops_jobs(self) -> bool {
+        !matches!(self.0, Failure::Thrown | Failure::Entered)
+    }
+
+    pub const fn interrupted(reason: InterruptReason) -> Self {
+        Self(match reason {
+            InterruptReason::Budget => &Failure::Interrupted(InterruptReason::Budget),
+            InterruptReason::Deadline => &Failure::Interrupted(InterruptReason::Deadline),
+            InterruptReason::Terminated => &Failure::Interrupted(InterruptReason::Terminated),
+        })
+    }
+}
+
 impl From<Fault> for Exn {
+    #[inline]
     fn from(fault: Fault) -> Self {
-        match fault {
-            // Only concatenation creates long strings, and it reports a RangeError itself.
-            Fault::OutOfMemory | Fault::StringTooLong => Self::OutOfMemory,
-            Fault::Internal(message) => Self::Internal(message),
-        }
+        Self(fault.0)
     }
 }
 
@@ -933,6 +958,21 @@ impl Roots for VmRoots<'_> {
     }
 }
 
+// The parts of the instruction loop that many instructions share are functions, not macros:
+// without optimization each use of a macro has its own variables in the frame of the loop.
+
+/// The instructions of `code` from the one at `at` on.
+#[inline]
+fn instructions_from(code: &Code, at: u32) -> Option<std::slice::Iter<'_, Instr>> {
+    code.instrs.get(at as usize..).map(<[Instr]>::iter)
+}
+
+/// The place in `code` where the instructions `rest` start.
+#[inline]
+fn place(code: &Code, rest: &std::slice::Iter<'_, Instr>) -> usize {
+    code.instrs.len() - rest.len()
+}
+
 pub(crate) enum Exit {
     Return(Value),
     Error(Exn),
@@ -1199,7 +1239,7 @@ impl Vm {
             // its elements have no aliased environment mapping to update, so
             // the low-level dense store is exactly the observable Set result.
             if !self.heap.store_element(array, index, value)? {
-                return Err(Exn::Internal("packed Array append became sparse"));
+                return Err(Exn(&Failure::Internal("packed Array append became sparse")));
             }
         }
         // Array.length is virtual for a dense Array with no own length slot.
@@ -1292,10 +1332,10 @@ impl Vm {
     /// calls or loops.
     pub fn interrupt_preflight(&mut self) -> VmResult<()> {
         if let Some(reason) = self.cancellation().check() {
-            return Err(Exn::Interrupted(reason));
+            return Err(Exn::interrupted(reason));
         }
         if self.budget_left == 0 && self.ticks_left == 0 {
-            return Err(Exn::Interrupted(InterruptReason::Budget));
+            return Err(Exn::interrupted(InterruptReason::Budget));
         }
         Ok(())
     }
@@ -1377,7 +1417,7 @@ impl Vm {
         let base = self.native_roots.len();
         self.native_roots
             .try_reserve(values.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.native_roots.extend_from_slice(values);
         self.gc_inhibit -= 1;
         let result = body(self, base);
@@ -1399,7 +1439,7 @@ impl Vm {
             let first = pair + 2;
             vm.native_roots
                 .try_reserve(2)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.native_roots.extend_from_slice(&[iterator, next]);
             let mut work = crate::builtins::Work::new();
             while let Some(value) =
@@ -1408,7 +1448,7 @@ impl Vm {
                 work.add(vm, 1)?;
                 vm.native_roots
                     .try_reserve(1)
-                    .map_err(|_| Exn::OutOfMemory)?;
+                    .map_err(|_| Exn::OUT_OF_MEMORY)?;
                 vm.native_roots.push(value);
             }
             work.finish(vm)?;
@@ -1434,7 +1474,7 @@ impl Vm {
             {
                 let target = vm.native_roots[at + 2]
                     .as_object()
-                    .ok_or(Exn::Internal("spread target"))?;
+                    .ok_or(Exn(&Failure::Internal("spread target")))?;
                 let length = Heap::element_len(vm.heap.object(target)?);
                 crate::builtins::store_element(vm, target, length, value)?;
             }
@@ -1461,7 +1501,7 @@ impl Vm {
     pub(crate) fn root_keys(&mut self, keys: &[Key]) -> VmResult<()> {
         self.native_roots
             .try_reserve(keys.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.native_roots
             .extend(keys.iter().filter_map(|key| match key {
                 Key::Atom(atom) => Some(Value::symbol(atom.0)),
@@ -1517,12 +1557,12 @@ impl Vm {
             || self.script_entries != entries
             || self.gc_inhibit != self.script_inhibit
         {
-            return Err(Exn::OutOfMemory);
+            return Err(Exn::OUT_OF_MEMORY);
         }
         let base = self.native_roots.len();
         self.native_roots
             .try_reserve(N)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.native_roots.extend_from_slice(&operands);
         let mut acc = Value::UNDEFINED;
         self.heap.sweep_names_next();
@@ -1557,7 +1597,7 @@ impl Vm {
     ) -> VmResult<()> {
         let entries = self.script_entries;
         match self.set_keyed_checked(target, key, value, strict) {
-            Err(Exn::OutOfMemory) => {
+            Err(Exn::OUT_OF_MEMORY) => {
                 self.repeat([target, key, value], entries, |vm, [target, key, value]| {
                     vm.set_keyed_checked(target, key, value, strict)
                 })
@@ -1661,7 +1701,7 @@ impl Vm {
         let window = self
             .stack
             .get_mut(base..base + frame_size.max(1 + argc.min(param_count)))
-            .ok_or(Exn::Internal("callback window"))?;
+            .ok_or(Exn(&Failure::Internal("callback window")))?;
         window[0] = this;
         for (place, value) in window[1..].iter_mut().enumerate() {
             *value = if place < argc && place < param_count {
@@ -1712,7 +1752,7 @@ impl Vm {
         let base = self.native_roots.len();
         self.native_roots
             .try_reserve(args.len() + 2)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.native_roots.extend_from_slice(&[callee, this]);
         self.native_roots.extend_from_slice(args);
         self.collect_in_native();
@@ -1748,7 +1788,7 @@ impl Vm {
         if let Some(index) = self.free_codes.pop() {
             return Ok(index);
         }
-        let index = u32::try_from(self.codes.len()).map_err(|_| Fault::OutOfMemory)?;
+        let index = u32::try_from(self.codes.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
         if self.codes.len() == self.code_table_capacity {
             self.grow_code_tables()?;
         }
@@ -1779,7 +1819,7 @@ impl Vm {
             // Capacity reserved by earlier tables in the chain stays, uncharged but bounded
             // by one doubling; the slot itself is refused.
             self.heap.release_external(added * CODE_SLOT_BYTES);
-            return Err(Fault::OutOfMemory);
+            return Err(Fault::OUT_OF_MEMORY);
         }
         self.code_table_capacity = target;
         Ok(())
@@ -1804,7 +1844,7 @@ impl Vm {
         let slot = self
             .codes
             .get_mut(index as usize)
-            .ok_or(Fault::Internal("bad code slot"))?;
+            .ok_or(Fault(&Failure::Internal("bad code slot")))?;
         code.constants = cells(constants.len(), constants.into_iter())?;
         code.ics = cells(ics, core::iter::repeat_n(EMPTY_IC, ics))?;
         self.heap.charge_external(bytes)?;
@@ -1846,14 +1886,14 @@ impl Vm {
             return Ok(());
         }
         if self.kept_alive.len() >= self.limits.max_stack_values {
-            return Err(Exn::OutOfMemory);
+            return Err(Exn::OUT_OF_MEMORY);
         }
         self.kept_alive
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.kept_lookup
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.kept_lookup.insert(target);
         self.kept_alive.push(target);
         Ok(())
@@ -2097,7 +2137,7 @@ impl Vm {
 
     pub fn throw_value(&mut self, value: Value) -> Exn {
         self.exception = value;
-        Exn::Thrown
+        Exn::THROWN
     }
 
     pub fn throw_error(&mut self, kind: ErrorKind, message: &str) -> Exn {
@@ -2145,7 +2185,7 @@ impl Vm {
         self.stack
             .get(base + usize::from(reg))
             .copied()
-            .ok_or(Exn::Internal("register out of range"))
+            .ok_or(Exn(&Failure::Internal("register out of range")))
     }
 
     #[inline]
@@ -2153,7 +2193,7 @@ impl Vm {
         let cell = self
             .stack
             .get_mut(base + usize::from(reg))
-            .ok_or(Exn::Internal("register out of range"))?;
+            .ok_or(Exn(&Failure::Internal("register out of range")))?;
         *cell = value;
         Ok(())
     }
@@ -2175,7 +2215,7 @@ impl Vm {
         for _ in 0..depth {
             env = self.heap.env_parent(ObjRef(env))?;
             if env == NO_OBJECT {
-                return Err(Exn::Internal("environment chain too short"));
+                return Err(Exn(&Failure::Internal("environment chain too short")));
             }
         }
         Ok(ObjRef(env))
@@ -2185,7 +2225,7 @@ impl Vm {
     fn env_at(&self, depth: u16) -> VmResult<ObjRef> {
         let env = self.current_env();
         if env == NO_OBJECT {
-            return Err(Exn::Internal("environment chain too short"));
+            return Err(Exn(&Failure::Internal("environment chain too short")));
         }
         // A direct capture lives at depth zero, and a child closure commonly
         // reads its immediate parent's environment at depth one. Avoid a
@@ -2206,7 +2246,7 @@ impl Vm {
         if additional > self.stack.capacity() - self.stack.len() {
             self.stack
                 .try_reserve(additional)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
         }
         Ok(())
     }
@@ -2325,7 +2365,7 @@ impl Vm {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
         }
         if self.frames.len() == self.frames.capacity() {
-            self.frames.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            self.frames.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         }
         if needed > self.stack.len() {
             self.reserve_stack_additional(needed - self.stack.len())?;
@@ -2384,7 +2424,7 @@ impl Vm {
             let code = self
                 .codes
                 .get(frame.code as usize)
-                .ok_or(Exn::Internal("bad code index"))?;
+                .ok_or(Exn(&Failure::Internal("bad code index")))?;
             (
                 usize::from(code.frame_size),
                 usize::from(code.param_count),
@@ -2405,7 +2445,7 @@ impl Vm {
         // allocation on this untrusted path; the capacity check is cheap on
         // hot calls that fit the current frame buffer.
         if self.frames.len() == self.frames.capacity() {
-            self.frames.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            self.frames.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         }
         if needed > self.stack.len() {
             self.reserve_stack_additional(needed - self.stack.len())?;
@@ -2433,7 +2473,7 @@ impl Vm {
                     let value = *self
                         .stack
                         .get(source)
-                        .ok_or(Exn::Internal("rest argument out of range"))?;
+                        .ok_or(Exn(&Failure::Internal("rest argument out of range")))?;
                     crate::builtins::store_element(self, array, index as u32, value)?;
                 }
                 Some(Value::object(array))
@@ -2600,8 +2640,8 @@ impl Vm {
             let (target, _, bound_args) = self.bound_parts(data)?;
             total = total
                 .checked_add(bound_args.len())
-                .ok_or(Exn::OutOfMemory)?;
-            blocks.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                .ok_or(Exn::OUT_OF_MEMORY)?;
+            blocks.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
             blocks.push(bound_args);
             if target_for_new == current {
                 target_for_new = target;
@@ -2619,14 +2659,16 @@ impl Vm {
         let mut flattened = Vec::new();
         flattened
             .try_reserve_exact(total)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for block in blocks.iter().rev() {
             flattened.extend_from_slice(block);
         }
-        let original_args = self
-            .stack
-            .get(window + 1..window + 1 + argc)
-            .ok_or(Exn::Internal("constructor argument window out of range"))?;
+        let original_args =
+            self.stack
+                .get(window + 1..window + 1 + argc)
+                .ok_or(Exn(&Failure::Internal(
+                    "constructor argument window out of range",
+                )))?;
         flattened.extend_from_slice(original_args);
         self.construct_with_target(current, &flattened, target_for_new)
     }
@@ -2647,19 +2689,19 @@ impl Vm {
         }
         let object = callee
             .as_object()
-            .ok_or(Exn::Internal("constructor object"))?;
+            .ok_or(Exn(&Failure::Internal("constructor object")))?;
         let kind = self.heap.object(object)?.kind;
         match kind {
             Kind::Bound { .. } => self.construct_bound_chain(callee, window, argc, new_target),
             Kind::Proxy { .. } => {
                 let mut args = Vec::new();
-                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 crate::proxy::construct(self, object, &args, new_target)
             }
             Kind::Native(id, realm) => {
                 let mut args = Vec::new();
-                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 self.native_depth += 1;
                 self.gc_inhibit += 1;
@@ -2712,7 +2754,7 @@ impl Vm {
                 self.native_depth -= 1;
                 result
             }
-            _ => Err(Exn::Internal("constructor kind")),
+            _ => Err(Exn(&Failure::Internal("constructor kind"))),
         }
     }
 
@@ -2727,10 +2769,10 @@ impl Vm {
         // capacity is exhausted; HashMap::insert must not allocate afterward.
         self.template_objects
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let mut raw = Vec::new();
         raw.try_reserve_exact(site.raw.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for units in &site.raw {
             raw.push(self.alloc_string_value(JsStr::from_units(units))?);
         }
@@ -2738,7 +2780,7 @@ impl Vm {
         let mut cooked = Vec::new();
         cooked
             .try_reserve_exact(site.cooked.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for units in &site.cooked {
             cooked.push(match units {
                 Some(units) => self.alloc_string_value(JsStr::from_units(units))?,
@@ -2748,7 +2790,7 @@ impl Vm {
         let template = crate::builtins::array_of_values(self, &cooked)?;
         let (Some(template_object), Some(raw_object)) = (template.as_object(), raw.as_object())
         else {
-            return Err(Exn::Internal("template objects"));
+            return Err(Exn(&Failure::Internal("template objects")));
         };
         let raw_key = self.heap.intern_str("raw")?;
         self.heap
@@ -2823,7 +2865,7 @@ impl Vm {
         *self
             .stack
             .get_mut(window)
-            .ok_or(Exn::Internal("receiver out of range"))? = receiver;
+            .ok_or(Exn(&Failure::Internal("receiver out of range")))? = receiver;
         let mut frame = Self::new_frame(code, window, env, function, false);
         frame.construct = receiver;
         frame.new_target = function;
@@ -2846,9 +2888,9 @@ impl Vm {
 
     /// GetSuperBase: the prototype of the home object, or null.
     fn super_base(&mut self, home: Value) -> VmResult<Value> {
-        let home = home
-            .as_object()
-            .ok_or(Exn::Internal("super property without a home object"))?;
+        let home = home.as_object().ok_or(Exn(&Failure::Internal(
+            "super property without a home object",
+        )))?;
         self.prototype_of_object(home)
     }
 
@@ -2901,7 +2943,7 @@ impl Vm {
         };
         let (Some(constructor), Some(prototype)) = (constructor.as_object(), prototype.as_object())
         else {
-            return Err(Exn::Internal("class objects"));
+            return Err(Exn(&Failure::Internal("class objects")));
         };
         self.heap.object_mut(prototype)?.set_proto(prototype_parent);
         self.heap
@@ -2950,17 +2992,21 @@ impl Vm {
         let mut total = head_args
             .len()
             .checked_add(args.len())
-            .ok_or(Exn::OutOfMemory)?;
+            .ok_or(Exn::OUT_OF_MEMORY)?;
         let mut outer_blocks: Vec<Vec<Value>> = Vec::new();
         let mut pending_work = 0u64;
         while let Some(object) = target.as_object() {
             let Kind::Bound { data } = self.heap.object(object)?.kind else {
                 break;
             };
-            outer_blocks.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            outer_blocks
+                .try_reserve(1)
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             outer_blocks.push(head_args);
             let (next, next_this, next_args) = self.bound_parts(data)?;
-            total = total.checked_add(next_args.len()).ok_or(Exn::OutOfMemory)?;
+            total = total
+                .checked_add(next_args.len())
+                .ok_or(Exn::OUT_OF_MEMORY)?;
             target = next;
             bound_this = next_this;
             head_args = next_args;
@@ -2977,14 +3023,14 @@ impl Vm {
             // Keep the one-bind case allocation-compatible with the prior path.
             head_args
                 .try_reserve(args.len())
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             head_args.extend_from_slice(args);
             return self.call_value(target, bound_this, &head_args);
         }
         let mut flattened = Vec::new();
         flattened
             .try_reserve_exact(total)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         flattened.extend_from_slice(&head_args);
         for block in outer_blocks.iter().rev() {
             flattened.extend_from_slice(block);
@@ -3221,7 +3267,7 @@ impl Vm {
             .eval_scopes
             .binary_search_by_key(&at, |(pc, _)| *pc)
             .map(|index| std::rc::Rc::clone(&code.eval_scopes[index].1))
-            .map_err(|_| Exn::Internal("eval scope"))?;
+            .map_err(|_| Exn(&Failure::Internal("eval scope")))?;
         let env = self.current_env();
         self.gc_inhibit += 1;
         let result = crate::direct_eval(self, &text, &scope, env);
@@ -3237,7 +3283,7 @@ impl Vm {
             .names
             .get(usize::from(name))
             .copied()
-            .ok_or(Exn::Internal("bad name"))?;
+            .ok_or(Exn(&Failure::Internal("bad name")))?;
         if self.global_names.lexicals.contains_key(&atom) {
             return Ok(Value::TRUE);
         }
@@ -3247,7 +3293,9 @@ impl Vm {
 
     #[inline(never)]
     fn declare_eval_var(&mut self, object: Value, name: Atom) -> VmResult<()> {
-        let target = object.as_object().ok_or(Exn::Internal("eval vars"))?;
+        let target = object
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("eval vars")))?;
         let key = crate::ops::Key::Atom(name);
         if crate::builtins::own_descriptor(self, target, key)?.is_none() {
             let desc = crate::ops::PropertyDescriptor {
@@ -3386,7 +3434,7 @@ impl Vm {
             let code = self
                 .codes
                 .get(frame.code as usize)
-                .ok_or(Exn::Internal("bad code index"))?;
+                .ok_or(Exn(&Failure::Internal("bad code index")))?;
             let failed_at = frame.pc.saturating_sub(1);
             if let Some(handler) = Handler::find(&code.handlers, failed_at) {
                 let env = self
@@ -3459,7 +3507,7 @@ impl Vm {
         if let Some(held) = held {
             self.heap.restore_held(held);
         }
-        if matches!(result, Err(Exn::OutOfMemory)) {
+        if matches!(result, Err(Exn::OUT_OF_MEMORY)) {
             self.heap.request_collection();
         }
         result
@@ -3473,7 +3521,7 @@ impl Vm {
     ) -> VmResult<Value> {
         let mut pending = thrown.map(|value| {
             self.exception = value;
-            Exit::Error(Exn::Thrown)
+            Exit::Error(Exn::THROWN)
         });
         let mut returned = false;
         loop {
@@ -3499,7 +3547,7 @@ impl Vm {
                 }
                 Exit::Return(value) => {
                     let Some(frame) = self.frames.pop() else {
-                        return Err(Exn::Internal("return without frame"));
+                        return Err(Exn(&Failure::Internal("return without frame")));
                     };
                     if self.frames.len() > depth && !frame.generator.is_undefined() {
                         acc = value;
@@ -3520,8 +3568,8 @@ impl Vm {
                     acc = value;
                 }
                 Exit::Switch => {}
-                Exit::Error(Exn::Entered) => acc = Value::UNDEFINED,
-                Exit::Error(Exn::Thrown) => {
+                Exit::Error(Exn::ENTERED) => acc = Value::UNDEFINED,
+                Exit::Error(Exn::THROWN) => {
                     if self.unwind(depth)? {
                         acc = self.exception;
                         // The handler receives the value in the accumulator; keeping the
@@ -3529,7 +3577,7 @@ impl Vm {
                         self.exception = Value::UNDEFINED;
                     } else {
                         self.abandon(depth);
-                        return Err(Exn::Thrown);
+                        return Err(Exn::THROWN);
                     }
                 }
                 Exit::Error(other) => {
@@ -3540,24 +3588,55 @@ impl Vm {
         }
     }
 
+    #[inline]
+    fn save_place(&mut self, pc: usize) {
+        if let Some(top) = self.frames.last_mut() {
+            top.pc = pc as u32;
+        }
+    }
+
+    /// The end of the instruction loop with an error of the instruction before `pc`.
+    #[inline]
+    fn leave(&mut self, pc: usize, error: Exn) -> Exit {
+        self.save_place(pc);
+        Exit::Error(error)
+    }
+
     /// Runs instructions until the entry frame at `depth` returns or an error occurs. Calls and
     /// returns between script frames switch frames in place without leaving this loop.
     #[allow(clippy::too_many_lines)]
     fn dispatch(&mut self, acc_slot: &mut Value, depth: usize) -> Exit {
         let Some(frame) = self.frames.last().copied() else {
-            return Exit::Error(Exn::Internal("dispatch without frame"));
+            return Exit::Error(Exn(&Failure::Internal("dispatch without frame")));
         };
         let Some(mut code) = self.codes.get(frame.code as usize).map(Rc::clone) else {
-            return Exit::Error(Exn::Internal("bad code index"));
+            return Exit::Error(Exn(&Failure::Internal("bad code index")));
         };
         if code.realm != self.realm_id {
             self.enter_realm(code.realm);
         }
         let mut code_index = frame.code as usize;
         let mut base = frame.base as usize;
-        let mut pc = frame.pc as usize;
         let mut acc = *acc_slot;
-        let mut instrs: &[Instr] = &code.instrs;
+        // The instructions from the next one on. Going on to the next one then takes neither the
+        // start nor the length of the code.
+        let Some(mut rest) = instructions_from(&code, frame.pc) else {
+            return Exit::Error(Exn(&Failure::Internal("pc out of range")));
+        };
+        // The place of the next instruction.
+        macro_rules! pc {
+            () => {
+                place(&code, &rest)
+            };
+        }
+        macro_rules! jump {
+            ($target:expr) => {{
+                let Some(found) = instructions_from(&code, $target) else {
+                    return Exit::Error(Exn(&Failure::Internal("jump out of range")));
+                };
+                rest = found;
+            }};
+        }
         // Code with more cache sites than an operand can number uses this one for the others.
         // It starts out empty at each use, so they cache nothing.
         let spare_site = Cell::new(EMPTY_IC);
@@ -3578,10 +3657,9 @@ impl Vm {
                 let next_index = $index;
                 if code_index != next_index {
                     let Some(next) = self.codes.get(next_index) else {
-                        return Exit::Error(Exn::Internal("bad code index"));
+                        return Exit::Error(Exn(&Failure::Internal("bad code index")));
                     };
                     code = Rc::clone(next);
-                    instrs = &code.instrs;
                     code_index = next_index;
                     // A function runs in the realm its code was compiled in.
                     if code.realm != self.realm_id {
@@ -3599,12 +3677,13 @@ impl Vm {
                 // not materialize a copy of the whole Frame (including its
                 // Value roots) at every call and return.
                 let Some(top) = self.frames.last() else {
-                    return Exit::Error(Exn::Internal("dispatch without frame"));
+                    return Exit::Error(Exn(&Failure::Internal("dispatch without frame")));
                 };
                 let next_index = top.code as usize;
                 base = top.base as usize;
-                pc = top.pc as usize;
+                let next_pc = top.pc;
                 run_code!(next_index);
+                jump!(next_pc);
             }};
         }
 
@@ -3613,20 +3692,15 @@ impl Vm {
                 match $expression {
                     Ok(value) => value,
                     Err(error) => {
-                        if let Some(top) = self.frames.last_mut() {
-                            top.pc = pc as u32;
-                        }
                         *acc_slot = acc;
-                        return Exit::Error(error);
+                        return self.leave(pc!(), error);
                     }
                 }
             };
         }
         macro_rules! save_pc {
             () => {
-                if let Some(top) = self.frames.last_mut() {
-                    top.pc = pc as u32;
-                }
+                self.save_place(pc!())
             };
         }
         // The accumulator lives in a CPU register, so only a collection takes its address.
@@ -3670,7 +3744,7 @@ impl Vm {
         }
         macro_rules! back_edge {
             ($target:expr) => {
-                pc = $target as usize;
+                jump!($target);
                 save_pc!();
                 tri!(self.tick());
                 safepoint!();
@@ -3679,10 +3753,9 @@ impl Vm {
 
         loop {
             // Matched in place: a copy would be loaded whole and taken apart by shifts.
-            let Some(instr) = instrs.get(pc) else {
-                return Exit::Error(Exn::Internal("pc out of range"));
+            let Some(instr) = rest.next() else {
+                return Exit::Error(Exn(&Failure::Internal("pc out of range")));
             };
-            pc += 1;
             match *instr {
                 Instr::LdaUndefined => acc = Value::UNDEFINED,
                 Instr::LdaNull => acc = Value::NULL,
@@ -3704,7 +3777,7 @@ impl Vm {
                         code.constants
                             .get(usize::from(index))
                             .map(Cell::get)
-                            .ok_or(Exn::Internal("bad constant"))
+                            .ok_or(Exn(&Failure::Internal("bad constant")))
                     );
                 }
                 Instr::LdaConstWide(index) => {
@@ -3712,7 +3785,7 @@ impl Vm {
                         code.constants
                             .get(index as usize)
                             .map(Cell::get)
-                            .ok_or(Exn::Internal("bad constant"))
+                            .ok_or(Exn(&Failure::Internal("bad constant")))
                     );
                 }
                 Instr::LdaConstStar { index, dst } => {
@@ -3720,26 +3793,26 @@ impl Vm {
                         code.constants
                             .get(usize::from(index))
                             .map(Cell::get)
-                            .ok_or(Exn::Internal("bad constant"))
+                            .ok_or(Exn(&Failure::Internal("bad constant")))
                     );
-                    pc += 1;
+                    rest.next();
                     tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::Ldar(reg) => acc = tri!(self.reg(base, reg)),
                 Instr::Star(reg) => tri!(self.set_reg(base, reg, acc)),
                 Instr::LdarStar { src, dst } => {
                     acc = tri!(self.reg(base, src));
-                    pc += 1;
+                    rest.next();
                     tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::LdaSmiStar { value, dst } => {
                     acc = Value::number(f64::from(value));
-                    pc += 1;
+                    rest.next();
                     tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::LdaUndefinedStar(dst) => {
                     acc = Value::UNDEFINED;
-                    pc += 1;
+                    rest.next();
                     tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::LdarArith { src, left, op } => {
@@ -3747,7 +3820,7 @@ impl Vm {
                     // at the first opcode, skip it before any potentially throwing operation
                     // so exception PC and handler ownership match the original instruction.
                     acc = tri!(self.reg(base, src));
-                    pc += 1;
+                    rest.next();
                     let lhs = tri!(self.reg(base, left));
                     if let (Some(a), Some(b)) = (lhs.as_number(), acc.as_number()) {
                         acc = Value::number(match op {
@@ -3769,7 +3842,7 @@ impl Vm {
                 Instr::LdarArithSmi { src, value, op } => {
                     // As for `LdarArith`, a failure belongs to the second instruction.
                     acc = tri!(self.reg(base, src));
-                    pc += 1;
+                    rest.next();
                     if let Some(left) = acc.as_number() {
                         let right = f64::from(value);
                         acc = Value::number(match op {
@@ -3800,7 +3873,7 @@ impl Vm {
                     let site = tri!(
                         code.templates
                             .get(usize::from(index))
-                            .ok_or(Exn::Internal("bad template site"))
+                            .ok_or(Exn(&Failure::Internal("bad template site")))
                     );
                     let id = site.id;
                     let cached = self.template_objects.get(&id).copied();
@@ -3832,7 +3905,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     let message = format!("{} is not defined", self.atom_text(atom));
                     tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
@@ -3848,7 +3921,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     let global = self.realm.global;
                     let site = cache_site!(ic);
@@ -3856,7 +3929,7 @@ impl Vm {
                         if let Instr::LdaGlobalStar { dst, .. } = *instr {
                             tri!(self.set_reg(base, dst, value));
                             acc = value;
-                            pc += 1;
+                            rest.next();
                             continue;
                         }
                         if matches!(*instr, Instr::LdaGlobal { .. }) {
@@ -3896,7 +3969,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     let site = cache_site!(ic);
                     if self.set_global_cached(atom, acc, site) {
@@ -3920,7 +3993,8 @@ impl Vm {
                         continue;
                     }
                     // Strict code does not create a global by assignment.
-                    if code.is_strict_at(pc) && !tri!(self.has_in_chain(global, Key::Atom(atom))) {
+                    if code.is_strict_at(pc!()) && !tri!(self.has_in_chain(global, Key::Atom(atom)))
+                    {
                         let message = format!("{} is not defined", self.atom_text(atom));
                         tri!(Err(self.throw_error(ErrorKind::Reference, &message)))
                     }
@@ -3929,7 +4003,7 @@ impl Vm {
                         atom,
                         acc,
                         site,
-                        code.is_strict_at(pc),
+                        code.is_strict_at(pc!()),
                     ));
                 }
                 Instr::Add(reg) => {
@@ -4137,25 +4211,25 @@ impl Vm {
                         }
                     };
                 }
-                Instr::Jump(target) => pc = target as usize,
+                Instr::Jump(target) => jump!(target),
                 Instr::JumpIfTrue(target) => {
                     if tri!(self.to_boolean(acc)) {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::JumpIfFalse(target) => {
                     if !tri!(self.to_boolean(acc)) {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::JumpIfNotNullish(target) => {
                     if !acc.is_nullish() {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::JumpUnlessReturning(target) => {
                     if !core::mem::take(&mut self.resuming_return) {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::JumpUnlessCompare { op, reg, target } => {
@@ -4167,7 +4241,7 @@ impl Vm {
                         tri!(self.compare(op, left, acc))
                     };
                     if !holds {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::JumpUnlessCompareSmi { op, value, target } => {
@@ -4178,7 +4252,7 @@ impl Vm {
                         tri!(self.compare(op, acc, Value::number(f64::from(value))))
                     };
                     if !holds {
-                        pc = target as usize;
+                        jump!(target);
                     }
                 }
                 Instr::IncRegLoop { reg, target } => {
@@ -4273,7 +4347,7 @@ impl Vm {
                     let target = tri!(self.reg(base, obj));
                     if !self.set_own_cached(target, acc, site) {
                         save_pc!();
-                        tri!(self.set_named_at(target, &code, name, acc, site, pc));
+                        tri!(self.set_named_at(target, &code, name, acc, site, pc!()));
                     }
                 }
                 Instr::GetKeyed(obj) => {
@@ -4290,25 +4364,24 @@ impl Vm {
                             let record = tri!(self.heap.object(array).map_err(Exn::from));
                             match record.kind {
                                 Kind::Array | Kind::Ordinary => {
-                                    tri!(self.heap.element(record, index).map_err(Exn::from))
+                                    self.heap.dense_element(record, index)
                                 }
                                 Kind::TypedArray { .. } => {
-                                    let value = crate::typed_array::plain_get(self, record, index);
-                                    (!value.is_hole()).then_some(value)
+                                    crate::typed_array::plain_get(self, record, index)
                                 }
-                                _ => None,
+                                _ => Value::HOLE,
                             }
                         } else {
-                            None
+                            Value::HOLE
                         }
                     } else {
-                        None
+                        Value::HOLE
                     };
-                    if let Some(value) = direct {
-                        acc = value;
-                    } else {
+                    if direct.is_hole() {
                         save_pc!();
                         acc = tri!(self.get_keyed(target, acc));
+                    } else {
+                        acc = direct;
                     }
                 }
                 Instr::ToKey(obj) => {
@@ -4342,7 +4415,7 @@ impl Vm {
                         )));
                     }
                     let deleted = tri!(self.delete_property(target, acc));
-                    if !deleted && code.is_strict_at(pc) {
+                    if !deleted && code.is_strict_at(pc!()) {
                         tri!(Err(self.throw_error(
                             ErrorKind::Type,
                             "Cannot delete property in strict mode",
@@ -4356,7 +4429,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     let global = self.realm.global;
                     acc = if self.global_names.lexicals.contains_key(&atom) {
@@ -4381,7 +4454,7 @@ impl Vm {
                     let record = tri!(self.reg(base, scope));
                     match tri!(crate::disposable::using_step(self, record)) {
                         Some(awaited) => acc = awaited,
-                        None => pc = done as usize,
+                        None => jump!(done),
                     }
                 }
                 Instr::DisposeError(scope) => {
@@ -4432,7 +4505,7 @@ impl Vm {
                     }
                     match tri!(self.loop_step(iterator, next)) {
                         LoopStep::Value(value) => acc = value,
-                        LoopStep::Done => pc = exit as usize,
+                        LoopStep::Done => jump!(exit),
                         LoopStep::Entered => {
                             // What `yield` gives in the generator that goes on.
                             acc = Value::UNDEFINED;
@@ -4448,7 +4521,7 @@ impl Vm {
                     save_pc!();
                     match tri!(self.iterator_result(acc)) {
                         Some(value) => acc = value,
-                        None => pc = exit as usize,
+                        None => jump!(exit),
                     }
                 }
                 Instr::ForInNext { state, exit } => {
@@ -4456,7 +4529,7 @@ impl Vm {
                     let state = tri!(self.reg(base, state));
                     match tri!(self.for_in_next(state)) {
                         Some(key) => acc = key,
-                        None => pc = exit as usize,
+                        None => jump!(exit),
                     }
                 }
                 Instr::SetKeyed { obj, key } => {
@@ -4496,7 +4569,7 @@ impl Vm {
                         tri!(self.heap.set_element(array, index, acc).map_err(Exn::from));
                     } else {
                         save_pc!();
-                        tri!(self.store_keyed(target, key, acc, code.is_strict_at(pc)));
+                        tri!(self.store_keyed(target, key, acc, code.is_strict_at(pc!())));
                     }
                 }
                 Instr::CallEval { callee, args, argc } => {
@@ -4508,11 +4581,11 @@ impl Vm {
                     let mut argv = Vec::new();
                     tri!(
                         argv.try_reserve_exact(usize::from(argc))
-                            .map_err(|_| Exn::OutOfMemory)
+                            .map_err(|_| Exn::OUT_OF_MEMORY)
                     );
                     for index in 0..argc {
                         let reg = u16::try_from(window + 1 + usize::from(index))
-                            .map_err(|_| Exn::Internal("bad register"));
+                            .map_err(|_| Exn(&Failure::Internal("bad register")));
                         argv.push(tri!(self.reg(base, tri!(reg))));
                     }
                     let direct = crate::builtins::is_realm_eval(self, function);
@@ -4522,7 +4595,7 @@ impl Vm {
                         let this = tri!(self.reg(base, args));
                         acc = tri!(self.call_value(function, this, &argv));
                     } else {
-                        acc = tri!(self.call_direct_eval(&code, (pc - 1) as u32, source));
+                        acc = tri!(self.call_direct_eval(&code, (pc!() - 1) as u32, source));
                     }
                 }
                 Instr::Call { callee, args, argc }
@@ -4616,8 +4689,8 @@ impl Vm {
                         }
                         // The new frame starts with these values, so it is not read back.
                         base = window;
-                        pc = 0;
                         run_code!(callee_code as usize);
+                        rest = code.instrs.iter();
                     } else {
                         // Avoid generic native argument copying and dispatch for the common
                         // single-element Array.prototype.push and zero-argument pop calls.
@@ -4643,10 +4716,9 @@ impl Vm {
                             Some(push) => {
                                 let receiver = tri!(self.reg(base, args));
                                 if push {
-                                    let value =
-                                        tri!(self.stack.get(window + 1).copied().ok_or(
-                                            Exn::Internal("array push argument out of range")
-                                        ));
+                                    let value = tri!(self.stack.get(window + 1).copied().ok_or(
+                                        Exn(&Failure::Internal("array push argument out of range"))
+                                    ));
                                     tri!(self.try_append_packed_array(receiver, &[value]))
                                 } else {
                                     tri!(self.try_pop_packed_array(receiver))
@@ -4671,7 +4743,7 @@ impl Vm {
                         code.children
                             .get(usize::from(child))
                             .copied()
-                            .ok_or(Exn::Internal("bad child"))
+                            .ok_or(Exn(&Failure::Internal("bad child")))
                     );
                     // Resolve the immutable child metadata once. The old path
                     // looked up the Code for its environment flag, prototype
@@ -4679,7 +4751,7 @@ impl Vm {
                     let cached = *tri!(
                         self.name_values
                             .get(code_ref as usize)
-                            .ok_or(Exn::Internal("missing code name cache"))
+                            .ok_or(Exn(&Failure::Internal("missing code name cache")))
                     );
                     let (needs_parent_env, proto, length, name_on_miss) = tri!(
                         self.codes
@@ -4701,7 +4773,7 @@ impl Vm {
                                     cached.is_undefined().then(|| Rc::clone(&child_code.name)),
                                 )
                             })
-                            .ok_or(Exn::Internal("bad child code"))
+                            .ok_or(Exn(&Failure::Internal("bad child code")))
                     );
                     // Most callbacks in compiled UI bundles do not read any
                     // enclosing binding. Retaining their creation environment
@@ -4785,7 +4857,9 @@ impl Vm {
                 Instr::AsyncGeneratorStart => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("generator start without frame"));
+                        return Exit::Error(Exn(&Failure::Internal(
+                            "generator start without frame",
+                        )));
                     };
                     let size = usize::from(code.frame_size);
                     acc = tri!(crate::async_generator::create(self, frame, size));
@@ -4799,7 +4873,9 @@ impl Vm {
                 Instr::GeneratorStart => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("generator start without frame"));
+                        return Exit::Error(Exn(&Failure::Internal(
+                            "generator start without frame",
+                        )));
                     };
                     let size = usize::from(code.frame_size);
                     acc = tri!(self.create_generator(frame, size));
@@ -4835,7 +4911,7 @@ impl Vm {
                     let iterator = tri!(self.reg(base, iterator));
                     match tri!(self.iterator_return_method(iterator)) {
                         Some(method) => acc = tri!(self.call_value(method, iterator, &[])),
-                        None => pc = skip as usize,
+                        None => jump!(skip),
                     }
                 }
                 Instr::IteratorResultCheck => {
@@ -4862,7 +4938,7 @@ impl Vm {
                     tri!(
                         self.native_roots
                             .try_reserve(1)
-                            .map_err(|_| Exn::OutOfMemory)
+                            .map_err(|_| Exn::OUT_OF_MEMORY)
                     );
                     self.native_roots.push(Value::object(array));
                     let collected = (|| -> VmResult<()> {
@@ -4875,9 +4951,9 @@ impl Vm {
                             while let Some(value) = self.iterator_step(iterator_value, next)? {
                                 let array = self.native_roots[root_base]
                                     .as_object()
-                                    .ok_or(Exn::Internal("rest array"))?;
+                                    .ok_or(Exn(&Failure::Internal("rest array")))?;
                                 crate::builtins::store_element(self, array, index, value)?;
-                                index = index.checked_add(1).ok_or(Exn::OutOfMemory)?;
+                                index = index.checked_add(1).ok_or(Exn::OUT_OF_MEMORY)?;
                                 iterator_value = self.reg(base, iterator)?;
                                 next = self.reg(base, iterator + 1)?;
                             }
@@ -4900,7 +4976,11 @@ impl Vm {
                 Instr::ArrayAppend { array } => {
                     save_pc!();
                     let target = tri!(self.reg(base, array));
-                    let target = tri!(target.as_object().ok_or(Exn::Internal("spread target")));
+                    let target = tri!(
+                        target
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("spread target")))
+                    );
                     let length =
                         Heap::element_len(tri!(self.heap.object(target).map_err(Exn::from)));
                     tri!(crate::builtins::store_element(self, target, length, acc));
@@ -4969,7 +5049,7 @@ impl Vm {
                             Value::UNDEFINED
                         };
                         self.stack.truncate(window);
-                        acc = tri!(self.call_direct_eval(&code, (pc - 1) as u32, source));
+                        acc = tri!(self.call_direct_eval(&code, (pc!() - 1) as u32, source));
                     } else {
                         match tri!(self.invoke(function, window, argc, false)) {
                             Some(value) => {
@@ -5022,7 +5102,7 @@ impl Vm {
                     let proto_value = tri!(self.reg(base, proto));
                     let key_value = tri!(self.reg(base, key));
                     let this_value = tri!(self.reg(base, this));
-                    let strict = code.is_strict_at(pc);
+                    let strict = code.is_strict_at(pc!());
                     tri!(self.super_set(proto_value, key_value, acc, this_value, strict));
                 }
                 Instr::ThrowCallAssignment => {
@@ -5128,8 +5208,11 @@ impl Vm {
                     save_pc!();
                     if acc.as_object().is_some() || acc.is_null() {
                         let target = tri!(self.reg(base, obj));
-                        let target =
-                            tri!(target.as_object().ok_or(Exn::Internal("literal prototype")));
+                        let target = tri!(
+                            target
+                                .as_object()
+                                .ok_or(Exn(&Failure::Internal("literal prototype")))
+                        );
                         tri!(crate::proxy::set_prototype_of_object(self, target, acc));
                     }
                 }
@@ -5158,7 +5241,11 @@ impl Vm {
                 } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    let target = tri!(target.as_object().ok_or(Exn::Internal("accessor target")));
+                    let target = tri!(
+                        target
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("accessor target")))
+                    );
                     let key_value = tri!(self.reg(base, key));
                     let key = tri!(self.property_key(key_value, true));
                     let mut desc = PropertyDescriptor {
@@ -5182,7 +5269,11 @@ impl Vm {
                 Instr::DefineMethod { obj, key } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    let target = tri!(target.as_object().ok_or(Exn::Internal("method target")));
+                    let target = tri!(
+                        target
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("method target")))
+                    );
                     let key_value = tri!(self.reg(base, key));
                     let key = tri!(self.property_key(key_value, true));
                     let desc = PropertyDescriptor {
@@ -5205,13 +5296,17 @@ impl Vm {
                     let site = cache_site!(ic);
                     let target = tri!(self.reg(base, obj));
                     let atom = code.names.get(usize::from(name)).copied();
-                    let atom = tri!(atom.ok_or(Exn::Internal("bad name")));
+                    let atom = tri!(atom.ok_or(Exn(&Failure::Internal("bad name"))));
                     tri!(self.define_literal(target, atom, acc, site));
                 }
                 Instr::DefineField { obj, key } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    let target = tri!(target.as_object().ok_or(Exn::Internal("field target")));
+                    let target = tri!(
+                        target
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("field target")))
+                    );
                     let key_value = tri!(self.reg(base, key));
                     let key = tri!(self.property_key(key_value, true));
                     let desc = PropertyDescriptor {
@@ -5231,7 +5326,7 @@ impl Vm {
                 Instr::AsyncStart => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("async start without frame"));
+                        return Exit::Error(Exn(&Failure::Internal("async start without frame")));
                     };
                     let size = usize::from(code.frame_size);
                     acc = tri!(self.start_async(frame, size));
@@ -5245,7 +5340,7 @@ impl Vm {
                 Instr::Await => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("await without frame"));
+                        return Exit::Error(Exn(&Failure::Internal("await without frame")));
                     };
                     let size = usize::from(code.frame_size);
                     tri!(self.await_value(frame, size, acc));
@@ -5265,7 +5360,7 @@ impl Vm {
                 }
                 Instr::Return => {
                     let Some(frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("return without frame"));
+                        return Exit::Error(Exn(&Failure::Internal("return without frame")));
                     };
                     // The returned frame is still a root until it is popped.
                     // Save only the constructor fallback value across the pop,
@@ -5325,7 +5420,11 @@ impl Vm {
                 Instr::CopyDataProperties { target } => {
                     save_pc!();
                     let object = tri!(self.reg(base, target));
-                    let record = tri!(object.as_object().ok_or(Exn::Internal("object literal")));
+                    let record = tri!(
+                        object
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("object literal")))
+                    );
                     tri!(crate::builtins::copy_data_properties(
                         self,
                         record,
@@ -5347,7 +5446,7 @@ impl Vm {
                                     .unwrap_or(Value::UNDEFINED);
                             let key = tri!(self.property_key(element, true));
                             if keys.len() == keys.capacity() {
-                                tri!(keys.try_reserve(1).map_err(|_| Exn::OutOfMemory));
+                                tri!(keys.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY));
                             }
                             keys.push(key);
                         }
@@ -5446,7 +5545,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     tri!(self.declare_eval_var(target, atom));
                 }
@@ -5457,7 +5556,7 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
                     let visible = tri!(self.with_binding_visible(target, atom));
                     acc = Value::bool(visible);
@@ -5469,12 +5568,16 @@ impl Vm {
                         code.names
                             .get(usize::from(name))
                             .copied()
-                            .ok_or(Exn::Internal("bad name"))
+                            .ok_or(Exn(&Failure::Internal("bad name")))
                     );
-                    let record = tri!(target.as_object().ok_or(Exn::Internal("with object")));
+                    let record = tri!(
+                        target
+                            .as_object()
+                            .ok_or(Exn(&Failure::Internal("with object")))
+                    );
                     if tri!(self.has_in_chain(record, Key::Atom(atom))) {
                         acc = tri!(self.get_by_key(target, Key::Atom(atom)));
-                    } else if code.is_strict_at(pc) {
+                    } else if code.is_strict_at(pc!()) {
                         let message = format!("{} is not defined", self.atom_text(atom));
                         tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
                     } else {
@@ -5510,7 +5613,7 @@ impl Vm {
                     let argc = usize::from(argc);
                     let direct = crate::builtins::is_realm_eval(self, function);
                     if direct {
-                        acc = tri!(self.tail_direct_eval(&code, (pc - 1) as u32, window, argc));
+                        acc = tri!(self.tail_direct_eval(&code, (pc!() - 1) as u32, window, argc));
                     } else if tri!(self.tail_call_closure(function, base, window, argc)) {
                         load_top!();
                     } else {
@@ -5555,7 +5658,7 @@ impl Vm {
                     tri!(self.set_reg(base, state + 2, Value::number(kind)));
                     tri!(self.set_reg(base, state + 3, value));
                     if finished {
-                        pc = done as usize;
+                        jump!(done);
                     }
                 }
                 Instr::MapArgument {
@@ -5581,13 +5684,13 @@ impl Vm {
     /// the intermediate Vec and second copy from spread calls and constructors.
     /// Holes are passed as undefined, as in the prior array_values path.
     /// Calls a getter for the running instruction. A script's getter only gets its frame here, and
-    /// the result is [`Exn::Entered`].
+    /// the result is [`Exn::ENTERED`].
     fn invoke_getter(&mut self, getter: Value, this: Value) -> VmResult<Value> {
         let window = self.frames.last().and_then(|frame| {
             let code = self.codes.get(frame.code as usize)?;
             Some(frame.base as usize + usize::from(code.frame_size).max(1))
         });
-        let window = window.ok_or(Exn::Internal("getter without frame"))?;
+        let window = window.ok_or(Exn(&Failure::Internal("getter without frame")))?;
         // Nothing above the registers of the last frame is in use.
         self.stack.truncate(window);
         self.reserve_stack_additional(window + 1 - self.stack.len())?;
@@ -5596,7 +5699,7 @@ impl Vm {
         self.tick()?;
         match self.invoke(getter, window, 0, false)? {
             Some(value) => Ok(value),
-            None => Err(Exn::Entered),
+            None => Err(Exn::ENTERED),
         }
     }
 
@@ -5631,14 +5734,16 @@ impl Vm {
     }
 
     fn push_array_window(&mut self, array: Value, this: Option<Value>) -> VmResult<(usize, usize)> {
-        let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
+        let object = array
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("argument array")))?;
         let record = *self.heap.object(object)?;
         let argc = Heap::element_len(&record) as usize;
         let additional = argc
             .checked_add(usize::from(this.is_some()))
-            .ok_or(Exn::OutOfMemory)?;
+            .ok_or(Exn::OUT_OF_MEMORY)?;
         let window = self.stack.len();
-        let required = window.checked_add(additional).ok_or(Exn::OutOfMemory)?;
+        let required = window.checked_add(additional).ok_or(Exn::OUT_OF_MEMORY)?;
         if required > self.limits.max_stack_values {
             return Err(self.throw_error(ErrorKind::Range, "Maximum stack size exceeded"));
         }
@@ -5671,11 +5776,11 @@ impl Vm {
     ) -> VmResult<Option<Value>> {
         let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
         let mut args = Vec::new();
-        args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+        args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
         args.extend_from_slice(
             self.stack
                 .get(window + 1..window + 1 + argc)
-                .ok_or(Exn::Internal("argument window out of range"))?,
+                .ok_or(Exn(&Failure::Internal("argument window out of range")))?,
         );
         self.gc_inhibit += 1;
         let result = self.call_wrapped(object, this, &args);
@@ -5808,14 +5913,14 @@ impl Vm {
             (function, argc) = self.forwarded(function, window, argc)?;
             object = function
                 .as_object()
-                .ok_or(Exn::Internal("forwarded call"))?;
+                .ok_or(Exn(&Failure::Internal("forwarded call")))?;
             kind = self.heap.object(object)?.kind;
         }
         match kind {
             Kind::Proxy { .. } => {
                 let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
                 let mut args = Vec::new();
-                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 for index in 0..argc {
                     args.push(
                         self.stack
@@ -5834,7 +5939,7 @@ impl Vm {
                 if construct {
                     // `new` on a bound function makes its target the new.target.
                     let (target, _, mut args) = self.bound_parts(data)?;
-                    args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                    args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                     for index in 0..argc {
                         args.push(
                             self.stack
@@ -5846,7 +5951,7 @@ impl Vm {
                     return self.construct_with_target(target, &args, target).map(Some);
                 }
                 let (target, bound_this, mut args) = self.bound_parts(data)?;
-                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 for index in 0..argc {
                     args.push(
                         self.stack
@@ -5910,11 +6015,11 @@ impl Vm {
                     }
                     &args[..argc]
                 } else {
-                    spill.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                    spill.try_reserve(argc).map_err(|_| Exn::OUT_OF_MEMORY)?;
                     spill.extend_from_slice(
                         self.stack
                             .get(window + 1..window + 1 + argc)
-                            .ok_or(Exn::Internal("argument window out of range"))?,
+                            .ok_or(Exn(&Failure::Internal("argument window out of range")))?,
                     );
                     &spill
                 };
@@ -5928,7 +6033,7 @@ impl Vm {
                 let entries = self.script_entries;
                 let result = crate::builtins::call_native(self, id, realm, this, slice, new_target);
                 self.gc_inhibit -= 1;
-                if matches!(result, Err(Exn::OutOfMemory))
+                if matches!(result, Err(Exn::OUT_OF_MEMORY))
                     && crate::builtins::is_repeatable(self, id, this, slice)
                 {
                     self.clear_dead_registers(window + 1 + argc);
@@ -6020,7 +6125,7 @@ mod tests {
         let mut vm = Vm::new(heap, realm, limits);
         assert_eq!(
             vm.run_script(u32::MAX),
-            Err(Exn::Internal("bad code index"))
+            Err(Exn(&Failure::Internal("bad code index")))
         );
         assert!(vm.stack.is_empty());
     }

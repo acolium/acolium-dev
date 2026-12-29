@@ -9,7 +9,7 @@ use crate::heap::names;
 use crate::ops::Key;
 use crate::promise::resolve_value;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// Slots of the state array.
 const KIND: u32 = 0;
@@ -86,7 +86,7 @@ pub(crate) fn rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 fn state_of(args: &[Value]) -> VmResult<ObjRef> {
     arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("fromAsync state"))
+        .ok_or(Exn(&Failure::Internal("fromAsync state")))
 }
 
 fn entry(vm: &Vm, state: ObjRef, slot: u32) -> VmResult<Value> {

@@ -12,7 +12,7 @@
 use crate::builtins::{OVER_MAP, OVER_SET, Walk, arg, new_array, store_element, walk_of};
 use crate::heap::{Heap, Kind, names};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Rounds, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Rounds, Vm, VmResult};
 
 /// The kinds of collection a store records.
 pub(crate) const MAP: u32 = 0;
@@ -87,7 +87,7 @@ impl Table {
     fn of(vm: &Vm, store: ObjRef) -> VmResult<Self> {
         let cells = vm.heap.elements_from(vm.heap.object(store)?, 0)?;
         let &[entries, buckets, live, count, kind] = cells else {
-            return Err(Exn::Internal("collection store"));
+            return Err(Exn(&Failure::Internal("collection store")));
         };
         let number = |value: Value| value.as_number().unwrap_or(0.0) as u32;
         match (entries.as_object(), buckets.as_object()) {
@@ -98,7 +98,7 @@ impl Table {
                 count: number(count),
                 kind: number(kind),
             }),
-            _ => Err(Exn::Internal("collection store")),
+            _ => Err(Exn(&Failure::Internal("collection store"))),
         }
     }
 
@@ -216,7 +216,7 @@ fn find_hashed(vm: &mut Vm, store: ObjRef, key: Value, hash: u64) -> VmResult<Op
         let index = index as usize;
         let cells = vm.heap.elements_from(vm.heap.object(table.entries)?, 0)?;
         let Some(&[stored, .., next]) = cells.get(stride * index..stride * (index + 1)) else {
-            return Err(Exn::Internal("collection entry"));
+            return Err(Exn(&Failure::Internal("collection entry")));
         };
         let same = match (number, stored.as_number()) {
             (Some(x), Some(y)) => x == y || x.is_nan() && y.is_nan(),
@@ -250,7 +250,7 @@ fn new_entries(vm: &mut Vm, kind: u32, count: u32) -> VmResult<ObjRef> {
     if count != 0 {
         let cells = count.checked_mul(stride(kind == SET));
         vm.heap
-            .reserve_element_capacity(entries, cells.ok_or(Exn::OutOfMemory)?)?;
+            .reserve_element_capacity(entries, cells.ok_or(Exn::OUT_OF_MEMORY)?)?;
     }
     Ok(entries)
 }
@@ -266,7 +266,7 @@ fn new_buckets(vm: &mut Vm, count: u32) -> VmResult<ObjRef> {
 /// bucket, so that this is a quarter below what the buckets take.
 fn buckets_for(live: u32) -> VmResult<u32> {
     let least = live.checked_add(1).and_then(|count| count.checked_mul(2));
-    let least = least.ok_or(Exn::OutOfMemory)?.div_ceil(3);
+    let least = least.ok_or(Exn::OUT_OF_MEMORY)?.div_ceil(3);
     Ok(least.next_power_of_two().max(INITIAL_BUCKETS))
 }
 
@@ -445,7 +445,7 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
             compact(vm, store, &table)?;
         } else {
             let more = bucket_count.checked_mul(2);
-            rehash(vm, store, &table, more.ok_or(Exn::OutOfMemory)?)?;
+            rehash(vm, store, &table, more.ok_or(Exn::OUT_OF_MEMORY)?)?;
         }
         table = Table::of(vm, store)?;
         bucket_count = Heap::element_len(vm.heap.object(table.buckets)?);
@@ -718,7 +718,9 @@ fn walked_entry(
     is_set: bool,
 ) -> VmResult<Option<(Value, Value)>> {
     let walked = vm.native_roots[rounds.at + 3];
-    let mut entries = walked.as_object().ok_or(Exn::Internal("walked entries"))?;
+    let mut entries = walked
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("walked entries")))?;
     let mut index = rounds.index as u32;
     let entry = next_live(vm, &mut entries, &mut index, is_set)?;
     vm.native_roots[rounds.at + 3] = Value::object(entries);

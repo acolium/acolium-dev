@@ -10,7 +10,7 @@ use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The iterator and its `next` method, which every record holds.
 const ITERATOR: u32 = 0;
@@ -642,7 +642,7 @@ fn build_zip_result(vm: &mut Vm, state: ObjRef, values: Vec<Value>) -> VmResult<
 fn zip_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     let state = slot(vm, record, CALLBACK)?
         .as_object()
-        .ok_or(Exn::Internal("zip state"))?;
+        .ok_or(Exn(&Failure::Internal("zip state")))?;
     let mode = number_slot(vm, state, Z_MODE)?;
     let count = number_slot(vm, state, Z_COUNT)? as u32;
     if count == 0 {
@@ -651,7 +651,7 @@ fn zip_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     let mut values = Vec::new();
     values
         .try_reserve_exact(count as usize)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     let mut produced = false;
     for index in 0..count {
         let base = Z_BASE + 3 * index;
@@ -703,7 +703,7 @@ fn zip_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
 fn close_zip_helper(vm: &mut Vm, record: ObjRef) -> VmResult<()> {
     let state = slot(vm, record, CALLBACK)?
         .as_object()
-        .ok_or(Exn::Internal("zip state"))?;
+        .ok_or(Exn(&Failure::Internal("zip state")))?;
     let count = number_slot(vm, state, Z_COUNT)? as u32;
     close_zip(vm, state, count)
 }
@@ -720,7 +720,7 @@ fn concat_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
             }
             let items = slot(vm, record, CALLBACK)?
                 .as_object()
-                .ok_or(Exn::Internal("concat items"))?;
+                .ok_or(Exn(&Failure::Internal("concat items")))?;
             let position = (index as u32) * 2;
             let item = slot(vm, items, position)?;
             let method = slot(vm, items, position + 1)?;
@@ -1018,7 +1018,7 @@ pub(crate) fn to_array(vm: &mut Vm, this: Value) -> VmResult<Value> {
         while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
             vm.native_roots
                 .try_reserve(1)
-                .map_err(|_| Exn::OutOfMemory)?;
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.native_roots.push(value);
         }
         let items = vm.native_roots.split_off(at + 2);
@@ -1305,7 +1305,7 @@ fn window_step(
     let mode = number_slot(vm, record, COUNTER)?;
     let buffer = slot(vm, record, CALLBACK)?
         .as_object()
-        .ok_or(Exn::Internal("window buffer"))?;
+        .ok_or(Exn(&Failure::Internal("window buffer")))?;
     let mut count = number_slot(vm, record, INNER_NEXT)?;
     if count < 0.0 {
         return Ok(None);
@@ -1347,7 +1347,7 @@ fn read_items(vm: &mut Vm, buffer: ObjRef, count: usize) -> VmResult<Vec<Value>>
     let mut items = Vec::new();
     items
         .try_reserve_exact(count)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     for index in 0..count {
         items.push(slot(vm, buffer, index as u32)?);
     }

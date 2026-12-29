@@ -4,7 +4,7 @@ use crate::heap::{Atom, Kind, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, TextBuilder};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// A data property that CreateDataProperty defines.
 fn data(value: Value) -> PropertyDescriptor {
@@ -23,9 +23,11 @@ fn key_text(vm: &Vm, key: Key) -> VmResult<JsStr> {
         Key::Index(index) => Ok(JsStr::from_number(f64::from(index))),
         Key::Atom(atom) => {
             let name = vm.heap.atoms.name(atom);
-            Ok(name.ok_or(Exn::Internal("missing JSON key atom"))?.clone())
+            Ok(name
+                .ok_or(Exn(&Failure::Internal("missing JSON key atom")))?
+                .clone())
         }
-        Key::Absent => Err(Exn::Internal("absent JSON key")),
+        Key::Absent => Err(Exn(&Failure::Internal("absent JSON key"))),
     }
 }
 
@@ -106,7 +108,7 @@ struct Sources {
 
 impl Sources {
     fn place(&mut self, value: Value) -> VmResult<usize> {
-        self.places.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.places.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.places.push(value);
         Ok(self.places.len() - 1)
     }
@@ -117,7 +119,7 @@ impl Sources {
         let count = self.pending.len() - start;
         self.members
             .try_reserve(count)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let first = self.members.len();
         self.members.extend(self.pending.drain(start..));
         Ok((first, count))
@@ -211,7 +213,7 @@ impl<U: Unit> Parser<'_, U> {
                 let (value, source) = parsed;
                 let name = match open {
                     Open::Array { .. } => {
-                        self.values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                        self.values.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                         self.values.push(value);
                         None
                     }
@@ -226,7 +228,7 @@ impl<U: Unit> Parser<'_, U> {
                     sources
                         .pending
                         .try_reserve(1)
-                        .map_err(|_| Exn::OutOfMemory)?;
+                        .map_err(|_| Exn::OUT_OF_MEMORY)?;
                     sources.pending.push((name, source));
                 }
                 self.skip_space();
@@ -267,7 +269,7 @@ impl<U: Unit> Parser<'_, U> {
                 } else {
                     self.key(vm)?
                 };
-                self.open.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                self.open.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 self.open.push(Open::Object {
                     object,
                     key,
@@ -282,7 +284,7 @@ impl<U: Unit> Parser<'_, U> {
             }
             Some(0x5B) => {
                 self.pos += 1;
-                self.open.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                self.open.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
                 self.open.push(Open::Array {
                     start: self.values.len(),
                     sources,
@@ -372,7 +374,7 @@ impl<U: Unit> Parser<'_, U> {
                 };
                 Ok((object, source))
             }
-            None => Err(Exn::Internal("no open JSON container")),
+            None => Err(Exn(&Failure::Internal("no open JSON container"))),
         }
     }
 
@@ -598,7 +600,7 @@ fn internalize(
     let place = vm.native_roots.len();
     vm.native_roots
         .try_reserve(1)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(value);
     if let Some(object) = value.as_object() {
         let keys: Vec<Key> = if crate::builtins::is_array_value(vm, value)? {
@@ -612,7 +614,9 @@ fn internalize(
                 member_source(vm, source, all, at + 1, vm.native_roots[place], child)?;
             let revived = internalize(vm, at, place, child, text, child_source, all)?;
             let value = vm.native_roots[place];
-            let object = value.as_object().ok_or(Exn::Internal("JSON holder"))?;
+            let object = value
+                .as_object()
+                .ok_or(Exn(&Failure::Internal("JSON holder")))?;
             if revived.is_undefined() {
                 let name = key_value(vm, child)?;
                 vm.delete_property(value, name)?;
@@ -628,7 +632,7 @@ fn internalize(
     if let Some(span) = unchanged {
         let source_name = vm.alloc_string_value(JsStr::from_str_lossless("source"))?;
         let source_key = vm.property_key(source_name, true)?;
-        let source_text = text.slice(span.start, span.end).ok_or(Exn::OutOfMemory)?;
+        let source_text = text.slice(span.start, span.end).ok_or(Exn::OUT_OF_MEMORY)?;
         let source_text = vm.alloc_string_value(source_text)?;
         vm.define_property(context, source_key, data(source_text))?;
     }
@@ -724,7 +728,7 @@ fn append_quoted(text: &JsStr, out: &mut TextBuilder) {
 
 /// Appends `text` as it is.
 fn append(text: &JsStr, out: &mut TextBuilder) -> VmResult<()> {
-    out.push(text).ok_or(Exn::OutOfMemory)
+    out.push(text).ok_or(Exn::OUT_OF_MEMORY)
 }
 
 /// The state of one JSON.stringify call.
@@ -831,7 +835,7 @@ impl Serializer {
         }
         vm.native_roots
             .try_reserve(1)
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let place = vm.native_roots.len();
         vm.native_roots.push(object);
         self.open.push(place);
@@ -895,7 +899,10 @@ impl Serializer {
             match key {
                 Key::Atom(atom) => {
                     let name = vm.heap.atoms.name(atom);
-                    append_quoted(name.ok_or(Exn::Internal("missing JSON key atom"))?, out);
+                    append_quoted(
+                        name.ok_or(Exn(&Failure::Internal("missing JSON key atom")))?,
+                        out,
+                    );
                 }
                 key => append_quoted(&key_text(vm, key)?, out),
             }
@@ -1036,7 +1043,7 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     } else if space.as_string().is_some() {
         let text = vm.coerce_js_string(space)?;
         let gap = text.slice(0, text.len().min(10));
-        serializer.gap = gap.ok_or(Exn::OutOfMemory)?;
+        serializer.gap = gap.ok_or(Exn::OUT_OF_MEMORY)?;
     }
     let holder = vm
         .heap

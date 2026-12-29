@@ -8,7 +8,7 @@ use crate::builtins::Native;
 use crate::heap::{ATTR_CONFIGURABLE, Kind, names};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// `new ShadowRealm()`: a new realm with the default global bindings, which stays inactive
 /// until code is evaluated in it. The collector frees the realm once nothing alive belongs to it.
@@ -37,7 +37,7 @@ fn evaluation_realm(vm: &mut Vm, this: Value, method: &str) -> VmResult<u16> {
 /// realm; resource exhaustion and interruption pass through unchanged.
 fn boundary_error(vm: &mut Vm, error: Exn, message: &str) -> Exn {
     match error {
-        Exn::Thrown => vm.throw_error(ErrorKind::Type, message),
+        Exn::THROWN => vm.throw_error(ErrorKind::Type, message),
         other => other,
     }
 }
@@ -117,7 +117,7 @@ impl Vm {
         args: &[Value],
     ) -> VmResult<Value> {
         let Kind::Wrapped { target, realm } = self.heap.object(object)?.kind else {
-            return Err(Exn::Internal("wrapped function"));
+            return Err(Exn(&Failure::Internal("wrapped function")));
         };
         self.in_realm(realm, |vm| {
             vm.wrapped_call_steps(Value::object(ObjRef(target)), realm, this, args)
@@ -135,7 +135,7 @@ impl Vm {
         let mut wrapped = Vec::new();
         wrapped
             .try_reserve(args.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for &arg in args {
             wrapped.push(wrapped_value(self, target_realm, arg)?);
         }
@@ -171,7 +171,9 @@ pub(crate) fn import_value(
     let inner = vm.in_realm(realm, |vm| {
         crate::builtins::import_call(vm, specifier, Value::UNDEFINED, None, 0)
     });
-    let inner = inner?.as_object().ok_or(Exn::Internal("import promise"))?;
+    let inner = inner?
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("import promise")))?;
     let on_fulfilled = vm.bound_native(
         Native::ShadowRealmImportFulfilled,
         Value::UNDEFINED,
@@ -189,7 +191,7 @@ pub(crate) fn import_fulfilled(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let name = args.first().copied().unwrap_or(Value::UNDEFINED);
     let exports = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     let Some(namespace) = exports.as_object() else {
-        return Err(Exn::Internal("module namespace"));
+        return Err(Exn(&Failure::Internal("module namespace")));
     };
     let key = vm.property_key(name, true)?;
     if !vm.has_own(namespace, key)? {

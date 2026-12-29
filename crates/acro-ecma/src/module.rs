@@ -14,7 +14,7 @@ use crate::ops::{Key, PropertyDescriptor};
 use crate::promise::{FULFILLED, REJECTED};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The realm of module map entries every realm shares: module sources the host registered.
 pub(crate) const ANY_REALM: u16 = u16::MAX;
@@ -213,13 +213,13 @@ impl Vm {
     fn module(&self, index: u32) -> VmResult<&ModuleRecord> {
         self.modules
             .get(index as usize)
-            .ok_or(Exn::Internal("module index"))
+            .ok_or(Exn(&Failure::Internal("module index")))
     }
 
     fn module_mut(&mut self, index: u32) -> VmResult<&mut ModuleRecord> {
         self.modules
             .get_mut(index as usize)
-            .ok_or(Exn::Internal("module index"))
+            .ok_or(Exn(&Failure::Internal("module index")))
     }
 
     fn add_module(&mut self, record: ModuleRecord) -> VmResult<u32> {
@@ -227,13 +227,15 @@ impl Vm {
             *self.module_mut(index)? = record;
             return Ok(index);
         }
-        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
-        self.modules.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
+        self.modules
+            .try_reserve(1)
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.modules.push(record);
         // The collector allocates nothing when it frees modules.
         self.free_modules
             .try_reserve(self.modules.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
         Ok(index)
     }
 
@@ -285,9 +287,9 @@ impl Vm {
             Err(crate::compiler::CompileError::Source(error)) => {
                 return Err(self.source_error(&error));
             }
-            Err(crate::compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+            Err(crate::compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
             Err(crate::compiler::CompileError::Interrupted(reason)) => {
-                return Err(Exn::Interrupted(reason));
+                return Err(Exn::interrupted(reason));
             }
         };
         let source = crate::function_source(&templates, text);
@@ -599,7 +601,7 @@ impl Vm {
             return Ok(None);
         }
         if record.status != Status::Unlinked {
-            return Err(Exn::Internal("linking an unloaded module"));
+            return Err(Exn(&Failure::Internal("linking an unloaded module")));
         }
         let children = record.loaded.clone();
         let record = self.module_mut(index)?;
@@ -671,7 +673,7 @@ impl Vm {
             .map(|object| self.heap.object(object).map(|o| o.kind))
         {
             Some(Ok(Kind::Closure { env, .. })) => env,
-            _ => return Err(Exn::Internal("module body closure")),
+            _ => return Err(Exn(&Failure::Internal("module body closure"))),
         };
         let record = self.module_mut(index)?;
         record.body = body;
@@ -691,7 +693,7 @@ impl Vm {
                     .iter()
                     .find(|(binding, _)| binding == name)
                     .map(|(_, place)| *place)
-                    .ok_or(Exn::Internal("module binding"))?;
+                    .ok_or(Exn(&Failure::Internal("module binding")))?;
                 match place {
                     ModuleBinding::Env(slot) => Ok(Cell::Slot {
                         module: *module,
@@ -709,7 +711,7 @@ impl Vm {
                     }
                 }
             }
-            _ => Err(Exn::Internal("unresolved binding")),
+            _ => Err(Exn(&Failure::Internal("unresolved binding"))),
         }
     }
 
@@ -742,7 +744,10 @@ impl Vm {
         resolve_set.push((index, Rc::from(name)));
         for entry in &record.local_exports {
             if entry.export_name.as_deref() == Some(name) {
-                let local = entry.local.clone().ok_or(Exn::Internal("local export"))?;
+                let local = entry
+                    .local
+                    .clone()
+                    .ok_or(Exn(&Failure::Internal("local export")))?;
                 return Ok(Resolution::Binding {
                     module: index,
                     name: local,
@@ -762,7 +767,7 @@ impl Vm {
                 Some(ExportImportName::Name(imported)) => {
                     self.resolve_export(target, &imported, resolve_set)
                 }
-                _ => Err(Exn::Internal("indirect export")),
+                _ => Err(Exn(&Failure::Internal("indirect export"))),
             };
         }
         if name == "default" {
@@ -858,7 +863,7 @@ impl Vm {
             return Ok(existing);
         }
         if index & DEFERRED_NAMESPACE != 0 {
-            return Err(Exn::OutOfMemory);
+            return Err(Exn::OUT_OF_MEMORY);
         }
         self.module_namespace(index)?;
         let namespace = self
@@ -874,7 +879,7 @@ impl Vm {
             .native_roots
             .pop()
             .and_then(|value| value.as_object())
-            .ok_or(Exn::Internal("deferred namespace"))?;
+            .ok_or(Exn(&Failure::Internal("deferred namespace")))?;
         self.heap
             .add_property_with(namespace, crate::heap::names::TO_STRING_TAG, tag?, 0)
             .map_err(Exn::from)?;
@@ -938,7 +943,7 @@ impl Vm {
         let promise = self
             .evaluate_module(index)?
             .as_object()
-            .ok_or(Exn::Internal("evaluation promise"))?;
+            .ok_or(Exn(&Failure::Internal("evaluation promise")))?;
         match self.promise_state(promise)? {
             FULFILLED => Ok(()),
             REJECTED => {
@@ -948,7 +953,7 @@ impl Vm {
                 )?;
                 Err(self.throw_value(reason))
             }
-            _ => Err(Exn::Internal("deferred evaluation pending")),
+            _ => Err(Exn(&Failure::Internal("deferred evaluation pending"))),
         }
     }
 
@@ -996,7 +1001,7 @@ impl Vm {
                 let value = self.heap.env_get(env, slot).map_err(Exn::from)?;
                 Ok((!value.is_hole()).then_some(value))
             }
-            Cell::Unresolved => Err(Exn::Internal("unresolved import")),
+            Cell::Unresolved => Err(Exn(&Failure::Internal("unresolved import"))),
         }
     }
 
@@ -1006,13 +1011,13 @@ impl Vm {
         let index = module
             .as_number()
             .map(|number| number as u32)
-            .ok_or(Exn::Internal("module index"))?;
+            .ok_or(Exn(&Failure::Internal("module index")))?;
         let record = self.module(index)?;
         let value = record
             .cells
             .get(usize::from(cell))
             .copied()
-            .ok_or(Exn::Internal("import cell"))?;
+            .ok_or(Exn(&Failure::Internal("import cell")))?;
         if let Some(value) = self.cell_value(value)? {
             return Ok(value);
         }
@@ -1052,7 +1057,7 @@ impl Vm {
             .module(module)?
             .capability
             .as_object()
-            .ok_or(Exn::Internal("module capability"))?;
+            .ok_or(Exn(&Failure::Internal("module capability")))?;
         match result {
             Ok(_) => {
                 let record = self.module(module)?;
@@ -1060,8 +1065,8 @@ impl Vm {
                     self.settle_promise(promise, FULFILLED, Value::UNDEFINED)?;
                 }
             }
-            Err(Exn::Thrown) => {
-                let error = self.thrown_value(Exn::Thrown)?;
+            Err(Exn::THROWN) => {
+                let error = self.thrown_value(Exn::THROWN)?;
                 for index in stack {
                     let record = self.module_mut(index)?;
                     record.status = Status::Evaluated;
@@ -1120,14 +1125,14 @@ impl Vm {
                 return match record.error {
                     Some(error) => {
                         self.exception = error;
-                        Err(Exn::Thrown)
+                        Err(Exn::THROWN)
                     }
                     None => Ok(None),
                 };
             }
             Status::Evaluating => return Ok(None),
             Status::Linked => {}
-            _ => return Err(Exn::Internal("evaluating an unlinked module")),
+            _ => return Err(Exn(&Failure::Internal("evaluating an unlinked module"))),
         }
         // A deferred request evaluates only the asynchronous dependencies of its module, and a
         // source request none of it.
@@ -1176,7 +1181,7 @@ impl Vm {
             let root = self.module(required)?;
             if let Some(error) = root.error {
                 self.exception = error;
-                return Err(Exn::Thrown);
+                return Err(Exn::THROWN);
             }
         }
         if let AsyncOrder::Order(_) = self.module(required)?.async_order {
@@ -1233,7 +1238,7 @@ impl Vm {
         let promise = self.call_value(body, Value::UNDEFINED, &[])?;
         let promise = promise
             .as_object()
-            .ok_or(Exn::Internal("async module promise"))?;
+            .ok_or(Exn(&Failure::Internal("async module promise")))?;
         self.native_roots.push(Value::object(promise));
         let id = Value::number(f64::from(index));
         let fulfilled = self.bound_native(Native::ModuleAsyncFulfilled, id, &[]);
@@ -1251,7 +1256,7 @@ impl Vm {
             .native_roots
             .pop()
             .and_then(Value::as_object)
-            .ok_or(Exn::Internal("async module promise"))?;
+            .ok_or(Exn(&Failure::Internal("async module promise")))?;
         self.perform_then(promise, fulfilled, rejected?, Value::UNDEFINED)
     }
 
@@ -1324,8 +1329,8 @@ impl Vm {
                         self.settle_promise(promise, FULFILLED, Value::UNDEFINED)?;
                     }
                 }
-                Err(Exn::Thrown) => {
-                    let error = self.thrown_value(Exn::Thrown)?;
+                Err(Exn::THROWN) => {
+                    let error = self.thrown_value(Exn::THROWN)?;
                     self.async_module_rejected(module, error)?;
                 }
                 Err(other) => return Err(other),
@@ -1373,8 +1378,8 @@ impl Vm {
         self.native_roots.pop();
         match result {
             Ok(()) => Ok(()),
-            Err(Exn::Thrown) => {
-                let reason = self.thrown_value(Exn::Thrown)?;
+            Err(Exn::THROWN) => {
+                let reason = self.thrown_value(Exn::THROWN)?;
                 self.settle_promise(promise, REJECTED, reason)
             }
             Err(other) => Err(other),
@@ -1399,8 +1404,8 @@ impl Vm {
         let load = self.new_promise(self.realm.promise_proto)?;
         match self.load_requested_modules(module) {
             Ok(()) => self.settle_promise(load, FULFILLED, Value::UNDEFINED)?,
-            Err(Exn::Thrown) => {
-                let reason = self.thrown_value(Exn::Thrown)?;
+            Err(Exn::THROWN) => {
+                let reason = self.thrown_value(Exn::THROWN)?;
                 self.settle_promise(load, REJECTED, reason)?;
             }
             Err(other) => return Err(other),
@@ -1441,7 +1446,7 @@ impl Vm {
         let evaluation = self.evaluate_module(module)?;
         let evaluation = evaluation
             .as_object()
-            .ok_or(Exn::Internal("evaluation promise"))?;
+            .ok_or(Exn(&Failure::Internal("evaluation promise")))?;
         // Evaluation ran script, which may have moved the import's promise.
         let promise = self.native_roots[root];
         self.then_natives(
@@ -1463,7 +1468,7 @@ impl Vm {
             let namespace = self.deferred_namespace(module)?;
             let promise = self.native_roots[root]
                 .as_object()
-                .ok_or(Exn::Internal("import promise"))?;
+                .ok_or(Exn(&Failure::Internal("import promise")))?;
             return self.settle_promise(promise, FULFILLED, namespace);
         }
         // The count of evaluations still pending, shared by their reactions.
@@ -1475,7 +1480,7 @@ impl Vm {
                 let evaluation = self
                     .evaluate_module(dependency)?
                     .as_object()
-                    .ok_or(Exn::Internal("evaluation promise"))?;
+                    .ok_or(Exn(&Failure::Internal("evaluation promise")))?;
                 // Evaluation ran script, which may have moved the promise and the counter.
                 let promise = self.native_roots[root];
                 let counter = self.native_roots[root + 1];
@@ -1513,7 +1518,7 @@ fn bound_module(vm: &mut Vm, this: Value) -> VmResult<u32> {
     let _ = vm;
     this.as_number()
         .map(|number| number as u32)
-        .ok_or(Exn::Internal("module index"))
+        .ok_or(Exn(&Failure::Internal("module index")))
 }
 
 pub(crate) fn async_fulfilled(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -1535,11 +1540,11 @@ pub(crate) fn import_fulfilled(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
     let promise = args
         .first()
         .and_then(|value| value.as_object())
-        .ok_or(Exn::Internal("import promise"))?;
+        .ok_or(Exn(&Failure::Internal("import promise")))?;
     match vm.module_namespace(index) {
         Ok(namespace) => vm.settle_promise(promise, FULFILLED, namespace)?,
-        Err(Exn::Thrown) => {
-            let reason = vm.thrown_value(Exn::Thrown)?;
+        Err(Exn::THROWN) => {
+            let reason = vm.thrown_value(Exn::THROWN)?;
             vm.settle_promise(promise, REJECTED, reason)?;
         }
         Err(other) => return Err(other),
@@ -1561,11 +1566,11 @@ pub(crate) fn import_link(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
     let result = vm.import_link_steps(index, root, phase);
     let promise = vm.native_roots[root].as_object();
     vm.native_roots.truncate(root);
-    let promise = promise.ok_or(Exn::Internal("import promise"))?;
+    let promise = promise.ok_or(Exn(&Failure::Internal("import promise")))?;
     match result {
         Ok(()) => {}
-        Err(Exn::Thrown) => {
-            let reason = vm.thrown_value(Exn::Thrown)?;
+        Err(Exn::THROWN) => {
+            let reason = vm.thrown_value(Exn::THROWN)?;
             vm.settle_promise(promise, REJECTED, reason)?;
         }
         Err(other) => return Err(other),
@@ -1581,12 +1586,12 @@ pub(crate) fn import_defer_step(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
         args.first().and_then(|value| value.as_object()),
         args.get(1).and_then(|value| value.as_object()),
     ) else {
-        return Err(Exn::Internal("import.defer step"));
+        return Err(Exn(&Failure::Internal("import.defer step")));
     };
     let left = vm
         .array_entry(counter, 0)?
         .as_number()
-        .ok_or(Exn::Internal("import.defer counter"))?
+        .ok_or(Exn(&Failure::Internal("import.defer counter")))?
         - 1.0;
     crate::builtins::store_element(vm, counter, 0, Value::number(left))?;
     if left > 0.0 {
@@ -1598,11 +1603,11 @@ pub(crate) fn import_defer_step(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
         .native_roots
         .pop()
         .and_then(|value| value.as_object())
-        .ok_or(Exn::Internal("import promise"))?;
+        .ok_or(Exn(&Failure::Internal("import promise")))?;
     match namespace {
         Ok(namespace) => vm.settle_promise(promise, FULFILLED, namespace)?,
-        Err(Exn::Thrown) => {
-            let reason = vm.thrown_value(Exn::Thrown)?;
+        Err(Exn::THROWN) => {
+            let reason = vm.thrown_value(Exn::THROWN)?;
             vm.settle_promise(promise, REJECTED, reason)?;
         }
         Err(other) => return Err(other),
@@ -1630,7 +1635,7 @@ pub(crate) fn import_rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let promise = args
         .first()
         .and_then(|value| value.as_object())
-        .ok_or(Exn::Internal("import promise"))?;
+        .ok_or(Exn(&Failure::Internal("import promise")))?;
     // The reason follows the bound values.
     let reason = args
         .get(1..)
@@ -1678,7 +1683,7 @@ fn namespace_export(vm: &mut Vm, payload: u32, key: Key) -> VmResult<Option<Opti
                 .atoms
                 .name(atom)
                 .cloned()
-                .ok_or(Exn::Internal("atom text"))?
+                .ok_or(Exn(&Failure::Internal("atom text")))?
         }
         Key::Index(index) => JsStr::from_str_lossless(&index.to_string()),
         Key::Absent => return Ok(Some(None)),

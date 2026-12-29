@@ -13,7 +13,7 @@ use crate::typed_array::{
 };
 use crate::typed_array_builtins::to_index;
 use crate::value::Value;
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -369,7 +369,7 @@ fn sleep_until(
             if !block.remove_waiter(&signal, token) {
                 signal.take(token);
             }
-            return Err(Exn::Interrupted(reason));
+            return Err(Exn::interrupted(reason));
         }
         // Wake now and then to notice an interruption.
         let slice = Instant::now() + Duration::from_millis(10);
@@ -416,7 +416,9 @@ pub(crate) fn notify(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 
 /// Fulfills the promise of a removed waiter with `outcome`.
 fn settle_waiter(vm: &mut Vm, promise: Value, outcome: &'static str) -> VmResult<()> {
-    let promise = promise.as_object().ok_or(Exn::Internal("waiter promise"))?;
+    let promise = promise
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("waiter promise")))?;
     vm.native_roots.push(Value::object(promise));
     let result = vm
         .intern_value(outcome)

@@ -151,7 +151,9 @@ pub(crate) fn to_date_time(vm: &mut Vm, item: Value, options: Value) -> VmResult
     let calendar = calendar::parsed_calendar(vm, &parsed)?;
     let options = options_object(vm, options)?;
     overflow_option(vm, options)?;
-    let date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+    let date = parsed
+        .date
+        .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("parsed date")))?;
     let date_time = IsoDateTime {
         date,
         time: parsed.time.unwrap_or_default(),
@@ -451,8 +453,8 @@ pub(super) fn dispatch(
             let date_time = this_date_time(vm, this, "toPlainTime")?;
             plain_time::create(vm, date_time.date_time.time)
         }
-        _ => Err(crate::vm::Exn::Internal(
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
             "not a Temporal.PlainDateTime function",
-        )),
+        ))),
     }
 }

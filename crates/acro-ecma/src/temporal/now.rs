@@ -68,6 +68,8 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, args: &[Value]) -> VmResult<Value> {
             let zoned = system_zoned(vm, arg(args, 0))?;
             plain_time::create(vm, zoned.wall().time)
         }
-        _ => Err(crate::vm::Exn::Internal("not a Temporal.Now function")),
+        _ => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
+            "not a Temporal.Now function",
+        ))),
     }
 }

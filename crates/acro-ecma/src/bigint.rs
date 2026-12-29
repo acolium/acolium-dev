@@ -729,7 +729,9 @@ impl crate::vm::Vm {
         }
         match value.bigint_object() {
             Some(object) => Ok(self.heap.bigint_i128(object)?),
-            None => Err(crate::vm::Exn::Internal("bigint operand")),
+            None => Err(crate::vm::Exn(&crate::vm::Failure::Internal(
+                "bigint operand",
+            ))),
         }
     }
 
@@ -745,7 +747,9 @@ impl crate::vm::Vm {
         }
         let object = value
             .bigint_object()
-            .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
+            .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal(
+                "bigint operand",
+            )))?;
         let (negative, limbs) = self.heap.bigint_limbs(object)?;
         Ok(BigNum {
             negative,
@@ -765,7 +769,9 @@ impl crate::vm::Vm {
         }
         let object = value
             .bigint_object()
-            .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
+            .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal(
+                "bigint operand",
+            )))?;
         Ok(self.heap.bigint_limbs(object)?)
     }
 

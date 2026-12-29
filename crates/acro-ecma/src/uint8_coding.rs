@@ -12,7 +12,7 @@ use crate::string::JsStr;
 use crate::typed_array::{Element, View, read_bytes, write_bytes};
 use crate::typed_array_builtins::allocate_typed;
 use crate::value::{StrRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 #[derive(Clone, Copy)]
 enum Tail {
@@ -152,7 +152,7 @@ fn unit(vm: &Vm, handle: StrRef, index: usize) -> VmResult<u16> {
     vm.heap
         .string(handle)?
         .unit(index)
-        .ok_or(Exn::Internal("string index"))
+        .ok_or(Exn(&Failure::Internal("string index")))
 }
 
 fn push_byte(output: &mut Vec<u8>, byte: u8, budget: usize) -> VmResult<()> {
@@ -160,14 +160,14 @@ fn push_byte(output: &mut Vec<u8>, byte: u8, budget: usize) -> VmResult<()> {
     // managed-heap allocation ceiling. The remaining live heap is separately
     // checked when the resulting typed array is allocated.
     if output.len() >= budget {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     if output.len() == output.capacity() {
         let capacity = output.capacity();
         let next = capacity.saturating_mul(2).max(64).min(budget);
         output
             .try_reserve_exact(next - output.len())
-            .map_err(|_| Exn::OutOfMemory)?;
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
     }
     output.push(byte);
     Ok(())
@@ -427,14 +427,14 @@ const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let view = uint8_view(vm, this, "Uint8Array.prototype.toHex")?;
     let length = view_length(vm, &view)?;
-    let capacity = length.checked_mul(2).ok_or(Exn::OutOfMemory)?;
+    let capacity = length.checked_mul(2).ok_or(Exn::OUT_OF_MEMORY)?;
     if capacity > MAX_STRING_UNITS || capacity > vm.heap.stats().limit_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     let mut output = Vec::new();
     output
         .try_reserve_exact(capacity)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     for index in 0..length {
         if index != 0 && (index & 4095) == 0 {
             vm.charge_native_work(4096)?;
@@ -455,14 +455,14 @@ pub(crate) fn to_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         .checked_add(2)
         .and_then(|count| count.checked_div(3))
         .and_then(|count| count.checked_mul(4))
-        .ok_or(Exn::OutOfMemory)?;
+        .ok_or(Exn::OUT_OF_MEMORY)?;
     if capacity > MAX_STRING_UNITS || capacity > vm.heap.stats().limit_bytes {
-        return Err(Exn::OutOfMemory);
+        return Err(Exn::OUT_OF_MEMORY);
     }
     let mut output = Vec::new();
     output
         .try_reserve_exact(capacity)
-        .map_err(|_| Exn::OutOfMemory)?;
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
     let alphabet = if options.url { BASE64URL } else { BASE64 };
     let mut index = 0;
     while index < length {

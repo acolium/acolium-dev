@@ -13,7 +13,7 @@ use crate::builtins::{Native, arg, create_error_with_prototype, new_array, store
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_WRITABLE, Kind, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 const STATE: u32 = 0;
 const RESOURCES: u32 = 1;
@@ -56,7 +56,7 @@ fn number(vm: &Vm, record: ObjRef, index: u32) -> VmResult<f64> {
 fn object_at(vm: &Vm, record: ObjRef, index: u32) -> VmResult<ObjRef> {
     element(vm, record, index)?
         .as_object()
-        .ok_or(Exn::Internal("disposal record"))
+        .ok_or(Exn(&Failure::Internal("disposal record")))
 }
 
 /// A new record of a pending stack of `kind`, with no resources.
@@ -163,7 +163,9 @@ fn define_hidden(vm: &mut Vm, object: ObjRef, key: &str, value: Value) -> VmResu
 fn suppressed_error(vm: &mut Vm, error: Value, suppressed: Value) -> VmResult<Value> {
     let proto = vm.realm.suppressed_error_proto;
     let value = create_error_with_prototype(vm, proto, Value::UNDEFINED, Value::UNDEFINED)?;
-    let object = value.as_object().ok_or(Exn::Internal("suppressed error"))?;
+    let object = value
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("suppressed error")))?;
     define_hidden(vm, object, "error", error)?;
     define_hidden(vm, object, "suppressed", suppressed)?;
     Ok(value)
@@ -440,7 +442,7 @@ pub(crate) fn dispose_async(vm: &mut Vm, this: Value) -> VmResult<Value> {
 pub(crate) fn async_dispose_fulfilled(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let state = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("disposal state"))?;
+        .ok_or(Exn(&Failure::Internal("disposal state")))?;
     async_dispose_run(vm, state)?;
     Ok(Value::UNDEFINED)
 }
@@ -449,7 +451,7 @@ pub(crate) fn async_dispose_fulfilled(vm: &mut Vm, args: &[Value]) -> VmResult<V
 pub(crate) fn async_dispose_rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let state = arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("disposal state"))?;
+        .ok_or(Exn(&Failure::Internal("disposal state")))?;
     add_pending(vm, state, arg(args, 1))?;
     async_dispose_run(vm, state)?;
     Ok(Value::UNDEFINED)
@@ -465,7 +467,9 @@ pub(crate) fn suppressed_error_ctor(
     let fallback = vm.realm.suppressed_error_proto;
     let proto = prototype_of(vm, new_target, fallback)?;
     let value = create_error_with_prototype(vm, proto, arg(args, 2), Value::UNDEFINED)?;
-    let object = value.as_object().ok_or(Exn::Internal("suppressed error"))?;
+    let object = value
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("suppressed error")))?;
     define_hidden(vm, object, "error", arg(args, 0))?;
     define_hidden(vm, object, "suppressed", arg(args, 1))?;
     Ok(value)
@@ -506,7 +510,9 @@ pub(crate) fn new_using_scope(vm: &mut Vm) -> VmResult<Value> {
 }
 
 fn using_record(scope: Value) -> VmResult<ObjRef> {
-    scope.as_object().ok_or(Exn::Internal("using scope"))
+    scope
+        .as_object()
+        .ok_or(Exn(&Failure::Internal("using scope")))
 }
 
 /// AddDisposableResource for a `using` (or `await using`) binding initialized to `value`

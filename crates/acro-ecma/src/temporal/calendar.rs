@@ -472,7 +472,9 @@ pub(crate) fn date_from_fields(
 ) -> VmResult<IsoDate> {
     if calendar != Calendar::Iso8601 {
         let year = resolve_fields(vm, calendar, fields, true, true)?;
-        let year = year.ok_or(crate::vm::Exn::Internal("a date has a year"))?;
+        let year = year.ok_or(crate::vm::Exn(&crate::vm::Failure::Internal(
+            "a date has a year",
+        )))?;
         let day = fields.day.unwrap_or(1.0);
         return calendar_date(vm, calendar, year, fields, day, reject);
     }
@@ -495,7 +497,9 @@ pub(crate) fn first_of_month_from_fields(
     reject: bool,
 ) -> VmResult<IsoDate> {
     let year = resolve_fields(vm, calendar, fields, true, false)?;
-    let year = year.ok_or(crate::vm::Exn::Internal("a year-month has a year"))?;
+    let year = year.ok_or(crate::vm::Exn(&crate::vm::Failure::Internal(
+        "a year-month has a year",
+    )))?;
     calendar_date_unlimited(vm, calendar, year, fields, 1.0, reject)
 }
 
@@ -512,7 +516,11 @@ pub(crate) fn month_day_from_fields(
     let day = fields.day.unwrap_or(1.0);
     let (code, day, reject) = match (year, fields.month_code) {
         (None, Some(code)) => (code, day.min(32.0) as u8, reject),
-        (None, None) => return Err(crate::vm::Exn::Internal("a month was resolved")),
+        (None, None) => {
+            return Err(crate::vm::Exn(&crate::vm::Failure::Internal(
+                "a month was resolved",
+            )));
+        }
         (Some(year), _) => {
             let date = calendar_date(vm, calendar, year, fields, day, reject)?;
             let (date, record) = calendar_math::from_iso(calendar, date);

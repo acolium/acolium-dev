@@ -12,7 +12,7 @@ use crate::ops::PropertyDescriptor;
 use crate::temporal::{RoundingMode, get, string_option, string_value};
 use crate::unicode_case::SpecialCasing;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The locale of a runtime without a host preference.
 pub(super) const DEFAULT_LOCALE: &str = "en-US";
@@ -71,7 +71,7 @@ pub(super) fn resolve_locale(
     let default = || Locale::named(DEFAULT_LOCALE).map(|locale| (locale, None));
     let (locale, tag) = found
         .or_else(default)
-        .ok_or(Exn::Internal("the default locale has no data"))?;
+        .ok_or(Exn(&Failure::Internal("the default locale has no data")))?;
     let mut extension = String::new();
     let mut values = Vec::with_capacity(keys.len());
     for (key, option) in keys {

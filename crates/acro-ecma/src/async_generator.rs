@@ -10,7 +10,7 @@ use crate::heap::{ATTR_WRITABLE, Heap, Kind, names};
 use crate::ops::Key;
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Frame, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Frame, Vm, VmResult};
 
 /// The state of an async generator whose body has finished, while the value of a queued `return`
 /// is awaited.
@@ -67,7 +67,7 @@ pub(crate) fn is_async_generator(vm: &Vm, object: ObjRef) -> bool {
 
 fn state_of(vm: &mut Vm, generator: ObjRef) -> VmResult<u32> {
     let Kind::AsyncGenerator { state, .. } = vm.heap.object(generator)?.kind else {
-        return Err(Exn::Internal("async generator kind"));
+        return Err(Exn(&Failure::Internal("async generator kind")));
     };
     Ok(state)
 }
@@ -85,7 +85,7 @@ fn set_state(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
 fn set_state_raw(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
     let object = vm.heap.object_mut(generator)?;
     let Kind::AsyncGenerator { head, .. } = object.kind else {
-        return Err(Exn::Internal("async generator kind"));
+        return Err(Exn(&Failure::Internal("async generator kind")));
     };
     object.kind = Kind::AsyncGenerator { state, head };
     Ok(())
@@ -93,7 +93,7 @@ fn set_state_raw(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
 
 fn queue_head(vm: &Vm, generator: ObjRef) -> VmResult<u32> {
     let Kind::AsyncGenerator { head, .. } = vm.heap.object(generator)?.kind else {
-        return Err(Exn::Internal("async generator kind"));
+        return Err(Exn(&Failure::Internal("async generator kind")));
     };
     Ok(head)
 }
@@ -101,7 +101,7 @@ fn queue_head(vm: &Vm, generator: ObjRef) -> VmResult<u32> {
 fn set_queue_head(vm: &mut Vm, generator: ObjRef, head: u32) -> VmResult<()> {
     let object = vm.heap.object_mut(generator)?;
     let Kind::AsyncGenerator { state, .. } = object.kind else {
-        return Err(Exn::Internal("async generator kind"));
+        return Err(Exn(&Failure::Internal("async generator kind")));
     };
     object.kind = Kind::AsyncGenerator { state, head };
     Ok(())
@@ -110,13 +110,13 @@ fn set_queue_head(vm: &mut Vm, generator: ObjRef, head: u32) -> VmResult<()> {
 fn generator_arg(args: &[Value]) -> VmResult<ObjRef> {
     arg(args, 0)
         .as_object()
-        .ok_or(Exn::Internal("async generator"))
+        .ok_or(Exn(&Failure::Internal("async generator")))
 }
 
 fn queue_of(vm: &mut Vm, generator: ObjRef) -> VmResult<ObjRef> {
     vm.get_named_uncached(Value::object(generator), names::ASYNC_GENERATOR_QUEUE)?
         .as_object()
-        .ok_or(Exn::Internal("async generator queue"))
+        .ok_or(Exn(&Failure::Internal("async generator queue")))
 }
 
 /// Appends a request to the queue. Each request is a record of its kind, argument and promise.
@@ -146,13 +146,13 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
         return Ok(None);
     }
     if head >= length {
-        return Err(Exn::Internal("async generator queue cursor"));
+        return Err(Exn(&Failure::Internal("async generator queue cursor")));
     }
     let record = vm
         .heap
         .element(&queue_record, head)?
         .and_then(|value| value.as_object())
-        .ok_or(Exn::Internal("async generator request"))?;
+        .ok_or(Exn(&Failure::Internal("async generator request")))?;
     let record_data = *vm.heap.object(record)?;
     let kind = vm
         .heap
@@ -174,7 +174,7 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
         .heap
         .element(&record_data, 2)?
         .and_then(|value| value.as_object())
-        .ok_or(Exn::Internal("async generator request"))?;
+        .ok_or(Exn(&Failure::Internal("async generator request")))?;
     Ok(Some(Request {
         record,
         kind: kind_of(kind),
@@ -193,7 +193,7 @@ fn stage_completion(vm: &mut Vm, request: &Request, phase: u32, value: Value) ->
             .heap
             .set_element(request.record, 0, Value::number(f64::from(phase)))?
     {
-        return Err(Exn::Internal("async generator request stage"));
+        return Err(Exn(&Failure::Internal("async generator request stage")));
     }
     Ok(())
 }
@@ -208,7 +208,7 @@ fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
         return Ok(());
     }
     if head >= length {
-        return Err(Exn::Internal("async generator queue cursor"));
+        return Err(Exn(&Failure::Internal("async generator queue cursor")));
     }
     let next = head + 1;
     if next == length {
@@ -223,7 +223,7 @@ fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
         set_queue_head(vm, generator, 0)
     } else {
         if !vm.heap.set_element(queue, head, Value::UNDEFINED)? {
-            return Err(Exn::Internal("async generator request slot"));
+            return Err(Exn(&Failure::Internal("async generator request slot")));
         }
         set_queue_head(vm, generator, next)
     }
@@ -235,8 +235,9 @@ fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
 /// generator must appear to be executing, so reentrant requests enqueue instead
 /// of resuming past the request whose settlement is still in progress.
 fn finish_completion(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
-    let request =
-        front(vm, generator)?.ok_or(Exn::Internal("async generator completion without request"))?;
+    let request = front(vm, generator)?.ok_or(Exn(&Failure::Internal(
+        "async generator completion without request",
+    )))?;
     let settlement = match request.phase {
         RequestPhase::Yield | RequestPhase::Done => {
             let result = iter_result(vm, request.value, request.phase == RequestPhase::Done)?;
@@ -245,7 +246,11 @@ fn finish_completion(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
         }
         RequestPhase::Result => Ok(request.value),
         RequestPhase::Throw => Err(request.value),
-        RequestPhase::Pending => return Err(Exn::Internal("async generator request not staged")),
+        RequestPhase::Pending => {
+            return Err(Exn(&Failure::Internal(
+                "async generator request not staged",
+            )));
+        }
     };
     let state = state_of(vm, generator)?;
     set_state_raw(vm, generator, RUNNING)?;
@@ -267,7 +272,9 @@ fn complete(vm: &mut Vm, generator: ObjRef, outcome: Result<(Value, bool), Value
         return Ok(());
     };
     if request.phase != RequestPhase::Pending {
-        return Err(Exn::Internal("async generator request completed twice"));
+        return Err(Exn(&Failure::Internal(
+            "async generator request completed twice",
+        )));
     }
     let (phase, value) = match outcome {
         Ok((value, false)) => (COMPLETING_YIELD, value),
@@ -793,7 +800,7 @@ fn close_after_throw(vm: &mut Vm, iterator: Value, error: Value) -> VmResult<()>
         Err(error) => Err(error),
     };
     match closed {
-        Ok(()) | Err(Exn::Thrown) => Err(vm.throw_value(error)),
+        Ok(()) | Err(Exn::THROWN) => Err(vm.throw_value(error)),
         Err(other) => Err(other),
     }
 }
@@ -875,7 +882,7 @@ mod tests {
         vm.heap.fail_next_object_allocation_for_test();
         assert_eq!(
             complete(&mut vm, generator, Ok((Value::number(17.0), false))),
-            Err(Exn::OutOfMemory)
+            Err(Exn::OUT_OF_MEMORY)
         );
         let request = front(&mut vm, generator).expect("front").expect("retained");
         assert!(request.phase == RequestPhase::Yield);
@@ -900,7 +907,7 @@ mod tests {
         vm.heap.fail_next_object_allocation_for_test();
         assert_eq!(
             complete(&mut vm, generator, Err(Value::number(42.0))),
-            Err(Exn::OutOfMemory)
+            Err(Exn::OUT_OF_MEMORY)
         );
         let request = front(&mut vm, generator).expect("front").expect("retained");
         assert!(request.phase == RequestPhase::Throw);
@@ -933,7 +940,10 @@ mod tests {
         let request = front(&mut vm, generator).expect("front").expect("request");
         stage_completion(&mut vm, &request, COMPLETING_RESULT, result).expect("prepared");
         vm.heap.fail_next_object_allocation_for_test();
-        assert_eq!(finish_completion(&mut vm, generator), Err(Exn::OutOfMemory));
+        assert_eq!(
+            finish_completion(&mut vm, generator),
+            Err(Exn::OUT_OF_MEMORY)
+        );
         let retained = front(&mut vm, generator).expect("front").expect("retained");
         assert!(retained.phase == RequestPhase::Result);
         assert_eq!(retained.value, result);
@@ -955,7 +965,7 @@ mod tests {
         vm.heap.fail_next_object_allocation_for_test();
         assert_eq!(
             complete(&mut vm, generator, Ok((Value::number(23.0), true))),
-            Err(Exn::OutOfMemory)
+            Err(Exn::OUT_OF_MEMORY)
         );
         assert_promise_state(&vm, first, PENDING);
         assert_promise_state(&vm, second, PENDING);
