@@ -158,3 +158,82 @@ fn a_literal_can_follow_a_statement_that_a_line_ends() {
         assert_eq!(eval(&source), expected, "{source}");
     }
 }
+
+#[test]
+fn parentheses_that_are_parameters() {
+    for source in [
+        "(()=>7)()",
+        "((a)=>a)(7)",
+        "((a,b)=>a+b)(3,4)",
+        "((a=7)=>a)()",
+        "((a,)=>a)(7)",
+        "(([a])=>a)([7])",
+        "(({a})=>a)({a:7})",
+        "((...a)=>a.length+6)(1)",
+        "((yield)=>yield)(7)",
+        "((let)=>let)(7)",
+        "((async)=>async)(7)",
+        "((\\u0061)=>a)(7)",
+        "((a=(b)=>b)=>a(7))()",
+        "((a=/\\)/.test(')')?7:0)=>a)()",
+        "((/*,*/a/*)*/)=>a)(7)",
+    ] {
+        assert_eq!(eval(source), "7", "{source}");
+    }
+    let source = "let r=0;(async(a)=>{r=a})(7);(async a=>{r+=a})(0);r";
+    assert_eq!(eval(source), "7");
+}
+
+#[test]
+fn parentheses_that_are_expressions() {
+    for source in [
+        "(function(){return 7})()",
+        "(function(a){return (b=>a+b)(3)})(4)",
+        "(class{static m(){return 7}}).m()",
+        "(((7)))",
+        "(3+4)",
+        "var a=3;(a+4)",
+        "var a={b:7};(a.b)",
+        "var a=()=>7;(a())",
+        "var a=()=>7;(a``)",
+        "var a=14,g=1;(a/2/g)",
+        "(/7/g.source|0)",
+        "(`${7}`|0)",
+        "var a=1;(a?(b)=>b:0)(7)",
+        "(new Number(7)).valueOf()",
+        "(+7)",
+        "var async=(x)=>x;(async(7))",
+        "var a=7;(a)",
+        "var a;(a=7)",
+        "var a;(a,7)",
+        "({a:7}).a",
+        "([7])[0]",
+    ] {
+        assert_eq!(eval(source), "7", "{source}");
+    }
+}
+
+#[test]
+fn an_arrow_after_an_expression_is_an_error() {
+    for source in [
+        "(7)=>1",
+        "(a.b)=>1",
+        "((a))=>1",
+        "(a+b)=>1",
+        "(function(){})=>1",
+        "(this)=>1",
+        "(a b)=>1",
+        "(new a)=>1",
+        "'use strict';(yield)=>1",
+        "async(7)=>1",
+        "(a",
+        "(",
+        "(a,",
+    ] {
+        let result = eval(source);
+        assert!(
+            result.starts_with("threw SyntaxError"),
+            "{source}: {result}"
+        );
+    }
+}

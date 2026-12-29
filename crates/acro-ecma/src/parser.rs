@@ -2601,6 +2601,26 @@ impl<'a> Parser<'a> {
             ))
     }
 
+    /// Whether a list of parameters, or its end, can start at the token `index`. This spares most
+    /// parenthesized expressions, such as a function that is called at once, a second reading.
+    fn parameter_can_start(&mut self, index: usize) -> bool {
+        self.fill(index);
+        match self.peek_tok(index) {
+            Tok::Ident(_) | Tok::EscapedWord(_) => {
+                self.fill(index + 1);
+                matches!(
+                    self.peek_tok(index + 1),
+                    Tok::Punct(P::Comma | P::RParen | P::Assign)
+                )
+            }
+            Tok::Keyword(keyword) => self.keyword_is_identifier(*keyword),
+            Tok::Punct(punct) => {
+                matches!(punct, P::RParen | P::LBracket | P::LBrace | P::Ellipsis)
+            }
+            _ => false,
+        }
+    }
+
     fn arrow_head_tokens(&mut self, start: usize, rescanned: &mut Option<usize>) -> bool {
         self.fill(start + 1);
         match self.peek_tok(start) {
@@ -2611,6 +2631,9 @@ impl<'a> Parser<'a> {
                 *self.peek_tok(start + 1) == Tok::Punct(P::Arrow)
             }
             Tok::Punct(P::LParen) => {
+                if !self.parameter_can_start(start + 1) {
+                    return false;
+                }
                 // The parameter list ends at the parenthesis that closes it, and only an arrow
                 // head can be followed by `=>`. The tokens between may be anything balanced.
                 let mut offset = start + 1;
