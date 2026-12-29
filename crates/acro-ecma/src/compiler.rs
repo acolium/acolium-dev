@@ -149,7 +149,7 @@ fn let_const_names(stmts: &[Stmt]) -> Vec<Name> {
     let mut out = Vec::new();
     for stmt in stmts {
         if let Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) = stmt {
-            out.extend(declarators.iter().flat_map(|d| d.names()));
+            declarators.iter().for_each(|d| d.names(&mut out));
         }
     }
     out
@@ -164,7 +164,7 @@ fn annex_b_scope<'a>(
     let base = lexical.len();
     for stmt in stmts.clone() {
         if let Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) = stmt {
-            lexical.extend(declarators.iter().flat_map(|d| d.names()));
+            declarators.iter().for_each(|d| d.names(lexical));
         }
     }
     let mut functions = Vec::new();
@@ -202,7 +202,7 @@ fn annex_b_stmt(stmt: &Stmt, lexical: &mut Vec<Name>, out: &mut Vec<Rc<FunctionN
         | Stmt::With(_, body, _) => annex_b_stmt(body, lexical, out),
         Stmt::For(node) => {
             if let Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) = &node.init {
-                lexical.extend(declarators.iter().flat_map(|d| d.names()));
+                declarators.iter().for_each(|d| d.names(lexical));
             }
             annex_b_stmt(&node.body, lexical, out);
         }
@@ -253,7 +253,7 @@ pub(crate) fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     for stmt in stmts {
         match stmt {
             Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) => {
-                out.extend(declarators.iter().flat_map(|d| d.names()));
+                declarators.iter().for_each(|d| d.names(&mut out));
             }
             Stmt::Function(function) => {
                 if let Some(name) = &function.name {
@@ -294,6 +294,8 @@ struct FreeNames<'c> {
     free: NameSet,
     /// Leaves out the names that nested functions reference.
     skip_nested: bool,
+    /// Whether there are nested functions.
+    nests: bool,
 }
 
 impl FreeNames<'_> {
@@ -308,6 +310,7 @@ impl FreeNames<'_> {
     }
 
     fn function(&mut self, function: &FunctionNode) {
+        self.nests = true;
         if self.skip_nested {
             return;
         }
@@ -370,12 +373,10 @@ impl FreeNames<'_> {
                     update,
                     body,
                 } = &**node;
-                let names = match init {
-                    Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) => {
-                        declarators.iter().flat_map(|d| d.names()).collect()
-                    }
-                    _ => Vec::new(),
-                };
+                let mut names = Vec::new();
+                if let Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) = init {
+                    declarators.iter().for_each(|d| d.names(&mut names));
+                }
                 self.scopes.push(BoundScope::new(names));
                 match init {
                     Some(ForInit::Decl(_, declarators)) => {
@@ -488,8 +489,10 @@ impl FreeNames<'_> {
 
     /// Iterative: expression depth is bounded only by source size (left-associative chains).
     fn expr(&mut self, root: &Expr) {
-        let mut pending = vec![root];
-        while let Some(expr) = pending.pop() {
+        // Many expressions are a name or a literal, for which no list is made.
+        let mut pending = Vec::new();
+        let mut next = Some(root);
+        while let Some(expr) = next {
             match expr {
                 Expr::Ident(name, _) => self.reference(name),
                 Expr::Call(call)
@@ -556,6 +559,7 @@ impl FreeNames<'_> {
                 }
                 _ => expr.push_children(&mut pending),
             }
+            next = pending.pop();
         }
     }
 }
@@ -649,6 +653,8 @@ struct FunctionNames {
     home: bool,
     function: bool,
     new_target: bool,
+    /// Whether there are functions in it.
+    nests: bool,
 }
 
 /// The names of each function by the address of its node, which does not move.
@@ -674,6 +680,7 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
         skip_nested: false,
+        nests: false,
     };
     for stmt in &function.body {
         analyzer.stmt(stmt);
@@ -682,6 +689,7 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
+    let nests = analyzer.nests;
     let mut free = analyzer.free;
     let mut implicit = |name: &str| !function.is_arrow && free.remove(name);
     let names = FunctionNames {
@@ -690,6 +698,7 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         function: implicit(FUNCTION),
         new_target: implicit(NEW_TARGET),
         free: Rc::new(free),
+        nests,
     };
     cache.insert(key, names.clone());
     names
@@ -715,6 +724,7 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
         scopes: vec![BoundScope::new(function_scope_names(function))],
         free: NameSet::default(),
         skip_nested: true,
+        nests: false,
     };
     for stmt in &function.body {
         analyzer.stmt(stmt);
@@ -732,6 +742,7 @@ fn body_may_call_eval(cache: &mut NameCache, body: &[Stmt]) -> bool {
         scopes: vec![BoundScope::new(Vec::new())],
         free: NameSet::default(),
         skip_nested: false,
+        nests: false,
     };
     for stmt in body {
         analyzer.stmt(stmt);
@@ -863,14 +874,17 @@ fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>
             }
         }
         fn expr(&mut self, root: &Expr) {
-            let mut pending = vec![root];
-            while let Some(expr) = pending.pop() {
+            // Many expressions are a name or a literal, for which no list is made.
+            let mut pending = Vec::new();
+            let mut next = Some(root);
+            while let Some(expr) = next {
                 match expr {
                     Expr::Function(function) | Expr::Accessor { function, .. } => {
                         self.function(function)
                     }
                     _ => expr.push_children(&mut pending),
                 }
+                next = pending.pop();
             }
         }
     }
@@ -1282,7 +1296,9 @@ pub struct Compiler<'a> {
     /// Set when compilation was cancelled; the source error it returns is then reported as
     /// an interruption.
     interrupted: Option<InterruptReason>,
-    templates: Vec<Option<CodeTemplate>>,
+    /// Each in a box, so that a unit of many functions needs no large blocks and gives the memory
+    /// of each function back when it is installed.
+    templates: Vec<Option<Box<CodeTemplate>>>,
     fns: Vec<FnState>,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
@@ -1295,6 +1311,10 @@ pub struct Compiler<'a> {
     free_cache: NameCache,
     stack: StackGuard,
 }
+
+/// The code of a compiled unit. Each is in a box for the reason that `Compiler::templates` gives.
+#[allow(clippy::vec_box)]
+pub type Templates = Vec<Box<CodeTemplate>>;
 
 #[derive(Debug)]
 pub enum CompileError {
@@ -1345,7 +1365,7 @@ pub fn compile_module(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     layout: &mut Vec<(Name, ModuleBinding)>,
-) -> Result<Vec<CodeTemplate>, CompileError> {
+) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
@@ -1362,7 +1382,7 @@ pub fn compile_script(
     cancellation: Cancellation,
     kind: ScriptKind,
     global_names: &GlobalNames,
-) -> Result<Vec<CodeTemplate>, CompileError> {
+) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
@@ -1380,7 +1400,7 @@ pub(crate) fn compile_direct_eval(
     cancellation: Cancellation,
     scope: &EvalScope,
     global_names: &GlobalNames,
-) -> Result<Vec<CodeTemplate>, CompileError> {
+) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
@@ -1397,7 +1417,7 @@ fn compile_unit(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
-) -> Result<Vec<CodeTemplate>, CompileError> {
+) -> Result<Templates, CompileError> {
     let known = atoms.begin_unit();
     let result = compile_templates(atoms, available_bytes, cancellation, global_names, unit);
     if result.is_err() {
@@ -1413,7 +1433,7 @@ fn compile_templates(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
-) -> Result<Vec<CodeTemplate>, CompileError> {
+) -> Result<Templates, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
         atoms,
@@ -1443,7 +1463,7 @@ fn compile_templates(
         Err(_) if compiler.out_of_memory => return Err(CompileError::OutOfMemory),
         Err(error) => return Err(CompileError::Source(error)),
     };
-    compiler.templates[0] = Some(script);
+    compiler.templates[0] = Some(Box::new(script));
     compiler
         .templates
         .into_iter()
@@ -1488,7 +1508,7 @@ impl Compiler<'_> {
             derived_return_jumps: Vec::new(),
             async_generator: false,
             templates: Vec::new(),
-            instrs: Vec::new(),
+            instrs: Vec::with_capacity(32),
             constants: Vec::new(),
             number_constants: FastMap::default(),
             string_constants: FastMap::default(),
@@ -1552,6 +1572,7 @@ impl Compiler<'_> {
                 switches: state.switches.into(),
             })
         });
+        state.instrs.shrink_to_fit();
         CodeTemplate {
             instrs: state.instrs,
             constants: state.constants,

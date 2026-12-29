@@ -1429,7 +1429,8 @@ impl<'a> Parser<'a> {
         allow_in: bool,
         dispose: Dispose,
     ) -> PResult<Vec<Declarator>> {
-        let mut declarators = Vec::new();
+        // Most declarations have one name.
+        let mut declarators = Vec::with_capacity(1);
         loop {
             let pos = self.pos();
             let target = if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
@@ -1441,12 +1442,15 @@ impl<'a> Parser<'a> {
                 Binding::Name(self.identifier()?.0)
             };
             if kind != DeclKind::Var {
-                let mut names = Vec::new();
-                match &target {
-                    Binding::Name(name) => names.push((Rc::clone(name), pos)),
-                    Binding::Pattern(pattern) => pattern.bound_names(&mut names),
-                }
-                if names.iter().any(|(name, _)| &**name == "let") {
+                let binds_let = match &target {
+                    Binding::Name(name) => &**name == "let",
+                    Binding::Pattern(pattern) => {
+                        let mut names = Vec::new();
+                        pattern.bound_names(&mut names);
+                        names.iter().any(|(name, _)| &**name == "let")
+                    }
+                };
+                if binds_let {
                     return Err(self.syntax("'let' may not be bound by a lexical declaration"));
                 }
             }

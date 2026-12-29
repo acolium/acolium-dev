@@ -5621,7 +5621,10 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
         vm.coerce_js_string(*last)?.push_units_to(&mut body);
     }
     let assemble = |params: &[u16], body: &[u16]| {
-        let mut source: Vec<u16> = format!("({keyword} anonymous(").encode_utf16().collect();
+        let mut source = Vec::with_capacity(params.len() + body.len() + keyword.len() + 20);
+        for part in ["(", keyword, " anonymous("] {
+            source.extend(part.encode_utf16());
+        }
         source.extend_from_slice(params);
         source.extend("\n) {\n".encode_utf16());
         source.extend_from_slice(body);

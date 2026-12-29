@@ -1392,7 +1392,11 @@ impl Compiler<'_> {
             .ok()
             .and_then(|count| count.checked_add(1).map(|_| count))
             .ok_or_else(|| too_large(function.pos))?;
-        let mut captured = captured_names(&mut self.free_cache, &function.body, &function.defaults);
+        let mut captured = if super::function_names(&mut self.free_cache, function).nests {
+            captured_names(&mut self.free_cache, &function.body, &function.defaults)
+        } else {
+            super::NameSet::default()
+        };
         let base_level = self.current_level();
         // A nested function is strict when its enclosing code is, or when its own body is.
         let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
@@ -1785,7 +1789,7 @@ impl Compiler<'_> {
             .map_or_else(Vec::new, |name| name.encode_utf16().collect::<Vec<u16>>())
             .into();
         if let Some(slot) = self.templates.get_mut(index) {
-            *slot = Some(template);
+            *slot = Some(Box::new(template));
         }
         Ok(index)
     }

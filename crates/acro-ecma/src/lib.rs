@@ -900,7 +900,10 @@ impl Runtime {
         let declarations = take_globals(&mut templates);
         self.preflight()?;
         let text = function_source(&templates, source);
-        let code_bytes = templates.iter().map(template_bytes).sum::<usize>()
+        let code_bytes = templates
+            .iter()
+            .map(|code| template_bytes(code))
+            .sum::<usize>()
             + text.as_ref().map_or(0, |text| text.len());
         if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
             // No script is running between evaluations, so this is a safe collection point.
@@ -1105,7 +1108,10 @@ impl Completion {
 
 /// The shared source text for the functions of `templates`, when any of them keeps a range of
 /// it for `Function.prototype.toString`. Code without functions copies nothing.
-fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<std::rc::Rc<str>> {
+fn function_source(
+    templates: &[Box<bytecode::CodeTemplate>],
+    text: &str,
+) -> Option<std::rc::Rc<str>> {
     templates
         .iter()
         .any(|template| template.source.is_some())
@@ -1119,7 +1125,7 @@ fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<s
 /// reference to it. A reference elsewhere would keep the charge forever.
 fn register(
     vm: &mut Vm,
-    templates: Vec<bytecode::CodeTemplate>,
+    templates: compiler::Templates,
     source: Option<std::rc::Rc<str>>,
 ) -> Result<u32, heap::Fault> {
     let text_bytes = source.as_ref().map_or(0, |text| text.len());
@@ -1136,7 +1142,7 @@ fn register(
 /// by the collector are reused, so template indices are mapped through `slots`.
 fn register_codes(
     vm: &mut Vm,
-    templates: Vec<bytecode::CodeTemplate>,
+    templates: compiler::Templates,
     source: Option<&std::rc::Rc<str>>,
 ) -> Result<u32, heap::Fault> {
     let mut slots = Vec::new();
@@ -1157,6 +1163,7 @@ fn register_codes(
         .copied()
         .ok_or(heap::Fault(&Failure::Internal("empty script")))?;
     for (template, &slot) in templates.into_iter().zip(&slots) {
+        let template = *template;
         let mut constants = Vec::new();
         if constants
             .try_reserve_exact(template.constants.len())
@@ -1264,7 +1271,7 @@ struct GlobalDeclarations {
 }
 
 /// Takes the global declarations from the template of a compiled script.
-fn take_globals(templates: &mut [bytecode::CodeTemplate]) -> GlobalDeclarations {
+fn take_globals(templates: &mut [Box<bytecode::CodeTemplate>]) -> GlobalDeclarations {
     templates
         .first_mut()
         .map_or_else(GlobalDeclarations::default, |script| GlobalDeclarations {

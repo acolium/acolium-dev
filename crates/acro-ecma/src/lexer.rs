@@ -160,6 +160,28 @@ pub struct Lexer<'a> {
     html_comments: bool,
     /// Set until the first token is scanned: a `-->` there begins a comment.
     at_input_start: bool,
+    names: RecentNames,
+}
+
+/// The identifiers scanned last, so that the uses of a name share its text.
+#[derive(Default)]
+struct RecentNames(Vec<Option<Rc<str>>>);
+
+impl RecentNames {
+    const PLACES: usize = 64;
+
+    fn get(&mut self, word: &str) -> Rc<str> {
+        if self.0.is_empty() {
+            self.0.resize(Self::PLACES, None);
+        }
+        let mix = |hash: u32, &byte: &u8| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+        let hash = word.as_bytes().iter().fold(0x811c_9dc5, mix);
+        let place = &mut self.0[(hash ^ hash >> 16) as usize % Self::PLACES];
+        match place {
+            Some(name) if **name == *word => Rc::clone(name),
+            _ => Rc::clone(place.insert(word.into())),
+        }
+    }
 }
 
 fn keyword(word: &str) -> Option<Kw> {
@@ -263,6 +285,7 @@ impl<'a> Lexer<'a> {
             escaped: false,
             html_comments: true,
             at_input_start: true,
+            names: RecentNames::default(),
         };
         lexer.skip_hashbang();
         lexer
@@ -575,7 +598,10 @@ impl<'a> Lexer<'a> {
         if spelled.is_some() && keyword(word).is_some() {
             return Ok(Tok::EscapedWord(word.into()));
         }
-        Ok(keyword(word).map_or_else(|| Tok::Ident(word.into()), Tok::Keyword))
+        if let Some(keyword) = keyword(word) {
+            return Ok(Tok::Keyword(keyword));
+        }
+        Ok(Tok::Ident(self.names.get(word)))
     }
 
     /// The character that a `\u` escape spells: four hex digits, or a code point in braces.
@@ -671,6 +697,31 @@ impl<'a> Lexer<'a> {
         Ok(Tok::BigInt(value.to_string_radix(10).into_boxed_str()))
     }
 
+    /// Scans a decimal integer of at most 15 digits that nothing else follows. Otherwise the
+    /// position stays.
+    fn short_integer(&mut self) -> Option<f64> {
+        let rest = self.source.get(self.position..)?;
+        let digits = rest
+            .iter()
+            .take(16)
+            .take_while(|byte| byte.is_ascii_digit());
+        let mut length = 0;
+        let mut value = 0_u64;
+        for &digit in digits {
+            value = value * 10 + u64::from(digit - b'0');
+            length += 1;
+        }
+        let after = rest.get(length).copied().unwrap_or(b' ');
+        // Everything that could belong to the literal or make it an error is left to others.
+        let is_end =
+            after.is_ascii() && !after.is_ascii_alphanumeric() && !b"._$\\".contains(&after);
+        if !(1..16).contains(&length) || !is_end {
+            return None;
+        }
+        self.position += length;
+        Some(value as f64)
+    }
+
     fn number(&mut self) -> Result<Tok, SourceError> {
         let radix = match (self.peek_byte(0), self.peek_byte(1)) {
             (Some(b'0'), Some(b'x' | b'X')) => 16,
@@ -711,6 +762,9 @@ impl<'a> Lexer<'a> {
                     return Err(self.error(SourceErrorKind::Syntax, "invalid BigInt literal"));
                 }
                 self.position = start;
+            }
+            if let Some(value) = self.short_integer() {
+                return Ok(Tok::Number(value));
             }
             let mut text = String::new();
             self.digits(10, &mut text)?;

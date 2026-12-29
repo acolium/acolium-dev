@@ -98,7 +98,7 @@ impl Compiler<'_> {
         let index = self.templates.len();
         self.templates.push(None);
         let evaluate = self.module_body(module)?;
-        self.templates[index] = Some(evaluate);
+        self.templates[index] = Some(Box::new(evaluate));
         let state = self.f();
         let child = u16::try_from(state.children.len()).map_err(|_| super::too_large(ORIGIN))?;
         state.children.push(index);

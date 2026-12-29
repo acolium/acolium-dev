@@ -719,11 +719,16 @@ impl Pattern {
 }
 
 impl Declarator {
-    /// The names this declarator binds.
-    pub fn names(&self) -> Vec<Name> {
-        let mut out = Vec::new();
-        self.bound_names(&mut out);
-        out.into_iter().map(|(name, _)| name).collect()
+    /// Appends the names this declarator binds.
+    pub fn names(&self, out: &mut Vec<Name>) {
+        match &self.target {
+            Binding::Name(name) => out.push(Name::clone(name)),
+            Binding::Pattern(pattern) => {
+                let mut names = Vec::new();
+                pattern.bound_names(&mut names);
+                out.extend(names.into_iter().map(|(name, _)| name));
+            }
+        }
     }
 
     /// The names this declarator binds, with their positions.
