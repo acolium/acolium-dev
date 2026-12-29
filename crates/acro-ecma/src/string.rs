@@ -385,6 +385,14 @@ impl TextBuilder {
         }
     }
 
+    /// Makes room for `len` more units.
+    pub(crate) fn reserve(&mut self, len: usize) -> Option<()> {
+        match self {
+            Self::Latin1(own) => own.try_reserve(len).ok(),
+            Self::Utf16(own) => own.try_reserve(len).ok(),
+        }
+    }
+
     /// Appends `part`. The result is `None` when there is no memory for it.
     pub(crate) fn push(&mut self, part: &JsStr) -> Option<()> {
         self.push_range(part, 0, part.len())

@@ -4090,7 +4090,11 @@ pub(crate) fn arg(args: &[Value], index: usize) -> Value {
 /// A join result of N UTF-16 units needs at least N bytes of retained heap storage.
 /// Check that necessary lower bound before growing the *unaccounted* temporary buffer,
 /// and use fallible reservation so hostile separators cannot abort the process.
-fn append_join_units(out: &mut TextBuilder, source: &JsStr, heap_limit: usize) -> VmResult<()> {
+pub(crate) fn append_join_units(
+    out: &mut TextBuilder,
+    source: &JsStr,
+    heap_limit: usize,
+) -> VmResult<()> {
     let next_len = out
         .len()
         .checked_add(source.len())
@@ -4099,6 +4103,29 @@ fn append_join_units(out: &mut TextBuilder, source: &JsStr, heap_limit: usize) -
         return Err(Exn::OUT_OF_MEMORY);
     }
     out.push(source).ok_or(Exn::OUT_OF_MEMORY)
+}
+
+/// Appends the text of a number as [`append_join_units`] does, and gives its length.
+pub(crate) fn append_number(
+    out: &mut TextBuilder,
+    number: f64,
+    heap_limit: usize,
+) -> VmResult<usize> {
+    let mut digits = [0; 20];
+    let text;
+    let bytes = match crate::string::as_exact_integer(number) {
+        Some(integer) => crate::string::integer_digits(integer, &mut digits),
+        None => {
+            text = NumberText::of(number);
+            text.as_bytes()
+        }
+    };
+    if out.len().saturating_add(bytes.len()) > heap_limit {
+        return Err(Exn::OUT_OF_MEMORY);
+    }
+    out.reserve(bytes.len()).ok_or(Exn::OUT_OF_MEMORY)?;
+    out.push_bytes(bytes);
+    Ok(bytes.len())
 }
 
 fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -6063,17 +6090,7 @@ pub(crate) fn argument_list(vm: &mut Vm, list: Value) -> VmResult<Vec<Value>> {
         // Without a hole, no read can run script.
         let length = vm.array_length_of(&record);
         let mut values = Vec::new();
-        values
-            .try_reserve_exact(length.min(Heap::element_len(&record)) as usize)
-            .map_err(|_| Exn::OUT_OF_MEMORY)?;
-        for index in 0..length {
-            match vm.heap.element(&record, index)? {
-                Some(value) => values.push(value),
-                None => break,
-            }
-        }
-        if values.len() == length as usize {
-            vm.charge_native_work(u64::from(length))?;
+        if vm.read_run(list, 0, u64::from(length), &mut values)? == u64::from(length) {
             return Ok(values);
         }
     }
@@ -6617,10 +6634,11 @@ fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
     let receiver = array_receiver(vm, this)?;
     let length = array_index_length(vm, receiver)?;
     let name = vm.heap.intern_str("toLocaleString")?;
-    let mut out: Vec<u16> = Vec::new();
+    let heap_limit = vm.heap.stats().limit_bytes;
+    let mut out = TextBuilder::new();
     for index in 0..length {
         if index > 0 {
-            out.push(u16::from(b','));
+            out.push_unit(u16::from(b','));
         }
         let element = get_index(vm, receiver, index)?;
         if element.is_nullish() {
@@ -6635,9 +6653,11 @@ fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         } else {
             vm.call_value(method, element, &[])?
         };
-        vm.coerce_js_string(text)?.push_units_to(&mut out);
+        let text = vm.coerce_js_string(text)?;
+        vm.charge_native_work(text.len() as u64)?;
+        append_join_units(&mut out, &text, heap_limit)?;
     }
-    vm.alloc_string_value(JsStr::from_units(&out))
+    vm.alloc_string_value(out.finish())
 }
 
 /// Whether iterating a string with `method` as its @@iterator is the built-in iteration by code
@@ -8131,8 +8151,16 @@ fn dispatch_native(
                         work.add(vm, separator.len())?;
                         append_join_units(&mut units, &separator, heap_limit)?;
                     }
-                    let element = get_index(vm, vm.native_roots[at], index)?;
-                    if !element.is_nullish() {
+                    let receiver = vm.native_roots[at];
+                    let own = vm.element_run(receiver, index, index + 1)?.first().copied();
+                    let element = match own {
+                        Some(element) => element,
+                        None => get_index(vm, receiver, index)?,
+                    };
+                    if let Some(number) = element.as_number() {
+                        let count = append_number(&mut units, number, heap_limit)?;
+                        work.add(vm, count)?;
+                    } else if !element.is_nullish() {
                         let text = flat_text(vm, element)?;
                         let text = vm.heap.string(text)?;
                         let count = text.len();

@@ -5,7 +5,9 @@
 //! A helper object keeps its state in an internal array, stored in its private `ITER_TARGET` slot.
 //! The array's elements are the record below, so one object holds one record.
 
-use crate::builtins::{Native, arg, iter_result, new_array, own_descriptor, store_element};
+use crate::builtins::{
+    Native, append_join_units, arg, iter_result, new_array, own_descriptor, store_element,
+};
 use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::string::JsStr;
@@ -1174,22 +1176,26 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         },
     };
     let next = next_method(vm, this)?;
-    let mut units: Vec<u16> = Vec::new();
+    let heap_limit = vm.heap.stats().limit_bytes;
+    let mut units = crate::string::TextBuilder::new();
     let mut first = true;
     while let Some(value) = step_value(vm, this, next)? {
         if !first {
-            separator.push_units_to(&mut units);
+            vm.charge_native_work(separator.len() as u64)?;
+            append_join_units(&mut units, &separator, heap_limit)?;
         }
         first = false;
         if !value.is_nullish() {
             match vm.coerce_js_string(value) {
-                Ok(text) => text.push_units_to(&mut units),
+                Ok(text) => {
+                    vm.charge_native_work(text.len() as u64)?;
+                    append_join_units(&mut units, &text, heap_limit)?;
+                }
                 Err(error) => return Err(close_with_error(vm, this, error)),
             }
         }
     }
-    let joined = crate::string::JsStr::from_units(&units);
-    vm.alloc_string_value(joined)
+    vm.alloc_string_value(units.finish())
 }
 
 /// Iterator.prototype.includes: whether a value under SameValueZero comes after the first

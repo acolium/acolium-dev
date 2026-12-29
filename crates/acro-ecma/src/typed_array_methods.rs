@@ -1,10 +1,11 @@
 //! The methods of %TypedArray%.prototype and the statics of %TypedArray%.
 
 use crate::builtins::{
-    Merge, Work, arg, array_rounds, call_back, next_element, step_args, step_none, to_object_value,
+    Merge, Work, append_join_units, append_number, arg, array_rounds, call_back, next_element,
+    step_args, step_none, to_object_value,
 };
 use crate::ops::Key;
-use crate::string::JsStr;
+use crate::string::{JsStr, TextBuilder};
 use crate::typed_array::{
     Element, Numeric, View, allocate_buffer, buffer_immutable, convert, plain_get, plain_set, view,
 };
@@ -666,23 +667,27 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     } else {
         vm.coerce_js_string(arg(args, 0))?
     };
-    let mut units: Vec<u16> = Vec::new();
+    let heap_limit = vm.heap.stats().limit_bytes;
+    let mut units = TextBuilder::new();
+    let mut work = Work::new();
     for index in 0..length {
+        work.add(vm, 1)?;
         if index > 0 {
-            separator.push_units_to(&mut units);
+            work.add(vm, separator.len())?;
+            append_join_units(&mut units, &separator, heap_limit)?;
         }
         let value = view.get(vm, index)?;
         // Join converts null/undefined (including elements lost to a shrink)
         // to the empty string. Other values use ToString.
-        if !value.is_nullish() {
+        if let Some(number) = value.as_number() {
+            append_number(&mut units, number, heap_limit)?;
+        } else if !value.is_nullish() {
             let text = vm.coerce_js_string(value)?;
-            units
-                .try_reserve(text.len())
-                .map_err(|_| Exn::OUT_OF_MEMORY)?;
-            text.push_units_to(&mut units);
+            append_join_units(&mut units, &text, heap_limit)?;
         }
     }
-    vm.alloc_string_value(JsStr::from_units(&units))
+    work.finish(vm)?;
+    vm.alloc_string_value(units.finish())
 }
 
 /// `toLocaleString`: each element's `toLocaleString`, joined with commas. With Intl, it passes on
@@ -699,13 +704,13 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
     vm.native_roots.push(this);
     let result = (|| {
         let name = vm.heap.intern_str("toLocaleString")?;
-        let mut units: Vec<u16> = Vec::new();
+        let heap_limit = vm.heap.stats().limit_bytes;
+        let mut units = TextBuilder::new();
         let mut work = Work::new();
         for index in 0..length {
             work.add(vm, 1)?;
             if index > 0 {
-                units.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
-                units.push(',' as u16);
+                units.push_unit(',' as u16);
             }
             let receiver = vm.native_roots[base];
             let view = vm.typed_array_view(receiver, "%TypedArray%.prototype.toLocaleString")?;
@@ -730,14 +735,12 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
             vm.native_roots.push(rendered);
             let rendered = vm.native_roots[base + 2];
             let text = vm.coerce_js_string(rendered)?;
-            units
-                .try_reserve(text.len())
-                .map_err(|_| Exn::OUT_OF_MEMORY)?;
-            text.push_units_to(&mut units);
+            work.add(vm, text.len())?;
+            append_join_units(&mut units, &text, heap_limit)?;
             vm.native_roots.truncate(base + 1);
         }
         work.finish(vm)?;
-        vm.alloc_string_value(JsStr::from_units(&units))
+        vm.alloc_string_value(units.finish())
     })();
     vm.native_roots.truncate(base);
     result
