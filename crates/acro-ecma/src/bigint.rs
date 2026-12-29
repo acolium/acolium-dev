@@ -5,6 +5,8 @@
 
 use core::cmp::Ordering;
 
+use crate::string::JsStr;
+
 /// A BigInt value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BigNum {
@@ -678,6 +680,29 @@ fn to_radix_digits(mut value: u64, radix: u32) -> String {
     digits.iter().rev().collect()
 }
 
+/// The most limbs of a literal that are known when its code is made.
+const MOST_LITERAL_LIMBS: usize = 32;
+
+/// What a string constant holds for a BigInt literal, given its decimal digits: a zero and the
+/// limbs in units of 16 bits, or the digits for a very long one, whose conversion takes long, and
+/// in the rare case that all these units are below 256, which is another kind of string.
+pub(crate) fn literal_units(digits: &str) -> Vec<u16> {
+    // 19 digits and a third make up a limb.
+    let number = (digits.len() <= 19 * MOST_LITERAL_LIMBS)
+        .then(|| BigNum::parse_digits(digits, 10))
+        .flatten();
+    let Some(number) = number else {
+        return digits.encode_utf16().collect();
+    };
+    let limbs = number.limbs.iter();
+    let units = limbs.flat_map(|limb| [0, 16, 32, 48].map(|shift| (limb >> shift) as u16));
+    let units: Vec<u16> = core::iter::once(0).chain(units).collect();
+    if units.iter().all(|&unit| unit < 256) {
+        return digits.encode_utf16().collect();
+    }
+    units
+}
+
 impl crate::vm::Vm {
     /// A BigInt value holding `number`. Its limbs are stored as the object's elements.
     pub(crate) fn bigint_value(
@@ -685,6 +710,31 @@ impl crate::vm::Vm {
         number: &BigNum,
     ) -> crate::vm::VmResult<crate::value::Value> {
         self.bigint_of_limbs(number.negative, &number.limbs)
+    }
+
+    /// The BigInt of a literal from the string with its [`literal_units`].
+    pub(crate) fn bigint_of_literal(
+        &mut self,
+        literal: crate::value::Value,
+    ) -> crate::vm::VmResult<crate::value::Value> {
+        let mut limbs = [0; MOST_LITERAL_LIMBS];
+        let text = literal.as_string().map(|text| self.heap.flat(text));
+        if let Some(Ok(JsStr::Utf16(units))) = text {
+            if let Some((0, units)) = units.split_first() {
+                let count = units.len() / 4;
+                for (limb, units) in limbs.iter_mut().zip(units.chunks_exact(4)) {
+                    *limb = units
+                        .iter()
+                        .rev()
+                        .fold(0, |limb, &unit| limb << 16 | u64::from(unit));
+                }
+                return self.bigint_of_limbs(false, limbs.get(..count).unwrap_or_default());
+            }
+        }
+        // The digits, of a very long literal or of one whose limbs would not make such a string.
+        let digits = self.coerce_js_string(literal)?.to_rust_string();
+        let number = BigNum::parse_digits(&digits, 10).unwrap_or_else(BigNum::zero);
+        self.bigint_value(&number)
     }
 
     /// The BigInt with these limbs, the last of which is not zero.

@@ -1791,14 +1791,14 @@ impl Compiler<'_> {
     }
 
     /// A BigInt literal. A small one is a constant. Code constants cannot hold objects, and a
-    /// larger BigInt is one, so its decimal digits are a string constant, which `BigIntLiteral`
-    /// turns into a value on each evaluation.
+    /// larger BigInt is one, so a string constant holds what `BigIntLiteral` turns into a value on
+    /// each evaluation.
     fn bigint(&mut self, digits: &str, pos: Pos) -> CResult<()> {
         if let Some(small) = digits.parse().ok().and_then(SmallBigInt::new) {
             let bits = Value::small_bigint(small).bits();
             return self.shared_constant(bits, Constant::BigInt(small), pos);
         }
-        let units: Rc<[u16]> = digits.encode_utf16().collect::<Vec<u16>>().into();
+        let units: Rc<[u16]> = crate::bigint::literal_units(digits).into();
         self.string(&units, pos)?;
         self.emit(Instr::BigIntLiteral);
         Ok(())

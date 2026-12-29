@@ -4420,13 +4420,22 @@ impl Heap {
     pub(crate) fn alloc_bigint(&mut self, negative: bool, limbs: &[u64]) -> HeapResult<ObjRef> {
         let number = self.alloc_object(Value::NULL, Kind::BigInt { negative })?;
         let count = u32::try_from(limbs.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
-        self.reserve_element_capacity(number, count)?;
-        let start = self.object(number)?.elems as usize;
-        self.words
-            .get_mut(start..start + count as usize)
-            .ok_or(Fault(&Failure::Internal("limb out of range")))?
-            .copy_from_slice(limbs);
-        self.object_mut(number)?.elem_len = count;
+        let capacity = capacity_for(count)?;
+        let start = self.words.len();
+        if capacity as usize > self.words.capacity() - start {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.words, capacity as usize, used, self.limit)?;
+        }
+        let end = start + capacity as usize;
+        if end > u32::MAX as usize {
+            return Err(Fault::OUT_OF_MEMORY);
+        }
+        self.words.extend_from_slice(limbs);
+        self.words.resize(end, 0);
+        let object = self.object_mut(number)?;
+        object.elems = start as u32;
+        object.elem_len = count;
+        object.set_elem_cap(capacity);
         Ok(number)
     }
 

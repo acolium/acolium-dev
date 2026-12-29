@@ -4306,10 +4306,7 @@ impl Vm {
                 }
                 Instr::BigIntLiteral => {
                     save_pc!();
-                    let digits = tri!(self.coerce_js_string(acc)).to_rust_string();
-                    let number = crate::bigint::BigNum::parse_digits(&digits, 10)
-                        .unwrap_or_else(crate::bigint::BigNum::zero);
-                    acc = tri!(self.bigint_value(&number));
+                    acc = tri!(self.bigint_of_literal(acc));
                 }
                 Instr::Not => acc = Value::bool(!tri!(self.to_boolean(acc))),
                 Instr::BitNot => {
