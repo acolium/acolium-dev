@@ -1,6 +1,6 @@
 //! Syntax tree for the supported subset. It lives only while one script is compiled.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub type Name = Rc<str>;
@@ -840,11 +840,14 @@ pub struct FunctionNode {
     pub source: Option<SourceSpan>,
     pub name: Option<Name>,
     pub params: Vec<(Name, Pos)>,
-    /// The default value of each parameter, in the same order as `params`.
+    /// The default value of each parameter, in the same order as `params`, or nothing if none has
+    /// one.
     pub defaults: Vec<Option<Expr>>,
     /// The rest parameter, which collects the arguments after `params`.
-    pub rest: Option<(Name, Pos)>,
-    pub body: Vec<Stmt>,
+    pub rest: Option<Box<(Name, Pos)>>,
+    /// The compiler drops this once it has the code of the function, as the tree of a script would
+    /// otherwise take up memory next to all of its code.
+    pub body: RefCell<Vec<Stmt>>,
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,

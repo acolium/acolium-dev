@@ -582,9 +582,9 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
     let mut names: Vec<Name> = Vec::with_capacity(function.params.len() + 6);
     names.extend(function.params.iter().map(|(n, _)| Rc::clone(n)));
     let mut vars = Vec::new();
-    collect_var_names(&function.body, &mut vars);
+    collect_var_names(&function.body.borrow(), &mut vars);
     names.extend(vars.into_iter().map(|(name, _)| name));
-    names.extend(lexical_names(&function.body));
+    names.extend(lexical_names(&function.body.borrow()));
     if !function.is_arrow {
         IMPLICIT_NAMES.with(|implicit| names.extend_from_slice(implicit));
     }
@@ -616,7 +616,7 @@ fn needs_arguments_object(cache: &mut NameCache, function: &FunctionNode) -> boo
             .map(|(name, _)| name),
     );
     if !emit::has_separate_body_scope(function) {
-        declared.extend(lexical_names(&function.body));
+        declared.extend(lexical_names(&function.body.borrow()));
     }
     if declared.iter().any(|name| &**name == ARGUMENTS) {
         return false;
@@ -655,10 +655,17 @@ struct FunctionNames {
     new_target: bool,
     /// Whether there are functions in it.
     nests: bool,
+    /// Whether its code exists, so that its body is gone.
+    compiled: bool,
 }
 
 /// The names of each function by the address of its node, which does not move.
-type NameCache = FastMap<usize, FunctionNames>;
+#[derive(Default)]
+struct NameCache {
+    functions: FastMap<usize, FunctionNames>,
+    /// What the many functions without free names share.
+    none: Rc<NameSet>,
+}
 
 /// Names a function references that are not bound inside it.
 fn free_names(cache: &mut NameCache, function: &FunctionNode) -> Rc<NameSet> {
@@ -667,7 +674,7 @@ fn free_names(cache: &mut NameCache, function: &FunctionNode) -> Rc<NameSet> {
 
 fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNames {
     let key = core::ptr::from_ref(function) as usize;
-    if let Some(names) = cache.get(&key) {
+    if let Some(names) = cache.functions.get(&key) {
         return names.clone();
     }
     // Without the implicit bindings in scope, the walk finds the references to them.
@@ -682,7 +689,7 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         skip_nested: false,
         nests: false,
     };
-    for stmt in &function.body {
+    for stmt in function.body.borrow().iter() {
         analyzer.stmt(stmt);
     }
     // Parameter defaults run before the body and can refer to the same bindings.
@@ -697,10 +704,15 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         home: implicit(HOME),
         function: implicit(FUNCTION),
         new_target: implicit(NEW_TARGET),
-        free: Rc::new(free),
+        free: if free.is_empty() {
+            Rc::clone(&cache.none)
+        } else {
+            Rc::new(free)
+        },
         nests,
+        compiled: false,
     };
-    cache.insert(key, names.clone());
+    cache.functions.insert(key, names.clone());
     names
 }
 
@@ -726,7 +738,7 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
         skip_nested: true,
         nests: false,
     };
-    for stmt in &function.body {
+    for stmt in function.body.borrow().iter() {
         analyzer.stmt(stmt);
     }
     for default in function.defaults.iter().flatten() {
@@ -1451,7 +1463,7 @@ fn compile_templates(
         chain_exits: Vec::new(),
         pending_eval: None,
         with_count: 0,
-        free_cache: FastMap::default(),
+        free_cache: NameCache::default(),
     };
     let script = match unit(&mut compiler) {
         Ok(script) => script,
@@ -1572,20 +1584,19 @@ impl Compiler<'_> {
                 switches: state.switches.into(),
             })
         });
-        state.instrs.shrink_to_fit();
         CodeTemplate {
-            instrs: state.instrs,
-            constants: state.constants,
-            names: state.names,
-            children: state.children,
-            handlers: state.handlers,
+            instrs: state.instrs.into(),
+            constants: state.constants.into(),
+            names: state.names.into(),
+            children: state.children.into(),
+            handlers: state.handlers.into(),
             frame_size: state.max_reg,
             param_count,
             arguments_reg: state.arguments_reg,
             rest_reg: state.rest_reg,
             home_reg: state.home_reg,
             new_target_reg: state.new_target_reg,
-            templates: state.templates,
+            templates: state.templates.into(),
             ic_count: state.ic_count,
             is_arrow,
             is_method: false,
@@ -1599,9 +1610,12 @@ impl Compiler<'_> {
             reads_this: state.reads_this,
             length: 0,
             name: std::rc::Rc::from(Vec::new()),
-            globals: state.globals,
-            global_functions: 0,
-            script_lexicals: Vec::new(),
+            declared: (!state.globals.is_empty()).then(|| {
+                Box::new(crate::bytecode::GlobalDeclarations {
+                    globals: state.globals,
+                    ..Default::default()
+                })
+            }),
             extra,
             source: None,
         }

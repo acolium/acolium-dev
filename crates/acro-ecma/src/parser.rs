@@ -3,7 +3,7 @@
 //! Every recursive production charges one unit of `depth`, so hostile nesting produces a
 //! deterministic `SyntaxError` instead of exhausting the native stack.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -242,8 +242,18 @@ struct Params {
     patterns: Vec<(Pattern, Name, Pos)>,
 }
 
+/// A list of the tree without the room that it has left over from growing. Most lists are short,
+/// and a vector starts with room for four.
+fn exact<T>(mut list: Vec<T>) -> Vec<T> {
+    list.shrink_to_fit();
+    list
+}
+
 /// Binds each destructuring parameter from its hidden name, before the body runs.
 fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>) -> Vec<Stmt> {
+    if patterns.is_empty() {
+        return body;
+    }
     let mut statements: Vec<Stmt> = patterns
         .into_iter()
         .map(|(pattern, name, pos)| {
@@ -261,7 +271,7 @@ fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>)
         })
         .collect();
     statements.extend(body);
-    statements
+    exact(statements)
 }
 
 /// A literal, marked as a legacy form when its token spelled one.
@@ -837,8 +847,8 @@ impl<'a> Parser<'a> {
             opening = self.current().clone();
         }
         Ok(Expr::Template(Box::new(TemplateLiteral {
-            quasis,
-            substitutions,
+            quasis: exact(quasis),
+            substitutions: exact(substitutions),
         })))
     }
 
@@ -1387,7 +1397,10 @@ impl<'a> Parser<'a> {
                 }
             }
             self.using_allowed = saved_using;
-            cases.push(SwitchCase { test, body });
+            cases.push(SwitchCase {
+                test,
+                body: exact(body),
+            });
         }
         self.switch_depth -= 1;
         Ok(Stmt::Switch(Box::new(SwitchStmt {
@@ -1414,7 +1427,7 @@ impl<'a> Parser<'a> {
             }
             body.push(self.statement()?);
         }
-        Ok(body)
+        Ok(exact(body))
     }
 
     fn declarators(&mut self, kind: DeclKind, allow_in: bool) -> PResult<Vec<Declarator>> {
@@ -2117,6 +2130,12 @@ impl<'a> Parser<'a> {
             }
         }
         self.expect_punct(P::RParen, "expected ')'")?;
+        params.names = exact(params.names);
+        params.defaults = if params.defaults.iter().all(Option::is_none) {
+            Vec::new()
+        } else {
+            exact(params.defaults)
+        };
         Ok(params)
     }
 
@@ -2160,7 +2179,7 @@ impl<'a> Parser<'a> {
                 }
             }
             self.expect_punct(P::RBracket, "expected ']' in array pattern")?;
-            return Ok(Pattern::Array(elements, rest));
+            return Ok(Pattern::Array(exact(elements), rest));
         }
         if self.eat_punct(P::LBrace) {
             let mut properties = Vec::new();
@@ -2201,7 +2220,7 @@ impl<'a> Parser<'a> {
                 }
             }
             self.expect_punct(P::RBrace, "expected '}' in object pattern")?;
-            return Ok(Pattern::Object(properties, rest));
+            return Ok(Pattern::Object(exact(properties), rest));
         }
         let (name, pos) = self.identifier()?;
         Ok(Pattern::Name(name, pos))
@@ -2266,8 +2285,8 @@ impl<'a> Parser<'a> {
             name,
             params: names,
             defaults,
-            rest,
-            body,
+            rest: rest.map(Box::new),
+            body: RefCell::new(body),
             is_arrow: false,
             is_generator: generator,
             is_async,
@@ -2324,8 +2343,8 @@ impl<'a> Parser<'a> {
             name: None,
             params: params.names,
             defaults: params.defaults,
-            rest: params.rest,
-            body,
+            rest: params.rest.map(Box::new),
+            body: RefCell::new(body),
             is_arrow: true,
             is_generator: false,
             is_async,
@@ -2723,7 +2742,7 @@ impl<'a> Parser<'a> {
             let name = self.identifier()?;
             return Ok(Params {
                 names: vec![name],
-                defaults: vec![None],
+                defaults: Vec::new(),
                 rest: None,
                 patterns: Vec::new(),
             });
@@ -3132,7 +3151,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.expect_punct(P::RParen, "expected ')'")?;
-        Ok(args)
+        Ok(exact(args))
     }
 
     fn call_member(&mut self) -> PResult<Expr> {
@@ -3584,7 +3603,7 @@ impl<'a> Parser<'a> {
         if unpatternable {
             self.unpatternable.push(literal_start);
         }
-        Ok(Expr::Array(items, comma_after_rest))
+        Ok(Expr::Array(exact(items), comma_after_rest))
     }
 
     /// A property name: an identifier or keyword, a string, a number, or `[expression]`.
@@ -3906,8 +3925,8 @@ impl<'a> Parser<'a> {
                     name: None,
                     params: Vec::new(),
                     defaults: Vec::new(),
-                    rest,
-                    body,
+                    rest: rest.map(Box::new),
+                    body: RefCell::new(body),
                     is_arrow: false,
                     is_generator: false,
                     is_async: false,
@@ -3945,7 +3964,7 @@ impl<'a> Parser<'a> {
                 params: Vec::new(),
                 defaults: Vec::new(),
                 rest: None,
-                body,
+                body: RefCell::new(body),
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
@@ -4059,12 +4078,12 @@ impl<'a> Parser<'a> {
                 }
                 if let Expr::Function(function) = &mut member.value {
                     if let Some(function) = Rc::get_mut(function) {
-                        let at = function
-                            .body
+                        let mut body = function.body.borrow_mut();
+                        let at = body
                             .iter()
                             .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(..))))
                             .count();
-                        function.body.insert(at, Stmt::Expr(Expr::InitFields));
+                        body.insert(at, Stmt::Expr(Expr::InitFields));
                     }
                 }
             }
@@ -4124,7 +4143,7 @@ impl<'a> Parser<'a> {
                 params: Vec::new(),
                 defaults: Vec::new(),
                 rest: None,
-                body,
+                body: RefCell::new(body),
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
@@ -4285,8 +4304,8 @@ impl<'a> Parser<'a> {
             name,
             params: names,
             defaults,
-            rest,
-            body,
+            rest: rest.map(Box::new),
+            body: RefCell::new(body),
             is_arrow: false,
             is_generator: generator,
             is_async,
@@ -4395,8 +4414,8 @@ impl<'a> Parser<'a> {
                         name,
                         params: names,
                         defaults,
-                        rest,
-                        body,
+                        rest: rest.map(Box::new),
+                        body: RefCell::new(body),
                         is_arrow: false,
                         is_generator: false,
                         is_async: false,
@@ -4440,8 +4459,8 @@ impl<'a> Parser<'a> {
                     name,
                     params: names,
                     defaults,
-                    rest,
-                    body,
+                    rest: rest.map(Box::new),
+                    body: RefCell::new(body),
                     is_arrow: false,
                     is_generator: generator,
                     is_async,
@@ -4500,7 +4519,7 @@ impl<'a> Parser<'a> {
         if unpatternable {
             self.unpatternable.push(literal_start);
         }
-        Ok(Expr::Object(properties, comma_after_rest))
+        Ok(Expr::Object(exact(properties), comma_after_rest))
     }
 }
 
@@ -4573,10 +4592,10 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
             function: Rc::new(FunctionNode {
                 source: None,
                 name: name.clone(),
-                defaults: params.iter().map(|_| None).collect(),
+                defaults: Vec::new(),
                 params,
                 rest: None,
-                body,
+                body: RefCell::new(body),
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
@@ -4663,7 +4682,7 @@ mod tests {
         let Stmt::Function(function) = &body[0] else {
             panic!("function expected");
         };
-        assert!(matches!(function.body[0], Stmt::Return(None)));
+        assert!(matches!(function.body.borrow()[0], Stmt::Return(None)));
     }
 
     #[test]

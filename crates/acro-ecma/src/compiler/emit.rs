@@ -47,9 +47,8 @@ fn is_parameter_binding(stmt: &Stmt) -> bool {
 
 /// How many statements at the start of a function's body bind its destructured parameters.
 pub(super) fn parameter_binding_count(function: &FunctionNode) -> usize {
-    function
-        .body
-        .iter()
+    let body = function.body.borrow();
+    body.iter()
         .take_while(|stmt| is_parameter_binding(stmt))
         .count()
 }
@@ -74,7 +73,7 @@ fn parameter_binding_index(stmt: &Stmt) -> Option<usize> {
 /// The names that a function's destructured parameters bind, in source order.
 pub(super) fn parameter_pattern_names(function: &FunctionNode) -> Vec<(Name, Pos)> {
     let mut names = Vec::new();
-    for stmt in &function.body[..parameter_binding_count(function)] {
+    for stmt in &function.body.borrow()[..parameter_binding_count(function)] {
         if let Stmt::Decl(_, declarators) = stmt {
             for declarator in declarators {
                 declarator.bound_names(&mut names);
@@ -88,7 +87,11 @@ pub(super) fn parameter_pattern_names(function: &FunctionNode) -> Vec<(Name, Pos
 /// its body declarations get an environment of their own (ECMA-262 10.2.11 step 28).
 pub(super) fn has_separate_body_scope(function: &FunctionNode) -> bool {
     function.defaults.iter().any(Option::is_some)
-        || function.body.first().is_some_and(is_parameter_binding)
+        || function
+            .body
+            .borrow()
+            .first()
+            .is_some_and(is_parameter_binding)
 }
 
 /// The callee of an `import(...)` call in the syntax tree. It is not an identifier, so no source
@@ -213,8 +216,12 @@ impl Compiler<'_> {
         self.emit(Instr::Ldar(completion));
         self.emit(Instr::Return);
         let mut template = self.finish_fn(0, false, false, false);
-        template.global_functions = global_functions;
-        template.script_lexicals = script_lexicals;
+        if !script_lexicals.is_empty() {
+            template.declared.get_or_insert_default().lexicals = script_lexicals;
+        }
+        if let Some(declared) = &mut template.declared {
+            declared.functions = global_functions;
+        }
         Ok(template)
     }
 
@@ -407,7 +414,9 @@ impl Compiler<'_> {
         self.emit(Instr::Ldar(completion));
         self.emit(Instr::Return);
         let mut template = self.finish_fn(0, false, false, false);
-        template.global_functions = global_functions;
+        if let Some(declared) = &mut template.declared {
+            declared.functions = global_functions;
+        }
         self.fns.pop();
         Ok(template)
     }
@@ -1387,19 +1396,21 @@ impl Compiler<'_> {
     ) -> CResult<usize> {
         let index = self.templates.len();
         self.templates.push(None);
+        let held_body = function.body.borrow();
+        let whole_body = held_body.as_slice();
         // Register zero is reserved for `this`, so a full u16 parameter count is invalid.
         let params = u16::try_from(function.params.len())
             .ok()
             .and_then(|count| count.checked_add(1).map(|_| count))
             .ok_or_else(|| too_large(function.pos))?;
         let mut captured = if super::function_names(&mut self.free_cache, function).nests {
-            captured_names(&mut self.free_cache, &function.body, &function.defaults)
+            captured_names(&mut self.free_cache, whole_body, &function.defaults)
         } else {
             super::NameSet::default()
         };
         let base_level = self.current_level();
         // A nested function is strict when its enclosing code is, or when its own body is.
-        let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
+        let is_strict = self.f().is_strict || super::has_use_strict(whole_body);
         // The arguments analysis is shared by mapped-parameter setup and the
         // implicit arguments register. Do not rescan the whole body twice.
         let needs_arguments = needs_arguments_object(&mut self.free_cache, function);
@@ -1498,20 +1509,18 @@ impl Compiler<'_> {
         // dead zone as a default does.
         let binding_count = parameter_binding_count(function);
         let mut pattern_of: Vec<Option<&Stmt>> = vec![None; function.params.len() + 1];
-        for stmt in &function.body[..binding_count] {
+        for stmt in &whole_body[..binding_count] {
             if let Some(slot) = parameter_binding_index(stmt).and_then(|i| pattern_of.get_mut(i)) {
                 *slot = Some(stmt);
             }
         }
-        let first_tdz = function
-            .defaults
-            .iter()
-            .zip(&pattern_of)
-            .position(|(default, pattern)| default.is_some() || pattern.is_some())
+        let default_of = |index: usize| function.defaults.get(index).and_then(Option::as_ref);
+        let first_tdz = (0..function.params.len())
+            .position(|index| default_of(index).is_some() || pattern_of[index].is_some())
             .unwrap_or(function.params.len());
         let has_defaults = first_tdz < function.params.len() || binding_count > 0;
         let (param_kind, tdz_source) = (BindingKind::Param, Source::Fresh);
-        if let Some((name, pos)) = &function.rest {
+        if let Some((name, pos)) = function.rest.as_deref() {
             let rest = self.temp(*pos)?;
             self.f().rest_reg = Some(rest);
             let (kind, source) = if has_defaults {
@@ -1553,7 +1562,7 @@ impl Compiler<'_> {
             decls.push(decl);
         }
         if binding_count > 0 {
-            if let Some((name, pos)) = &function.rest {
+            if let Some((name, pos)) = function.rest.as_deref() {
                 if pattern_names.iter().any(|(pattern, _)| pattern == name) {
                     return Err(syntax("duplicate parameter name", *pos));
                 }
@@ -1563,23 +1572,23 @@ impl Compiler<'_> {
             function.params.iter().any(|(param, _)| &**param == name)
                 || function
                     .rest
-                    .as_ref()
+                    .as_deref()
                     .is_some_and(|(rest, _)| &**rest == name)
                 || pattern_names.iter().any(|(pattern, _)| &**pattern == name)
         };
         let mut body_decls = Vec::new();
         let mut vars = Vec::new();
-        collect_var_names(&function.body, &mut vars);
+        collect_var_names(whole_body, &mut vars);
         // A block function is also a `var` unless that would clash with a parameter (Annex
         // B.3.2.1). The implicit `arguments` is not one: like `var arguments`, a block function of
         // that name shares the binding of the arguments object, and replaces it when evaluated.
-        self.annex_b_vars(&function.body, is_strict, &mut vars, |_, name, _| {
+        self.annex_b_vars(whole_body, is_strict, &mut vars, |_, name, _| {
             Ok(is_parameter_name(name))
         })?;
         for (name, pos) in vars {
             body_decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
         }
-        Self::lexical_decls(&function.body[binding_count..], &mut body_decls, true);
+        Self::lexical_decls(&whole_body[binding_count..], &mut body_decls, true);
         if function.self_binding {
             if let Some(name) = &function.name {
                 // Parameters and body declarations shadow the function's own name.
@@ -1638,8 +1647,7 @@ impl Compiler<'_> {
         // A base constructor initializes its fields when it is entered, before its parameters
         // are evaluated (ECMA-262 10.2.2 [[Construct]] step 6.b).
         if has_defaults
-            && function
-                .body
+            && whole_body
                 .iter()
                 .any(|stmt| matches!(stmt, Stmt::Expr(Expr::InitFields)))
         {
@@ -1654,7 +1662,7 @@ impl Compiler<'_> {
         for (index, (name, pos)) in function.params.iter().enumerate().skip(first_tdz) {
             // A default applies only to an undefined argument.
             let argument = 1 + index as u16;
-            if let Some(default) = &function.defaults[index] {
+            if let Some(default) = default_of(index) {
                 self.emit(Instr::LdaUndefined);
                 self.emit(Instr::StrictEq(argument));
                 let skip = self.emit(Instr::JumpIfFalse(0));
@@ -1678,7 +1686,7 @@ impl Compiler<'_> {
             }
         }
         if has_defaults {
-            if let (Some((name, pos)), Some(rest)) = (&function.rest, self.f().rest_reg) {
+            if let (Some((name, pos)), Some(rest)) = (function.rest.as_deref(), self.f().rest_reg) {
                 self.emit(Instr::Ldar(rest));
                 self.store_name(name, *pos, true)?;
             }
@@ -1734,10 +1742,9 @@ impl Compiler<'_> {
         }
         self.f().in_parameters = None;
         self.f().annex_b_scopes = self.f().scopes.len();
-        self.hoist_functions(&function.body)?;
+        self.hoist_functions(whole_body)?;
         // The parameter patterns were bound with the parameters above, so before a generator
         // object exists: an error from them throws to the caller.
-        let body = &function.body[binding_count..];
         if function.is_generator {
             let start = if function.is_async {
                 Instr::AsyncGeneratorStart
@@ -1746,7 +1753,14 @@ impl Compiler<'_> {
             };
             self.emit(start);
         }
-        self.statement_list(body)?;
+        // Nothing asks for the tree again, and the names of the function stay in the cache.
+        let key = core::ptr::from_ref(function) as usize;
+        if let Some(names) = self.free_cache.functions.get_mut(&key) {
+            debug_assert!(!names.compiled, "a function is compiled once");
+            names.compiled = true;
+        }
+        drop(held_body);
+        self.last_statements(function.body.take(), binding_count)?;
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
         if eval_vars {
@@ -1899,6 +1913,19 @@ impl Compiler<'_> {
                 Ok(())
             }),
         }
+    }
+
+    /// [`Self::statement_list`] without the first `skipped` ones for the last use of the tree. Each
+    /// statement is dropped when it is compiled, as its code takes up memory from then on.
+    fn last_statements(&mut self, stmts: Vec<Stmt>, skipped: usize) -> CResult<()> {
+        let dispose = list_dispose(&stmts[skipped..]);
+        let mut stmts = stmts.into_iter().skip(skipped);
+        if dispose == Dispose::None {
+            return stmts.try_for_each(|stmt| self.stmt(&stmt));
+        }
+        self.with_disposal(dispose == Dispose::Async, &mut |this| {
+            stmts.try_for_each(|stmt| this.stmt(&stmt))
+        })
     }
 
     /// Runs `body` with a new `using` record, whose resources are disposed however `body`

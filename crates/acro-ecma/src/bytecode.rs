@@ -881,16 +881,27 @@ impl FunctionSource {
     }
 }
 
+/// The global environment bindings that a script or eval code declares.
+#[derive(Default)]
+pub struct GlobalDeclarations {
+    /// Function names first, then the other `var` names.
+    pub globals: Vec<Atom>,
+    /// How many of `globals` are function names.
+    pub functions: usize,
+    /// Script-scope bindings, in the order of the slots that the compiler gave them, each with
+    /// whether it is `const`.
+    pub lexicals: Vec<(Atom, bool)>,
+}
+
 /// Compiler output before constants are materialised in the heap.
-/// `globals` lists the script's top-level function names, then its other `var` names; the
-/// first `global_functions` of them are functions.
+/// There is one for each function of a script at the end of a compilation, so it is kept small.
 pub struct CodeTemplate {
-    pub instrs: Vec<Instr>,
-    pub constants: Vec<Constant>,
-    pub names: Vec<Atom>,
+    pub instrs: Box<[Instr]>,
+    pub constants: Box<[Constant]>,
+    pub names: Box<[Atom]>,
     /// Indices into the same compilation unit's template list.
-    pub children: Vec<usize>,
-    pub handlers: Vec<Handler>,
+    pub children: Box<[usize]>,
+    pub handlers: Box<[Handler]>,
     pub frame_size: u16,
     pub param_count: u16,
     /// The register that receives the implicit `arguments` object, when the body uses it.
@@ -898,7 +909,7 @@ pub struct CodeTemplate {
     pub rest_reg: Option<u16>,
     pub home_reg: Option<u16>,
     pub new_target_reg: Option<u16>,
-    pub templates: Vec<TemplateSite>,
+    pub templates: Box<[TemplateSite]>,
     pub ic_count: u16,
     pub is_arrow: bool,
     /// A method, getter or setter, which is not a constructor.
@@ -914,11 +925,8 @@ pub struct CodeTemplate {
     pub needs_parent_env: bool,
     pub length: u16,
     pub name: std::rc::Rc<[u16]>,
-    pub globals: Vec<Atom>,
-    pub global_functions: usize,
-    /// The script's top-level lexical names, in the order of the script-scope slots the
-    /// compiler gave them, each with whether it is `const`.
-    pub script_lexicals: Vec<(Atom, bool)>,
+    /// What the code of a script or an eval declares, if anything.
+    pub declared: Option<Box<GlobalDeclarations>>,
     pub extra: Option<Box<CodeExtra>>,
     /// The byte range of the function's source text, when it has one.
     pub source: Option<(u32, u32)>,

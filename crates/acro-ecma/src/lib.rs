@@ -77,7 +77,7 @@ pub use host::{HostCall, HostError, HostFunction, HostHandle, HostValue};
 pub use module::{ModuleLoader, ModuleSource};
 pub use shared_memory::SharedMemory;
 
-use bytecode::{Code, Constant};
+use bytecode::{Code, Constant, GlobalDeclarations};
 use heap::{Heap, Kind};
 use string::number_to_string;
 use value::{ObjRef, Value};
@@ -1173,7 +1173,7 @@ fn register_codes(
             vm.release_code_slots(&slots);
             return Err(heap::Fault::OUT_OF_MEMORY);
         }
-        for constant in template.constants {
+        for constant in template.constants.into_vec() {
             constants.push(match constant {
                 Constant::Number(number) => Value::number(number),
                 Constant::BigInt(number) => Value::small_bigint(number),
@@ -1214,12 +1214,12 @@ fn register_codes(
             slot,
             Code {
                 serial: 0,
-                instrs: template.instrs.into(),
-                names: template.names.into(),
+                instrs: template.instrs,
+                names: template.names,
                 constants: Box::default(),
                 ics: Box::default(),
                 children: children.into_boxed_slice(),
-                handlers: template.handlers.into(),
+                handlers: template.handlers,
                 frame_size: template.frame_size,
                 param_count: template.param_count,
                 frame_entry,
@@ -1227,7 +1227,7 @@ fn register_codes(
                 rest_reg: template.rest_reg,
                 home_reg: template.home_reg,
                 new_target_reg: template.new_target_reg,
-                templates: template.templates.into(),
+                templates: template.templates,
                 is_arrow: template.is_arrow,
                 is_method: template.is_method,
                 is_generator: template.is_generator,
@@ -1260,26 +1260,11 @@ fn register_codes(
     Ok(script)
 }
 
-/// The global environment bindings that a script or eval code declares.
-#[derive(Default)]
-struct GlobalDeclarations {
-    /// Function names first, then the other `var` names.
-    globals: Vec<heap::Atom>,
-    /// How many of `globals` are function names.
-    functions: usize,
-    /// Script-scope bindings, in slot order, each with whether it is `const`.
-    lexicals: Vec<(heap::Atom, bool)>,
-}
-
 /// Takes the global declarations from the template of a compiled script.
 fn take_globals(templates: &mut [Box<bytecode::CodeTemplate>]) -> GlobalDeclarations {
-    templates
-        .first_mut()
-        .map_or_else(GlobalDeclarations::default, |script| GlobalDeclarations {
-            globals: std::mem::take(&mut script.globals),
-            functions: script.global_functions,
-            lexicals: std::mem::take(&mut script.script_lexicals),
-        })
+    let script = templates.first_mut();
+    let declared = script.and_then(|script| script.declared.take());
+    declared.map_or_else(GlobalDeclarations::default, |declared| *declared)
 }
 
 /// The runtime part of GlobalDeclarationInstantiation and EvalDeclarationInstantiation
