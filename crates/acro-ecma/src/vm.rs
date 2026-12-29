@@ -5498,11 +5498,17 @@ impl Vm {
                     // avoiding a full Frame copy on ordinary JS returns.
                     let entry = frame.entry;
                     let construct = frame.construct;
+                    let first = frame.base as usize + 1;
                     if entry || self.frames.len() - 1 <= depth {
                         *acc_slot = acc;
                         return Exit::Return(acc);
                     }
                     self.frames.pop();
+                    // The first argument is still in a register of the caller, which would keep
+                    // it alive, such as a large tree while the script builds the next one.
+                    if let Some(argument) = self.stack.get_mut(first) {
+                        *argument = Value::UNDEFINED;
+                    }
                     if !construct.is_undefined() && acc.as_object().is_none() {
                         acc = construct;
                     }

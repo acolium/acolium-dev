@@ -732,11 +732,15 @@ const ROOT_SHAPE: u32 = 0;
 const DICTIONARY_THRESHOLD: u32 = 64;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;
 /// The bytes in use below which only young collections run.
-const MIN_MAJOR_THRESHOLD: usize = 512 * 1024;
+const MIN_MAJOR_THRESHOLD: usize = 160 * 1024;
 /// The least that is allocated between two collections.
 const MIN_YOUNG_BYTES: usize = 64 * 1024;
 /// The part of the live bytes that is allocated between two collections, if that is more.
 const YOUNG_SHARE: usize = 3;
+/// The size from which on a heap in which little dies may double before the next full collection.
+const GROWING_BYTES: usize = 1024 * 1024;
+/// The size from which on an arena grows in steps of a quarter rather than half of it.
+const LARGE_ARENA_BYTES: usize = 128 * 1024;
 /// Buffers keep this much of their arena over a collection.
 const KEPT_BUFFER_BYTES: usize = 512 * 1024;
 
@@ -2166,7 +2170,14 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
             .and_then(|bytes| used.checked_add(bytes))
             .is_some_and(|total| total <= limit)
     };
-    let mut target = needed.max(before.saturating_add(before / 2)).max(8);
+    // The allocator moves the pages of a large allocation rather than its bytes, so that smaller
+    // steps are cheap there, and they leave less room unused.
+    let step = if before.saturating_mul(size) < LARGE_ARENA_BYTES {
+        before / 2
+    } else {
+        before / 4
+    };
+    let mut target = needed.max(before.saturating_add(step)).max(8);
     if !fits(target) {
         if !fits(needed) {
             return Err(Fault::OUT_OF_MEMORY);
@@ -5111,9 +5122,11 @@ impl Heap {
         // Near the limit the triggers stay halfway between the live bytes and the limit, so that
         // garbage is collected before an allocation fails, yet never at every safepoint.
         let most = live.midpoint(self.limit);
-        // A heap in which little dies is growing, and to look often would find little again.
-        // Near the limit there is no room for that.
-        let growing = matches!(result, Ok(Some(_))) && many && live < self.limit / 8;
+        // A large heap in which little dies is growing, and to look often would find little again.
+        // A small one is looked at soon, and near the limit there is no room for more.
+        let growing = matches!(result, Ok(Some(_)))
+            && many
+            && (GROWING_BYTES..self.limit / 8).contains(&live);
         if !young || result.is_err() {
             let more = if growing { live } else { live / 2 };
             self.major_threshold = live.saturating_add(more).max(MIN_MAJOR_THRESHOLD).min(most);
