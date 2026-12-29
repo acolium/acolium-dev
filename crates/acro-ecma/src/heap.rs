@@ -3679,6 +3679,29 @@ impl Heap {
         Ok(())
     }
 
+    /// Adds holes to the elements of an array with room for them until it has `len`.
+    pub(crate) fn append_holes(&mut self, handle: ObjRef, len: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if len <= object.elem_len {
+            return Ok(());
+        }
+        self.elems
+            .get_mut((object.elems + object.elem_len) as usize..(object.elems + len) as usize)
+            .ok_or(Fault::Internal("element out of range"))?
+            .fill(Value::HOLE);
+        self.object_mut(handle)?.elem_len = len;
+        Ok(())
+    }
+
+    /// How many properties are in the dictionary of an object, 0 if it has none.
+    pub(crate) fn dictionary_len(&self, object: &Object) -> usize {
+        if object.shape & DICT_FLAG == 0 {
+            return 0;
+        }
+        let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize);
+        dict.map_or(0, Dict::live)
+    }
+
     /// Makes `count` times `value` the elements of a private array.
     pub(crate) fn fill_cells(
         &mut self,

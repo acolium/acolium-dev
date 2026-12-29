@@ -2081,6 +2081,50 @@ impl Vm {
         Ok(())
     }
 
+    /// Moves the indices among the named properties of an array to its elements once these take
+    /// less memory, as when an array is filled from its end. A named property takes more than the
+    /// eight elements that each of them pays for here.
+    fn pack_indices(&mut self, array: ObjRef) -> VmResult<()> {
+        const LEAST: usize = 256;
+        let record = *self.heap.object(array)?;
+        let count = self.heap.dictionary_len(&record);
+        // Only at a power of two, so that an array which has to stay as it is costs little.
+        if count < LEAST || !count.is_power_of_two() {
+            return Ok(());
+        }
+        let length = self.array_length_of(&record);
+        if length as usize > 8 * count {
+            return Ok(());
+        }
+        self.charge_native_work(count as u64)?;
+        let mut named = self.heap.own_named(&record)?;
+        named.retain(|&(atom, _)| self.array_index_of(atom).is_some());
+        if named
+            .iter()
+            .any(|&(_, attrs)| attrs != crate::heap::ATTR_DEFAULT)
+        {
+            return Ok(());
+        }
+        // Without the memory for it, the array stays as it is.
+        if self.heap.reserve_element_capacity(array, length).is_err() {
+            return Ok(());
+        }
+        self.heap.append_holes(array, length)?;
+        // From the last one, whose place in the dictionary is free at once.
+        for &(atom, _) in named.iter().rev() {
+            let record = self.heap.object(array)?;
+            let (Some(index), Some(slot)) =
+                (self.array_index_of(atom), self.heap.own_slot(record, atom))
+            else {
+                continue;
+            };
+            let value = self.heap.slot_value(record, slot)?;
+            self.heap.set_element(array, index, value)?;
+            self.heap.remove_property(array, atom)?;
+        }
+        Ok(())
+    }
+
     /// [[OwnPropertyKeys]]: element indices ascending, then the string keys in insertion order,
     /// then the symbol keys. An array's `length` is its first string key. A proxy's keys come
     /// from its trap, without any [[GetOwnProperty]] calls.
@@ -3576,6 +3620,7 @@ impl Vm {
                     let stored = self.put_named(target, atom, value, None)?;
                     if stored && matches!(record.kind, Kind::Array) {
                         self.note_array_index(object, index)?;
+                        self.pack_indices(object)?;
                     }
                     return Ok(stored);
                 }
