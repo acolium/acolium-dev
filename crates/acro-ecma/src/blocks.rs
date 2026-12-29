@@ -41,6 +41,7 @@ pub(crate) struct Blocks {
     spare_bytes: usize,
     /// The bytes that buffers got since the last collection.
     new_bytes: usize,
+    credit: usize,
 }
 
 impl Blocks {
@@ -58,9 +59,15 @@ impl Blocks {
         self.new_bytes
     }
 
-    /// Takes the blocks that exist as those from before the last collection.
-    pub(crate) fn age(&mut self) {
+    /// Takes the blocks that exist as those from before the last collection. The next one can wait
+    /// for `credit` bytes more.
+    pub(crate) fn age(&mut self, credit: usize) {
         self.new_bytes = 0;
+        self.credit = credit;
+    }
+
+    pub(crate) fn credit(&self) -> usize {
+        self.credit
     }
 
     /// The bytes that a block of `count` words adds, of which there are none if one is left over.

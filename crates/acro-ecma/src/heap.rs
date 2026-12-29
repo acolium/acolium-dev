@@ -2347,7 +2347,10 @@ impl Heap {
 
     #[inline(never)]
     fn is_live_above_threshold(&self) -> bool {
-        self.live_bytes() > self.gc_threshold || self.used_bytes() > self.full_threshold
+        // Another buffer costs less memory than a collection for each one costs time.
+        let new = (self.blocks.new_bytes() / 2).min(MIN_YOUNG_BYTES);
+        let more = new.max(self.blocks.credit());
+        self.live_bytes() > self.gc_threshold.saturating_add(more) || self.used_bytes() > self.full_threshold
     }
 
     /// Reserved bytes of the arenas that no entry uses.
@@ -5177,14 +5180,14 @@ impl Heap {
             self.full_waits = false;
         }
         self.live_after_collection = live;
-        self.blocks.age();
         let room = if growing { live } else { live / YOUNG_SHARE };
         self.gc_threshold = live
             .saturating_add(room.max(MIN_YOUNG_BYTES))
             .min(self.major_threshold.max(live + MIN_YOUNG_BYTES))
-            // Spare blocks take up memory in any case, so there is time until they are in use.
-            .max(live + self.blocks.spare_bytes())
             .min(most);
+        // Spare blocks take up memory in any case, so there is time until they are in use.
+        let in_use = live.saturating_add(self.blocks.spare_bytes()).min(most);
+        self.blocks.age(in_use.saturating_sub(self.gc_threshold));
         self.full_threshold = self.used_bytes().midpoint(self.limit);
         result.map(|spared| match spared {
             Some(_) => Collected::Nothing,
