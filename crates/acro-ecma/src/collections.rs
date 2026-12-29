@@ -1,9 +1,10 @@
 //! Map, Set, WeakMap and WeakSet. A collection is an ordinary object whose private `COLLECTION`
 //! slot holds a store array: element 0 is the entries array, 1 the buckets, 2 the live count, 3 the
-//! entry count and 4 the kind. An entry is the key, the value, which a Set goes without, and the
-//! next entry in the bucket chain. A deleted entry keeps its place with a hole key, so that the
-//! index of an iterator stays valid, until there are so many that the live entries move to new
-//! arrays. An iterator holds the entries array it walks. When that is replaced, it is cut down to
+//! entry count, 4 the kind and 5 the number of deleted entries that a Map or Set starts with, which
+//! a new iterator skips. An entry is the key, the value, which a Set goes without, and the next
+//! entry in the bucket chain. A deleted entry keeps its place with a hole key, so that the index of
+//! an iterator stays valid, until there are so many that the live entries move to new arrays. An
+//! iterator holds the entries array it walks. When that is replaced, it is cut down to
 //! the array that replaced it, where the link of the first entry was, and a bit for each entry
 //! that moved, from which the iterator works out its new index. A key's hash comes from the key
 //! itself: a string by its content, a number by its bits, and an object by a hidden identity
@@ -26,6 +27,7 @@ const BUCKETS: u32 = 1;
 const LIVE: u32 = 2;
 const COUNT: u32 = 3;
 const KIND: u32 = 4;
+const FIRST: u32 = 5;
 
 /// The chain head of an empty bucket.
 const NONE: f64 = -1.0;
@@ -81,12 +83,14 @@ struct Table {
     live: u32,
     count: u32,
     kind: u32,
+    /// No entry before this one is live.
+    first: u32,
 }
 
 impl Table {
     fn of(vm: &Vm, store: ObjRef) -> VmResult<Self> {
         let cells = vm.heap.elements_from(vm.heap.object(store)?, 0)?;
-        let &[entries, buckets, live, count, kind] = cells else {
+        let &[entries, buckets, live, count, kind, first] = cells else {
             return Err(Exn(&Failure::Internal("collection store")));
         };
         let number = |value: Value| value.as_number().unwrap_or(0.0) as u32;
@@ -97,6 +101,7 @@ impl Table {
                 live: number(live),
                 count: number(count),
                 kind: number(kind),
+                first: number(first),
             }),
             _ => Err(Exn(&Failure::Internal("collection store"))),
         }
@@ -275,12 +280,13 @@ fn new_store(vm: &mut Vm, kind: u32) -> VmResult<ObjRef> {
     let entries = new_entries(vm, kind, 0)?;
     let buckets = new_buckets(vm, INITIAL_BUCKETS)?;
     let store = new_array(vm)?;
-    vm.heap.reserve_element_capacity(store, KIND + 1)?;
+    vm.heap.reserve_element_capacity(store, FIRST + 1)?;
     put(vm, store, ENTRIES, Value::object(entries))?;
     put(vm, store, BUCKETS, Value::object(buckets))?;
     put(vm, store, LIVE, Value::number(0.0))?;
     put(vm, store, COUNT, Value::number(0.0))?;
     put(vm, store, KIND, Value::number(f64::from(kind)))?;
+    put(vm, store, FIRST, Value::number(0.0))?;
     Ok(store)
 }
 
@@ -369,6 +375,7 @@ fn replace(
     put(vm, store, ENTRIES, Value::object(entries))?;
     put(vm, store, BUCKETS, Value::object(buckets))?;
     put(vm, store, LIVE, Value::number(f64::from(count)))?;
+    put(vm, store, FIRST, Value::number(0.0))?;
     put(vm, store, COUNT, Value::number(f64::from(count)))
 }
 
@@ -487,8 +494,19 @@ fn remove(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<bool> {
     }
     table.live = table.live.saturating_sub(1);
     put(vm, store, LIVE, Value::number(f64::from(table.live)))?;
-    if table.count >= FEW_ENTRIES && table.live <= table.count / 4 && !table.is_weak() {
+    if table.is_weak() {
+        return Ok(true);
+    }
+    if table.count >= FEW_ENTRIES && table.live <= table.count / 4 {
         compact(vm, store, &table)?;
+    } else if index == table.first {
+        // The walk goes on where the last one ended, so that it passes each entry once however
+        // often the oldest one is removed.
+        let stride = table.stride() as usize;
+        let cells = vm.heap.elements_from(vm.heap.object(table.entries)?, 0)?;
+        let rest = cells.chunks_exact(stride).skip(index as usize);
+        let deleted = rest.take_while(|entry| entry[0].is_hole()).count() as u32;
+        put(vm, store, FIRST, Value::number(f64::from(index + deleted)))?;
     }
     Ok(true)
 }
@@ -795,7 +813,13 @@ pub(crate) fn iterator(
     } else {
         OVER_MAP
     };
-    crate::builtins::new_iterator(vm, proto, Value::object(table.entries), over + iter_kind)
+    let target = Value::object(table.entries);
+    let iterator = crate::builtins::new_iterator(vm, proto, target, over + iter_kind)?;
+    if let (Some(iterator), 1..) = (iterator.as_object(), table.first) {
+        let first = Value::number(f64::from(table.first));
+        vm.heap.set_slot_value(iterator, 1, first)?;
+    }
+    Ok(iterator)
 }
 
 /// The next() of a Map or Set iterator. Its target is cleared once the walk is over.

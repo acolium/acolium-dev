@@ -91,3 +91,55 @@ fn churn_stays_small() {
     let text = runtime.eval(source).map(|value| value.to_js_string());
     assert_eq!(text.as_deref().ok(), Some("100 0 99900"), "{text:?}");
 }
+
+/// A cache that drops its oldest entry for each new one. If every new iterator passed the entries
+/// removed before, this would look at billions of them.
+#[test]
+fn the_oldest_entry_is_found_at_once() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.set_deadline(Some(
+        std::time::Instant::now() + std::time::Duration::from_secs(30),
+    ));
+    let source = "const map = new Map(), set = new Set(), size = 50000;
+        for (let i = 0; i < size; i++) { map.set(i, i); set.add(i); }
+        const paused = map.keys(); paused.next();
+        let sum = 0;
+        for (let i = size; i < 3 * size; i++) {
+            map.set(i, i); set.add(i);
+            const oldest = map.keys().next().value;
+            for (const key of set) { sum += oldest - key; set.delete(key); break; }
+            map.delete(oldest);
+        }
+        [sum, map.size, set.size, [...map.keys()][0], [...set][0], paused.next().value].join(' ')";
+    let text = runtime.eval(source).map(|value| value.to_js_string());
+    let expected = "0 50000 50000 100000 100000 100000";
+    assert_eq!(text.as_deref().ok(), Some(expected), "{text:?}");
+}
+
+/// Entries leave from the start, the middle and all at once, and come back, against a plain list.
+#[test]
+fn new_iterators_start_at_the_first_live_entry() {
+    check(
+        "let seed = 7, bad = '';
+        const next = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+        const map = new Map(), set = new Set();
+        let list = [], serial = 0;
+        for (let step = 0; step < 6000 && !bad; step++) {
+            const what = next(100);
+            if (what < 45 || !list.length) {
+                list.push(++serial); map.set(serial, -serial); set.add(serial);
+            } else if (what < 99) {
+                const at = what < 80 ? 0 : next(list.length);
+                const [key] = list.splice(at, 1);
+                map.delete(key); set.delete(key);
+                if (what % 7 === 0) { list.push(key); map.set(key, -key); set.add(key); }
+            } else if (next(8) === 0) { list = []; map.clear(); set.clear(); }
+            const first = list[0];
+            if (map.keys().next().value !== first || set.values().next().value !== first
+                || map.values().next().value !== (first && -first)) bad = 'first ' + step;
+            if (step % 50 === 0 && ([...map.keys()].join() !== list.join()
+                || [...set].join() !== list.join())) bad = 'all ' + step;
+        }
+        bad || 'ok'",
+    );
+}
