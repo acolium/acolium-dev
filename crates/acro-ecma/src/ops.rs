@@ -1547,6 +1547,26 @@ impl Vm {
         self.get_named_from(target, start, atom, site)
     }
 
+    /// The value in `slot` of an object, which is its property `key`. A built-in method that is
+    /// read for the first time becomes a function here. What reads slots in another way either
+    /// knows that it has been read before or treats [`Value::lazy_native`] as that function.
+    #[inline]
+    pub(crate) fn own_value(
+        &mut self,
+        object: ObjRef,
+        record: &Object,
+        slot: u32,
+        key: Atom,
+    ) -> VmResult<Value> {
+        let value = self.heap.slot_value(record, slot)?;
+        if value.is_lazy_native() {
+            let made = crate::builtins::make_lazy_native(self, value, key)?;
+            self.heap.set_slot_value(object, slot, made)?;
+            return Ok(made);
+        }
+        Ok(value)
+    }
+
     /// The walk behind [[Get]], from `start` through its prototypes. `target` is the receiver that
     /// accessors see.
     pub(crate) fn get_named_from(
@@ -1576,7 +1596,7 @@ impl Vm {
                 .own_property(&record, atom)
                 .filter(|_| !virtual_length)
             {
-                let value = self.heap.slot_value(&record, slot)?;
+                let value = self.own_value(current, &record, slot, atom)?;
                 if attrs & ATTR_ACCESSOR != 0 {
                     let Some(getter) = self.accessor_functions(value)?.0 else {
                         return Ok(Value::UNDEFINED);
@@ -2450,7 +2470,7 @@ impl Vm {
             self.heap.add_property_with(target, key, value, flags)?;
             return Ok(true);
         };
-        let current = self.heap.slot_value(&record, slot)?;
+        let current = self.own_value(target, &record, slot, key)?;
         let current_accessor = attrs & ATTR_ACCESSOR != 0;
         let enumerable = attrs & ATTR_ENUMERABLE != 0;
         let configurable = attrs & ATTR_CONFIGURABLE != 0;

@@ -2004,6 +2004,14 @@ impl<'h> Builder<'h> {
         get: Native,
         set: Option<Native>,
     ) -> Result<(), Fault> {
+        if self.realm == 0 && set.is_none() {
+            return self.heap.add_lazy_method(
+                target,
+                key,
+                Value::lazy_native(get as u16, true),
+                ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+            );
+        }
         let function = self.native(get)?;
         self.function_properties(function, &format!("get {name}"), native_length(get))?;
         let setter = match set {
@@ -2050,6 +2058,14 @@ impl<'h> Builder<'h> {
         id: Native,
         attributes: u8,
     ) -> Result<(), Fault> {
+        if self.realm == 0 {
+            return self.heap.add_lazy_method(
+                target,
+                symbol,
+                Value::lazy_native(id as u16, false),
+                attributes,
+            );
+        }
         let function = self.native(id)?;
         self.function_properties(function, name, native_length(id))?;
         self.heap
@@ -2093,7 +2109,23 @@ impl<'h> Builder<'h> {
         Ok(())
     }
 
-    fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
+    /// Defines a built-in method that is made when it is first read. Methods of other realms than
+    /// the first are made at once, because a realm lives as long as one of its functions.
+    fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<(), Fault> {
+        if self.realm != 0 {
+            return self.function(target, name, id).map(|_| ());
+        }
+        let key = self.intern_property_name(name)?;
+        self.heap.add_lazy_method(
+            target,
+            key,
+            Value::lazy_native(id as u16, false),
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )
+    }
+
+    /// Defines a built-in method and returns its function.
+    fn function(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
         let function = self.native(id)?;
         self.define(target, name, Value::object(function))?;
         self.function_properties(function, name, native_length(id))?;
@@ -2168,7 +2200,7 @@ impl<'h> Builder<'h> {
         id: Native,
         proto: ObjRef,
     ) -> Result<ObjRef, Fault> {
-        let constructor = self.method(global, name, id)?;
+        let constructor = self.function(global, name, id)?;
         self.heap
             .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
         self.heap.add_property_with(
@@ -2179,6 +2211,39 @@ impl<'h> Builder<'h> {
         )?;
         Ok(constructor)
     }
+}
+
+/// The function, or the accessor with it, of a built-in method of the first realm that is read for
+/// the first time. It is named after its property, as functions with other names are made at once.
+#[cold]
+#[inline(never)]
+pub(crate) fn make_lazy_native(vm: &mut Vm, lazy: Value, key: Atom) -> VmResult<Value> {
+    let native = lazy
+        .as_lazy_native()
+        .and_then(|(id, getter)| Some((*ALL.get(usize::from(id))?, getter)));
+    let (native, getter) = native.ok_or(Exn(&Failure::Internal("bad built-in method")))?;
+    let mut name = vm.heap.atoms.name(key).map(JsStr::to_rust_string);
+    if vm.heap.atoms.is_symbol(key) {
+        name = name.map(|name| format!("[{name}]"));
+    }
+    let name = name.unwrap_or_default();
+    let function_proto = vm.translate_intrinsic(vm.realm.function_proto, vm.realm_id, 0);
+    let mut b = Builder {
+        function_proto,
+        realm: 0,
+        ..Builder::of_current_realm(vm)
+    };
+    let function = b.native(native)?;
+    if !getter {
+        b.function_properties(function, &name, native_length(native))?;
+        return Ok(Value::object(function));
+    }
+    b.function_properties(function, &format!("get {name}"), native_length(native))?;
+    let kind = Kind::Accessor {
+        get: function.0,
+        set: NO_OBJECT,
+    };
+    Ok(Value::object(b.heap.alloc_object(Value::NULL, kind)?))
 }
 
 /// Date.prototype.toTemporalInstant, which only a realm with Temporal has.
@@ -2434,7 +2499,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         "[Symbol.iterator]",
         Native::IteratorSelf,
     )?;
-    let iterator_ctor = b.method(global, "Iterator", Native::IteratorCtor)?;
+    let iterator_ctor = b.function(global, "Iterator", Native::IteratorCtor)?;
     b.define_with(iterator_ctor, "prototype", Value::object(iterator_proto), 0)?;
     b.method(iterator_ctor, "from", Native::IteratorFrom)?;
     b.method(iterator_ctor, "concat", Native::IteratorConcat)?;
@@ -2663,7 +2728,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(date_proto, "toDateString", Native::DateToDateString)?;
     b.method(date_proto, "toTimeString", Native::DateToTimeString)?;
     b.method(date_proto, "toISOString", Native::DateToIsoString)?;
-    let to_utc_string = b.method(date_proto, "toUTCString", Native::DateToUtcString)?;
+    let to_utc_string = b.function(date_proto, "toUTCString", Native::DateToUtcString)?;
     b.method(date_proto, "toJSON", Native::DateToJson)?;
     b.method(date_proto, "toLocaleString", Native::DateToLocaleString)?;
     b.method(
@@ -2807,7 +2872,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         tag,
         ATTR_CONFIGURABLE,
     )?;
-    let values = b.method(array_proto, "values", Native::ArrayValues)?;
+    let values = b.function(array_proto, "values", Native::ArrayValues)?;
     b.heap.add_property_with(
         array_proto,
         names::ITERATOR,
@@ -2983,7 +3048,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     )?;
     b.method(disposable_stack_proto, "use", Native::DisposableStackUse)?;
     b.method(disposable_stack_proto, "move", Native::DisposableStackMove)?;
-    let dispose = b.method(
+    let dispose = b.function(
         disposable_stack_proto,
         "dispose",
         Native::DisposableStackDispose,
@@ -3035,7 +3100,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         "move",
         Native::AsyncDisposableStackMove,
     )?;
-    let dispose_async = b.method(
+    let dispose_async = b.function(
         async_disposable_stack_proto,
         "disposeAsync",
         Native::AsyncDisposableStackDisposeAsync,
@@ -3107,7 +3172,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(array_proto, "pop", Native::ArrayPop)?;
     b.method(array_proto, "join", Native::ArrayJoin)?;
     b.method(array_proto, "toLocaleString", Native::ArrayToLocaleString)?;
-    let proxy_ctor = b.method(global, "Proxy", Native::ProxyCtor)?;
+    let proxy_ctor = b.function(global, "Proxy", Native::ProxyCtor)?;
     b.method(proxy_ctor, "revocable", Native::ProxyRevocable)?;
     b.method(array_proto, "indexOf", Native::ArrayIndexOf)?;
     b.method(array_proto, "includes", Native::ArrayIncludes)?;
@@ -3142,7 +3207,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(array_ctor, "of", Native::ArrayOf)?;
     b.method(array_ctor, "fromAsync", Native::ArrayFromAsync)?;
     // Array.prototype.toString looks up the current `join` method on each call.
-    let array_to_string = b.method(array_proto, "toString", Native::ArrayToString)?;
+    let array_to_string = b.function(array_proto, "toString", Native::ArrayToString)?;
 
     let mut error_ctor: Option<ObjRef> = None;
     for (name, id, proto) in [
@@ -3224,7 +3289,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(map_proto, "forEach", Native::MapForEach)?;
     b.method(map_proto, "keys", Native::MapKeys)?;
     b.method(map_proto, "values", Native::MapValues)?;
-    let map_entries = b.method(map_proto, "entries", Native::MapEntries)?;
+    let map_entries = b.function(map_proto, "entries", Native::MapEntries)?;
     b.heap.add_property_with(
         map_proto,
         names::ITERATOR,
@@ -3264,7 +3329,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     )?;
     b.method(set_proto, "clear", Native::SetClear)?;
     b.method(set_proto, "forEach", Native::SetForEach)?;
-    let set_values = b.method(set_proto, "values", Native::SetValues)?;
+    let set_values = b.function(set_proto, "values", Native::SetValues)?;
     let keys_name = b.heap.intern_str("keys")?;
     b.heap.add_property_with(
         set_proto,
@@ -3603,15 +3668,15 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     )?;
     b.method(typed_array_proto, "toSorted", Native::TypedArrayToSorted)?;
     b.method(typed_array_proto, "with", Native::TypedArrayWith)?;
-    let typed_values = b.method(typed_array_proto, "values", Native::TypedArrayValues)?;
+    let typed_values = b.function(typed_array_proto, "values", Native::TypedArrayValues)?;
     b.heap.add_property_with(
         typed_array_proto,
         names::ITERATOR,
         Value::object(typed_values),
         ATTR_WRITABLE | ATTR_CONFIGURABLE,
     )?;
-    let typed_keys = b.method(typed_array_proto, "keys", Native::TypedArrayKeys)?;
-    let typed_entries = b.method(typed_array_proto, "entries", Native::TypedArrayEntries)?;
+    let typed_keys = b.function(typed_array_proto, "keys", Native::TypedArrayKeys)?;
+    let typed_entries = b.function(typed_array_proto, "entries", Native::TypedArrayEntries)?;
     let _ = (typed_keys, typed_entries);
     b.heap.add_property_with(
         typed_array_proto,
@@ -3742,8 +3807,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(string_proto, "toString", Native::StringToString)?;
     b.method(string_proto, "valueOf", Native::StringToString)?;
     b.method(string_proto, "trim", Native::StringTrim)?;
-    let trim_start = b.method(string_proto, "trimStart", Native::StringTrimStart)?;
-    let trim_end = b.method(string_proto, "trimEnd", Native::StringTrimEnd)?;
+    let trim_start = b.function(string_proto, "trimStart", Native::StringTrimStart)?;
+    let trim_end = b.function(string_proto, "trimEnd", Native::StringTrimEnd)?;
     // Annex B.2.2: the legacy names are the same function objects (B.2.2.15, B.2.2.16).
     b.define(string_proto, "trimLeft", Value::object(trim_start))?;
     b.define(string_proto, "trimRight", Value::object(trim_end))?;
@@ -3868,8 +3933,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.constant(global, "Infinity", Value::number(f64::INFINITY))?;
     b.constant(global, "undefined", Value::UNDEFINED)?;
     b.method(global, "eval", Native::GlobalEval)?;
-    let parse_int = b.method(global, "parseInt", Native::GlobalParseInt)?;
-    let parse_float = b.method(global, "parseFloat", Native::GlobalParseFloat)?;
+    let parse_int = b.function(global, "parseInt", Native::GlobalParseInt)?;
+    let parse_float = b.function(global, "parseFloat", Native::GlobalParseFloat)?;
     b.define(number_ctor, "parseInt", Value::object(parse_int))?;
     b.define(number_ctor, "parseFloat", Value::object(parse_float))?;
     b.constructor(global, "Boolean", Native::BooleanCtor, boolean_proto)?;
@@ -7256,7 +7321,7 @@ pub(crate) fn own_descriptor(
                 }
                 return Ok(None);
             };
-            let value = vm.heap.slot_value(&record, slot)?;
+            let value = vm.own_value(target, &record, slot, atom)?;
             if attrs & ATTR_ACCESSOR != 0 {
                 let (get, set) = vm.accessor_functions(value)?;
                 return Ok(Some(PropertyDescriptor {
@@ -7850,6 +7915,9 @@ pub(crate) fn is_native(id: u16, native: Native) -> bool {
 
 /// Whether `value` is the built-in function `native`.
 pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
+    if let Some((id, _)) = value.as_lazy_native() {
+        return id == native as u16;
+    }
     let Some(object) = value.as_object() else {
         return false;
     };

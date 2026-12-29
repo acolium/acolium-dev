@@ -2854,6 +2854,28 @@ impl Heap {
         self.far_keys = [const { Cell::new(FarKey::NONE) }; 64];
     }
 
+    /// Adds a shape that extends `shape`, for which there is room.
+    fn push_shape(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
+        let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
+        let created = Shape {
+            parent: shape,
+            key,
+            count,
+            attrs,
+            transitions: Transitions::None,
+        };
+        if let Some(free) = self.free_shapes.pop() {
+            *self
+                .shapes
+                .get_mut(free as usize)
+                .ok_or(Fault(&Failure::Internal("bad free shape")))? = created;
+            return Ok(free);
+        }
+        let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
+        self.shapes.push(created);
+        Ok(next)
+    }
+
     fn shape_transition(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
         let transition_key = shape_transition_key(key, attrs);
         let existing = match &self
@@ -2893,28 +2915,7 @@ impl Heap {
         if self.free_shapes.is_empty() {
             self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
         }
-        let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
-        let created = Shape {
-            parent: shape,
-            key,
-            count,
-            attrs,
-            transitions: Transitions::None,
-        };
-        let next = match self.free_shapes.pop() {
-            Some(free) => {
-                *self
-                    .shapes
-                    .get_mut(free as usize)
-                    .ok_or(Fault(&Failure::Internal("bad free shape")))? = created;
-                free
-            }
-            None => {
-                let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
-                self.shapes.push(created);
-                next
-            }
-        };
+        let next = self.push_shape(shape, key, attrs)?;
         let node = self
             .shapes
             .get_mut(shape as usize)
@@ -3629,6 +3630,33 @@ impl Heap {
         }
         self.set_slot_value(handle, count, value)?;
         Ok((object.shape, count))
+    }
+
+    /// Adds a built-in method as [`Value::lazy_native`]. The object gets a shape that no other
+    /// object can have, so a place that an inline cache knows for the shape has been read before
+    /// and holds the function.
+    pub(crate) fn add_lazy_method(
+        &mut self,
+        handle: ObjRef,
+        key: Atom,
+        method: Value,
+        attrs: u8,
+    ) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let count = self.slot_count(&object);
+        if object.shape & DICT_FLAG != 0 || count >= DICTIONARY_THRESHOLD {
+            return self
+                .add_property_with(handle, key, method, attrs)
+                .map(|_| ());
+        }
+        self.note_restriction(&object, key, attrs);
+        self.ensure_slot_capacity(handle, count + 1)?;
+        if self.free_shapes.is_empty() {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.shapes, 1, used, self.limit)?;
+        }
+        self.object_mut(handle)?.shape = self.push_shape(object.shape, key, attrs)?;
+        self.set_slot_value(handle, count, method)
     }
 
     /// Applies a cached add-property transition. The result is `false`, with nothing changed, if
