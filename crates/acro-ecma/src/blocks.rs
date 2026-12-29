@@ -1,25 +1,34 @@
 //! The bytes of large ArrayBuffers. Each has an allocation of its own, so a collection never moves
 //! it and an arena never grows by it. Smaller ones are runs in the heap's arena of words.
 
-use core::ops::Range;
-
 /// The bytes from which on a buffer gets a block.
 pub(crate) const BLOCK_BYTES: u32 = 4096;
 
+/// The words that a write past the ones in use adds at least, if the buffer has them.
+const ADDED_WORDS: usize = 512;
+
 struct Block {
+    /// The first words of the buffer. Those past them are zero, and their memory is not touched
+    /// before something is written there. There is room for all of them.
     words: Vec<u64>,
+    /// The words that the buffer has.
+    count: usize,
     /// The handle of the record that has the block, or `NO_OWNER`.
     owner: u32,
-    /// The words that something may have written to; all others are zero. Only these are cleared
-    /// when the block is used again.
-    written: Range<usize>,
+    /// The first word that something may have written to, so that the ones before it are zero.
+    first_written: usize,
 }
 
 const NO_OWNER: u32 = u32::MAX;
-const NOTHING: Range<usize> = Range {
-    start: usize::MAX,
-    end: 0,
-};
+
+impl Block {
+    /// Has at least `count` words in use, or all.
+    fn extend(&mut self, count: usize) {
+        if count > self.words.len() {
+            self.words.resize(count.min(self.count), 0);
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Blocks {
@@ -73,23 +82,20 @@ impl Blocks {
             let block = self.blocks.get_mut(index as usize)?;
             self.spare_bytes -= block.words.capacity() * 8;
             self.new_bytes += block.words.capacity() * 8;
-            let written = core::mem::replace(&mut block.written, NOTHING);
-            let end = written.end.min(block.words.len());
-            if let Some(words) = block.words.get_mut(written.start..end) {
-                words.fill(0);
-            }
-            block.words.resize(count, 0);
+            block.words.truncate(block.first_written.min(count));
+            block.first_written = usize::MAX;
+            block.count = count;
             block.owner = owner;
             return Some(index);
         }
         let mut words = Vec::new();
         words.try_reserve_exact(count).ok()?;
-        words.resize(count, 0);
         let bytes = words.capacity() * 8;
         let block = Block {
             words,
+            count,
             owner,
-            written: NOTHING,
+            first_written: usize::MAX,
         };
         let index = match self.free.pop() {
             Some(index) => {
@@ -137,10 +143,12 @@ impl Blocks {
                 .ok()?;
             self.bytes += (block.words.capacity() - before) * 8;
         }
-        block.words.resize(count, 0);
+        block.words.truncate(count);
+        block.count = count;
         Some(())
     }
 
+    /// The words up to the last one that was written to, or a few more.
     #[inline]
     pub(crate) fn words(&self, index: u32) -> &[u64] {
         self.blocks
@@ -148,11 +156,48 @@ impl Blocks {
             .map_or(&[], |block| &block.words)
     }
 
-    #[inline]
+    /// All words, for a reader that takes them as a slice.
+    pub(crate) fn all_words(&mut self, index: u32) -> &[u64] {
+        match self.blocks.get_mut(index as usize) {
+            Some(block) => {
+                block.extend(block.count);
+                &block.words
+            }
+            None => &[],
+        }
+    }
+
+    /// Whether a block has `words` words.
+    pub(crate) fn has(&self, index: u32, words: usize) -> bool {
+        let block = self.blocks.get(index as usize);
+        block.is_some_and(|block| words <= block.count)
+    }
+
+    /// Writes `value` to the words from `start` to `end`.
+    pub(crate) fn fill(&mut self, index: u32, start: usize, end: usize, value: u64) {
+        let Some(block) = self.blocks.get_mut(index as usize) else {
+            return;
+        };
+        let end = end.min(block.count);
+        if start >= end {
+            return;
+        }
+        block.extend(start);
+        block.first_written = block.first_written.min(start);
+        if let Some(words) = block.words.get_mut(start..end) {
+            words.fill(value);
+        } else {
+            // This writes the words that were not in use only once.
+            block.words.truncate(start);
+            block.words.resize(end, value);
+        }
+    }
+
     pub(crate) fn words_mut(&mut self, index: u32) -> &mut [u64] {
         match self.blocks.get_mut(index as usize) {
             Some(block) => {
-                block.written = 0..block.words.len();
+                block.extend(block.count);
+                block.first_written = 0;
                 &mut block.words
             }
             None => &mut [],
@@ -163,9 +208,11 @@ impl Blocks {
     #[inline]
     pub(crate) fn word_mut(&mut self, index: u32, at: usize) -> Option<&mut u64> {
         let block = self.blocks.get_mut(index as usize)?;
+        if at >= block.words.len() {
+            block.extend((at + 1).next_multiple_of(ADDED_WORDS));
+        }
         let word = block.words.get_mut(at)?;
-        block.written.start = block.written.start.min(at);
-        block.written.end = block.written.end.max(at + 1);
+        block.first_written = block.first_written.min(at);
         Some(word)
     }
 

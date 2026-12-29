@@ -4505,7 +4505,7 @@ impl Heap {
         start: usize,
         count: usize,
     ) -> HeapResult<[u8; 8]> {
-        let words = self.byte_words(bytes)?;
+        let words = self.used_words(bytes)?;
         let (at, skipped) = (start / 8, start % 8);
         let mut bits = words.get(at).map_or(0, |word| word >> (8 * skipped));
         if skipped + count > 8 {
@@ -4568,12 +4568,12 @@ impl Heap {
 
     #[inline]
     pub(crate) fn word(&self, place: Place) -> Option<u64> {
-        let words = if place.block == NO_OBJECT {
-            self.words.as_slice()
-        } else {
-            self.blocks.words(place.block)
-        };
-        words.get(place.at).copied()
+        if place.block == NO_OBJECT {
+            return self.words.get(place.at).copied();
+        }
+        // The place is one of the buffer, and what a block does not have in use is zero.
+        let word = self.blocks.words(place.block).get(place.at);
+        Some(word.copied().unwrap_or(0))
     }
 
     /// Writes the low `count` bytes of `bits`, which has no others, from the bit `shift` of a word.
@@ -4630,7 +4630,15 @@ impl Heap {
     }
 
     /// The words with the bytes of a buffer, which may have room for a few more.
-    pub(crate) fn byte_words(&self, bytes: ObjRef) -> HeapResult<&[u64]> {
+    pub(crate) fn byte_words(&mut self, bytes: ObjRef) -> HeapResult<&[u64]> {
+        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+            return Ok(self.blocks.all_words(block));
+        }
+        self.used_words(bytes)
+    }
+
+    /// [`Heap::byte_words`] without those at the end of a block that nothing has written to.
+    fn used_words(&self, bytes: ObjRef) -> HeapResult<&[u64]> {
         if let Kind::Block { block, .. } = self.object(bytes)?.kind {
             return Ok(self.blocks.words(block));
         }
@@ -4656,8 +4664,18 @@ impl Heap {
         pattern: u64,
     ) -> HeapResult<()> {
         let end = start + count;
-        let words = self.byte_words_mut(bytes)?;
         let (first, last) = (start.next_multiple_of(8), end / 8 * 8);
+        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+            if first <= last {
+                self.blocks.fill(block, first / 8, last / 8, pattern);
+                let head = pattern.rotate_right(8 * (start % 8) as u32);
+                self.write_bytes(bytes, start, first - start, head.to_le_bytes())?;
+                return self.write_bytes(bytes, last, end - last, pattern.to_le_bytes());
+            }
+            let part = pattern.rotate_right(8 * (start % 8) as u32);
+            return self.write_bytes(bytes, start, count, part.to_le_bytes());
+        }
+        let words = self.byte_words_mut(bytes)?;
         if first <= last {
             if let Some(whole) = words.get_mut(first / 8..last / 8) {
                 whole.fill(pattern);
@@ -4704,8 +4722,14 @@ impl Heap {
         count: usize,
         [source, target]: [Option<u32>; 2],
     ) -> HeapResult<()> {
-        let lens = [self.byte_words(from)?.len(), self.byte_words(to)?.len()];
-        if start + count > 8 * lens[0] || at + count > 8 * lens[1] {
+        let has = |bytes, block: Option<u32>, end: usize| {
+            let words = end.div_ceil(8);
+            Ok::<_, Fault>(match block {
+                Some(block) => self.blocks.has(block, words),
+                None => words <= self.word_run(bytes)?.len(),
+            })
+        };
+        if !has(from, source, start + count)? || !has(to, target, at + count)? {
             return Err(Fault(&Failure::Internal("bytes out of range")));
         }
         match (source, target) {
@@ -4713,12 +4737,16 @@ impl Heap {
                 move_within(self.blocks.words_mut(target), start, at, count);
             }
             (_, Some(target)) => {
+                if let Some(source) = source {
+                    self.blocks.all_words(source);
+                }
                 self.blocks.words_mut(target);
                 let mut words = self.blocks.take(target);
-                copy_across(self.byte_words(from)?, start, &mut words, at, count);
+                copy_across(self.used_words(from)?, start, &mut words, at, count);
                 self.blocks.put(target, words);
             }
             (Some(source), None) => {
+                self.blocks.all_words(source);
                 let words = self.blocks.take(source);
                 let run = self.word_run(to)?;
                 let target = self.words.get_mut(run).unwrap_or_default();

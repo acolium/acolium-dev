@@ -104,3 +104,42 @@ fn copies_between_and_within_blocks_and_small_buffers() {
          bad === 0 ? 'ok' : bad",
     );
 }
+
+#[test]
+fn words_that_nothing_wrote_to_read_as_zero() {
+    let source = r"
+        const out = [];
+        // The second buffer takes the memory of the first one, which is full of other bytes.
+        for (let round = 0; round < 40; round++) {
+            const bytes = new Uint8Array(20000);
+            if (bytes[0] + bytes[9999] + bytes[19999] !== 0) out.push('dirty ' + round);
+            if (bytes.some(byte => byte !== 0)) out.push('dirty run ' + round);
+            bytes.fill(round + 1, 4099, 12345);
+            for (const at of [0, 4098, 12345, 19999]) if (bytes[at] !== 0) out.push('near ' + at);
+            for (const at of [4099, 12344]) if (bytes[at] !== round + 1) out.push('in ' + at);
+            bytes.fill(9);
+        }
+        // A copy, a slice and a view of a part that nothing wrote to.
+        const from = new Uint8Array(16384), to = new Uint8Array(16384).fill(5);
+        from[3] = 1;
+        to.set(from.subarray(0, 9000), 100);
+        out.push(to[99], to[103], to[104], to[9099], to[9100]);
+        const small = new Uint8Array(100).fill(3);
+        small.set(from.subarray(15000, 15050), 10);
+        out.push(small[9], small[10], small[59], small[60]);
+        out.push(new DataView(from.buffer).getFloat64(16376), from.slice(16000).length);
+        from.copyWithin(8000, 0, 8);
+        out.push(from[8003], from[8004], from.lastIndexOf(1), from.indexOf(0, 16383));
+        // Shrinking and growing makes the bytes in between zero again.
+        const buffer = new ArrayBuffer(8192, { maxByteLength: 65536 });
+        const view = new Uint8Array(buffer);
+        view[8191] = view[4095] = 7;
+        buffer.resize(4095);
+        buffer.resize(65536);
+        out.push(view[4094], view[4095], view[8191], view[65535], view.length);
+        view[65535] = 8;
+        out.push(view[65534], view[65535]);
+        const expected = '5,1,0,0,5,3,0,0,3,0,384,1,0,8003,16383,0,0,0,0,65536,0,8';
+        out.join() === expected ? 'ok' : out.join()";
+    assert_script(source);
+}
