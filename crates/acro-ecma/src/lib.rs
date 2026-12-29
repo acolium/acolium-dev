@@ -13,6 +13,7 @@ mod async_generator;
 mod atomics;
 mod bigint;
 mod bigint_builtins;
+mod blocks;
 mod builtins;
 mod bytecode;
 mod collections;

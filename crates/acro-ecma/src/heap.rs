@@ -5,9 +5,10 @@
 //! in runs of one slot slab and their indexed elements in runs of one element slab. A run that
 //! outgrows its capacity is copied to the slab end; the collector reclaims abandoned runs.
 
+use crate::blocks::{BLOCK_BYTES, Blocks};
 use crate::string::{FastMap, JsStr, Text};
 use crate::typed_array::Element;
-use crate::value::{self, ObjRef, StrRef, Value};
+use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::Failure;
 use core::cell::Cell;
 
@@ -824,6 +825,12 @@ pub enum Kind {
     /// element run is in the arena of words instead of that of values. A word holds eight bytes,
     /// little-endian, and those past the last byte are zero.
     Bytes(u32),
+    /// The same for a large ArrayBuffer, whose bytes are the block with this index in
+    /// `Heap::blocks`.
+    Block {
+        len: u32,
+        block: u32,
+    },
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {
         element: u8,
@@ -868,6 +875,13 @@ impl Kind {
             } => [a, b],
             _ => [NO_OBJECT; 2],
         }
+    }
+
+    /// Whether this tells at once that there are no [`Self::handles`], and no value that the record
+    /// itself refers to.
+    #[inline]
+    fn refers_to_nothing(&self) -> bool {
+        matches!(self, Kind::Ordinary | Kind::Array | Kind::Native { .. })
     }
 
     /// The value that the record itself keeps alive.
@@ -1047,6 +1061,67 @@ fn put_bytes(words: &mut [u64], at: usize, count: usize, bits: u64) {
     if let Some(word) = words.get_mut(at / 8) {
         *word = *word & !mask | bits << (8 * (at % 8)) & mask;
     }
+}
+
+/// Copies `count` bytes from byte `start` to byte `at` of the same words. The two may overlap: the
+/// target gets what the source held before.
+fn move_within(words: &mut [u64], start: usize, at: usize, count: usize) {
+    // What the target has in front of its first whole word, those words, and the rest.
+    let head = (at.next_multiple_of(8) - at).min(count);
+    let whole = (count - head) / 8;
+    let tail = head + 8 * whole;
+    let copy = |words: &mut [u64], offset: usize, count: usize| {
+        let bits = bytes_at(words, start + offset);
+        put_bytes(words, at + offset, count, bits);
+    };
+    let middle = |words: &mut [u64]| {
+        let (source, target) = (start + head, (at + head) / 8);
+        if source % 8 == 0 {
+            words.copy_within(source / 8..source / 8 + whole, target);
+        } else if at < start {
+            for index in 0..whole {
+                words[target + index] = bytes_at(words, source + 8 * index);
+            }
+        } else {
+            for index in (0..whole).rev() {
+                words[target + index] = bytes_at(words, source + 8 * index);
+            }
+        }
+    };
+    // A part is read before what overlaps it is written.
+    if at < start {
+        copy(words, 0, head);
+        middle(words);
+        copy(words, tail, count - tail);
+    } else {
+        copy(words, tail, count - tail);
+        middle(words);
+        copy(words, 0, head);
+    }
+}
+
+/// Copies `count` bytes from byte `start` of `source` to byte `at` of `target`.
+fn copy_across(source: &[u64], start: usize, target: &mut [u64], at: usize, count: usize) {
+    let head = (at.next_multiple_of(8) - at).min(count);
+    put_bytes(target, at, head, bytes_at(source, start));
+    let (from, to, whole) = (start + head, (at + head) / 8, (count - head) / 8);
+    let target_words = target.get_mut(to..to + whole).unwrap_or_default();
+    if from % 8 == 0 {
+        if let Some(words) = source.get(from / 8..from / 8 + whole) {
+            target_words.copy_from_slice(words);
+        }
+    } else {
+        for (index, word) in target_words.iter_mut().enumerate() {
+            *word = bytes_at(source, from + 8 * index);
+        }
+    }
+    let done = head + 8 * whole;
+    put_bytes(
+        target,
+        at + done,
+        count - done,
+        bytes_at(source, start + done),
+    );
 }
 
 /// A mask of the low `count` bytes, at most eight.
@@ -1425,6 +1500,13 @@ impl Marker {
     }
 }
 
+/// Where a word of a buffer is: in a block, or for `NO_OBJECT` in the arena of words.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    block: u32,
+    at: usize,
+}
+
 /// The entries from before the last collection that refer to later ones.
 #[derive(Default)]
 struct OldReferences {
@@ -1779,6 +1861,10 @@ impl Runs {
 pub trait Roots {
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value));
 
+    /// Tells that objects with a handle below `first` stay as they are in this collection, so
+    /// that `visit` may leave out what refers to nothing else.
+    fn objects_stay_below(&mut self, _first: u32) {}
+
     /// Forward weak optimization handles after successful compaction. Dead
     /// object indices map to NO_OBJECT, so caches must discard those entries.
     /// These handles must never participate in marking.
@@ -1912,6 +1998,8 @@ pub struct Heap {
     elems: Vec<Value>,
     /// The element runs of `Kind::Bytes` records.
     words: Vec<u64>,
+    /// The bytes of `Kind::Block` records.
+    blocks: Blocks,
     /// The last arrays that were used as queues since the last collection.
     queues: [Queue; Queue::COUNT],
     /// For each code index, the slot run with the `length` and `name` that every closure of the
@@ -2067,6 +2155,7 @@ impl Heap {
             slots: Vec::new(),
             elems: Vec::new(),
             words: Vec::new(),
+            blocks: Blocks::default(),
             queues: [Queue::NONE; Queue::COUNT],
             closure_runs: Vec::new(),
             strings: Vec::new(),
@@ -2166,6 +2255,7 @@ impl Heap {
             + vec_bytes(&self.slots)
             + vec_bytes(&self.elems)
             + vec_bytes(&self.words)
+            + self.blocks.bytes()
             + vec_bytes(&self.closure_runs)
             + vec_bytes(&self.strings)
             + self.string_bytes
@@ -2218,6 +2308,7 @@ impl Heap {
             + spare(&self.slots)
             + spare(&self.elems)
             + spare(&self.words)
+            + self.blocks.spare_bytes()
             + spare(&self.strings)
             + self.spare_name_bytes
     }
@@ -3690,6 +3781,11 @@ impl Heap {
         true
     }
 
+    /// Makes room for `count` properties in all.
+    pub(crate) fn reserve_properties(&mut self, handle: ObjRef, count: u32) -> HeapResult<()> {
+        self.ensure_slot_capacity(handle, count)
+    }
+
     pub(crate) fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
         let object = *self.object(handle)?;
         let count = self.slot_count(&object) as usize;
@@ -4218,7 +4314,7 @@ impl Heap {
 
     pub(crate) fn bytes_len(&self, bytes: ObjRef) -> HeapResult<u32> {
         match self.object(bytes)?.kind {
-            Kind::Bytes(len) => Ok(len),
+            Kind::Bytes(len) | Kind::Block { len, .. } => Ok(len),
             _ => Err(Fault(&Failure::Internal("not a byte store"))),
         }
     }
@@ -4232,7 +4328,34 @@ impl Heap {
             // The rest of the last word has to read as zero if the bytes grow back.
             let rest = (count * 8 - len) as usize;
             self.write_bytes(bytes, len as usize, rest, [0; 8])?;
-        } else {
+        }
+        if let Kind::Block { block, .. } = object.kind {
+            self.allocated = true;
+            self.charge(self.blocks.growth(block, count as usize))?;
+            let before = self.blocks.bytes();
+            let resized = self.blocks.resize(block, count as usize);
+            self.accounted += self.blocks.bytes() - before;
+            self.object_mut(bytes)?.kind = Kind::Block { len, block };
+            return resized.ok_or(Fault::OUT_OF_MEMORY);
+        }
+        if len >= old_len.max(BLOCK_BYTES) {
+            self.allocated = true;
+            self.charge(self.blocks.cost(count as usize))?;
+            let before = self.blocks.bytes();
+            let block = self.blocks.add(bytes.0, count as usize);
+            self.accounted += self.blocks.bytes() - before;
+            let block = block.ok_or(Fault::OUT_OF_MEMORY)?;
+            let run = object.elems as usize..(object.elems + object.elem_len) as usize;
+            if let Some(old) = self.words.get(run).filter(|old| !old.is_empty()) {
+                self.blocks.words_mut(block)[..old.len()].copy_from_slice(old);
+            }
+            let object = self.object_mut(bytes)?;
+            object.elem_len = 0;
+            object.set_elem_cap(0);
+            object.kind = Kind::Block { len, block };
+            return Ok(());
+        }
+        if len >= old_len {
             self.reserve_bytes(bytes, len)?;
             let start = self.object(bytes)?.elems as usize;
             // What the run had room for before may hold old bytes. The rest of it is new, and zero.
@@ -4315,8 +4438,7 @@ impl Heap {
         start: usize,
         count: usize,
     ) -> HeapResult<[u8; 8]> {
-        let run = self.word_run(bytes)?;
-        let words = self.words.get(run).unwrap_or_default();
+        let words = self.byte_words(bytes)?;
         let (at, skipped) = (start / 8, start % 8);
         let mut bits = words.get(at).map_or(0, |word| word >> (8 * skipped));
         if skipped + count > 8 {
@@ -4336,7 +4458,7 @@ impl Heap {
         record: &Object,
         index: u32,
         write: bool,
-    ) -> Option<(Element, usize, usize)> {
+    ) -> Option<(Element, Place, usize)> {
         let Kind::TypedArray { element, buffer } = record.kind else {
             return None;
         };
@@ -4358,9 +4480,11 @@ impl Heap {
             return None;
         };
         // A detached buffer has no block, and `NO_OBJECT` is not in the arena.
-        let block = self.objects.get(block as usize)?;
-        let Kind::Bytes(bytes) = block.kind else {
-            return None;
+        let record = self.objects.get(block as usize)?;
+        let (bytes, block, start) = match record.kind {
+            Kind::Block { len, block } => (len, block, 0),
+            Kind::Bytes(len) => (len, NO_OBJECT, record.elems as usize),
+            _ => return None,
         };
         let element = Element::from_index(element);
         let size = element.size();
@@ -4368,18 +4492,32 @@ impl Heap {
             return None;
         }
         let at = offset + index * size;
-        Some((element, block.elems as usize + at / 8, 8 * (at % 8)))
+        let place = Place {
+            block,
+            at: start + at / 8,
+        };
+        Some((element, place, 8 * (at % 8)))
     }
 
     #[inline]
-    pub(crate) fn word(&self, at: usize) -> Option<u64> {
-        self.words.get(at).copied()
+    pub(crate) fn word(&self, place: Place) -> Option<u64> {
+        let words = if place.block == NO_OBJECT {
+            self.words.as_slice()
+        } else {
+            self.blocks.words(place.block)
+        };
+        words.get(place.at).copied()
     }
 
     /// Writes the low `count` bytes of `bits`, which has no others, from the bit `shift` of a word.
     #[inline]
-    pub(crate) fn set_word(&mut self, at: usize, shift: usize, count: usize, bits: u64) -> bool {
-        let Some(word) = self.words.get_mut(at) else {
+    pub(crate) fn set_word(&mut self, place: Place, shift: usize, count: usize, bits: u64) -> bool {
+        let word = if place.block == NO_OBJECT {
+            self.words.get_mut(place.at)
+        } else {
+            self.blocks.word_mut(place.block, place.at)
+        };
+        let Some(word) = word else {
             return false;
         };
         *word = *word & !(byte_mask(count) << shift) | bits << shift;
@@ -4396,11 +4534,22 @@ impl Heap {
         count: usize,
         raw: [u8; 8],
     ) -> HeapResult<()> {
-        let run = self.word_run(bytes)?;
-        let words = self.words.get_mut(run).unwrap_or_default();
         let (at, skipped) = (start / 8, start % 8);
         let mask = byte_mask(count);
         let bits = u64::from_le_bytes(raw) & mask;
+        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+            if let Some(word) = self.blocks.word_mut(block, at) {
+                *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
+            }
+            if skipped + count > 8 {
+                let shift = 8 * (8 - skipped);
+                if let Some(word) = self.blocks.word_mut(block, at + 1) {
+                    *word = *word & !(mask >> shift) | bits >> shift;
+                }
+            }
+            return Ok(());
+        }
+        let words = self.byte_words_mut(bytes)?;
         if let Some(word) = words.get_mut(at) {
             *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
         }
@@ -4413,14 +4562,19 @@ impl Heap {
         Ok(())
     }
 
-    #[inline]
     /// The words with the bytes of a buffer, which may have room for a few more.
     pub(crate) fn byte_words(&self, bytes: ObjRef) -> HeapResult<&[u64]> {
+        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+            return Ok(self.blocks.words(block));
+        }
         let run = self.word_run(bytes)?;
         Ok(self.words.get(run).unwrap_or_default())
     }
 
     pub(crate) fn byte_words_mut(&mut self, bytes: ObjRef) -> HeapResult<&mut [u64]> {
+        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+            return Ok(self.blocks.words_mut(block));
+        }
         let run = self.word_run(bytes)?;
         Ok(self.words.get_mut(run).unwrap_or_default())
     }
@@ -4459,43 +4613,52 @@ impl Heap {
         at: usize,
         count: usize,
     ) -> HeapResult<()> {
+        let blocks = [self.object(from)?.kind, self.object(to)?.kind].map(|kind| match kind {
+            Kind::Block { block, .. } => Some(block),
+            _ => None,
+        });
+        if blocks != [None, None] {
+            return self.move_block_bytes([from, to], [start, at], count, blocks);
+        }
         let (source, target) = (self.word_run(from)?, self.word_run(to)?);
         if start + count > 8 * source.len() || at + count > 8 * target.len() {
             return Err(Fault(&Failure::Internal("bytes out of range")));
         }
         let (start, at) = (8 * source.start + start, 8 * target.start + at);
-        let words = &mut *self.words;
-        // What the target has in front of its first whole word, those words, and the rest.
-        let head = (at.next_multiple_of(8) - at).min(count);
-        let whole = (count - head) / 8;
-        let tail = head + 8 * whole;
-        let copy = |words: &mut [u64], offset: usize, count: usize| {
-            let bits = bytes_at(words, start + offset);
-            put_bytes(words, at + offset, count, bits);
-        };
-        let middle = |words: &mut [u64]| {
-            let (source, target) = (start + head, (at + head) / 8);
-            if source % 8 == 0 {
-                words.copy_within(source / 8..source / 8 + whole, target);
-            } else if at < start {
-                for index in 0..whole {
-                    words[target + index] = bytes_at(words, source + 8 * index);
-                }
-            } else {
-                for index in (0..whole).rev() {
-                    words[target + index] = bytes_at(words, source + 8 * index);
-                }
+        move_within(&mut self.words, start, at, count);
+        Ok(())
+    }
+
+    /// [`Heap::move_bytes`] where at least one of the two has a block.
+    fn move_block_bytes(
+        &mut self,
+        [from, to]: [ObjRef; 2],
+        [start, at]: [usize; 2],
+        count: usize,
+        [source, target]: [Option<u32>; 2],
+    ) -> HeapResult<()> {
+        let lens = [self.byte_words(from)?.len(), self.byte_words(to)?.len()];
+        if start + count > 8 * lens[0] || at + count > 8 * lens[1] {
+            return Err(Fault(&Failure::Internal("bytes out of range")));
+        }
+        match (source, target) {
+            (Some(source), Some(target)) if source == target => {
+                move_within(self.blocks.words_mut(target), start, at, count);
             }
-        };
-        // A part is read before what overlaps it is written.
-        if at < start {
-            copy(words, 0, head);
-            middle(words);
-            copy(words, tail, count - tail);
-        } else {
-            copy(words, tail, count - tail);
-            middle(words);
-            copy(words, 0, head);
+            (_, Some(target)) => {
+                self.blocks.words_mut(target);
+                let mut words = self.blocks.take(target);
+                copy_across(self.byte_words(from)?, start, &mut words, at, count);
+                self.blocks.put(target, words);
+            }
+            (Some(source), None) => {
+                let words = self.blocks.take(source);
+                let run = self.word_run(to)?;
+                let target = self.words.get_mut(run).unwrap_or_default();
+                copy_across(&words, start, target, at, count);
+                self.blocks.put(source, words);
+            }
+            (None, None) => {}
         }
         Ok(())
     }
@@ -4762,6 +4925,24 @@ impl Heap {
         self.hold(held)
     }
 
+    /// The bytes of the arena entries from `start` on.
+    fn bytes_since(&self, start: Held) -> usize {
+        fn bytes<T>(arena: &[T], start: u32) -> usize {
+            arena.len().saturating_sub(start as usize) * core::mem::size_of::<T>()
+        }
+        bytes(&self.objects, start.objects)
+            + bytes(&self.envs, start.envs)
+            + bytes(&self.strings, start.strings)
+            + bytes(&self.slots, start.slots)
+            + bytes(&self.elems, start.elems)
+            + bytes(&self.words, start.words)
+    }
+
+    /// A handle above those of all objects.
+    pub(crate) fn objects_end(&self) -> u32 {
+        self.objects.len() as u32
+    }
+
     /// Where each arena ends now.
     #[inline]
     fn arena_ends(&self) -> Held {
@@ -4862,8 +5043,12 @@ impl Heap {
         let result = self.try_collect(roots, worth_it, young);
         let released = roots.take_released_bytes();
         self.release_external(released);
+        let many = self.bytes_since(self.old) > MIN_YOUNG_BYTES / 8;
         match result {
-            Ok(_) => self.old = self.arena_ends(),
+            // Few survivors stay young, as they may be what the script just works with. Looking
+            // at them again costs little, and what they keep may be large.
+            Ok(_) if !young || many => self.old = self.arena_ends(),
+            Ok(_) => {}
             Err(_) => self.collections_skipped += 1,
         }
         // Advance the trigger either way, so a failing collection is not retried at every
@@ -4876,7 +5061,7 @@ impl Heap {
         let most = live.midpoint(self.limit);
         // A heap in which little dies is growing, and to look often would find little again.
         // Near the limit there is no room for that.
-        let growing = matches!(result, Ok(Some(_))) && live < self.limit / 8;
+        let growing = matches!(result, Ok(Some(_))) && many && live < self.limit / 8;
         if !young || result.is_err() {
             let more = if growing { live } else { live / 2 };
             self.major_threshold = live.saturating_add(more).max(MIN_MAJOR_THRESHOLD).min(most);
@@ -4886,6 +5071,8 @@ impl Heap {
         self.gc_threshold = live
             .saturating_add(room.max(MIN_YOUNG_BYTES))
             .min(self.major_threshold.max(live + MIN_YOUNG_BYTES))
+            // Spare blocks take up memory in any case, so there is time until they are in use.
+            .max(live + self.blocks.spare_bytes())
             .min(most);
         self.full_threshold = self.used_bytes().midpoint(self.limit);
         result.map(|spared| match spared {
@@ -4934,7 +5121,11 @@ impl Heap {
             + dead(&self.envs, marker.envs.base, marker.envs.count())
             + dead(&self.slots, slots.base as usize, slots.count())
             + dead(&self.elems, elems.base as usize, elems.count())
-            + dead(&self.words, words.base as usize, words.count());
+            + dead(&self.words, words.base as usize, words.count())
+            + self.blocks.dead_bytes(|owner| {
+                let owner = owner as usize;
+                marker.objects.get(owner) || !marker.objects.covers(owner)
+            });
         if bytes > most {
             return None;
         }
@@ -5070,6 +5261,7 @@ impl Heap {
         // Ephemeron waiters are GC-temporary. Once a key is marked, only the
         // values waiting on that key are activated; no repeated global scan.
         // The head table is allocated only if a live WeakMap needs it.
+        roots.objects_stay_below(base.objects);
         let mut ephemeron_heads: Vec<u32> = Vec::new();
         let mut ephemeron_waiters: Vec<(Value, u32)> = Vec::new();
         roots.visit(&mut |value| marker.value(*value));
@@ -5535,6 +5727,13 @@ impl Heap {
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
         word_runs.slide(&mut self.words, |word| word);
+        let kept = if used_before > self.limit / 2 {
+            0
+        } else {
+            KEPT_BUFFER_BYTES
+        };
+        let block_bytes = self.blocks.bytes();
+        self.blocks.collect(|owner| forwarding.handle(owner), kept);
         for (index, &place) in dict_places.iter().enumerate() {
             if place != NO_OBJECT {
                 self.dicts.swap(place as usize, base.dicts as usize + index);
@@ -5564,6 +5763,7 @@ impl Heap {
         let freed = before.0 - payload(&self.strings);
         self.string_bytes -= freed;
         self.accounted -= freed + before.1 - dict_bytes(&self.dicts);
+        self.accounted -= block_bytes - self.blocks.bytes();
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         roots.visit(&mut |value| *value = forwarding.value(*value));
         for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
@@ -5607,8 +5807,19 @@ impl Heap {
         }
         let [slot_runs, elem_runs, word_runs] = runs;
         for (index, object) in self.objects[..base.objects as usize].iter().enumerate() {
+            // What most of the objects lack, told apart from the rest as cheaply as possible.
+            if object.kind.refers_to_nothing()
+                && object.proto < base.objects
+                && object.shape & DICT_FLAG == 0
+                && object.elem_cap == 0
+                && object.slots < base.slots
+                && object.slots + object.slot_cap() <= base.slots
+            {
+                continue;
+            }
+            let [first, second] = object.kind.handles();
             let mut refers = false;
-            for handle in object.kind.handles().into_iter().chain([object.proto]) {
+            for handle in [first, second, object.proto] {
                 if marker.covers(handle) {
                     marker.handle(handle);
                     refers = true;
@@ -5668,19 +5879,28 @@ impl Heap {
                 note(&mut old.envs, index)?;
             }
         }
-        // Most old cells refer to nothing new, which this tells from their bits alone.
-        let first_new = |value: Value| match value.tag() {
-            value::TAG_OBJECT | value::TAG_BIGINT => base.objects,
-            value::TAG_STRING => base.strings,
-            _ => u32::MAX,
-        };
+        // Most old cells refer to nothing new, which the lower halves of their bits tell for many
+        // at once. The parts have a fixed size for the compiler to use vector instructions.
+        let least = base.objects.min(base.strings);
+        let maybe_new = |value: Value| value.bits() as u32 >= least;
         for (cells, list) in [
             (&self.slots[..base.slots as usize], &mut old.slots),
             (&self.elems[..base.elems as usize], &mut old.elems),
         ] {
-            for (index, &value) in cells.iter().enumerate() {
-                if value.bits() as u32 >= first_new(value) && marker.from_old(value) {
-                    note(list, index)?;
+            const PART: usize = 32;
+            for (part, values) in cells.chunks(PART).enumerate() {
+                if let Ok(values) = <&[Value; PART]>::try_from(values) {
+                    let found = values
+                        .iter()
+                        .fold(0, |any, &value| any | u32::from(maybe_new(value)));
+                    if found == 0 {
+                        continue;
+                    }
+                }
+                for (index, &value) in values.iter().enumerate() {
+                    if maybe_new(value) && marker.from_old(value) {
+                        note(list, part * PART + index)?;
+                    }
                 }
             }
         }

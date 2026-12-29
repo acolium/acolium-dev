@@ -14,8 +14,9 @@ pub(crate) const TAG_BIGINT: u64 = 0xFFFD;
 /// A BigInt whose value is the payload, in two's complement. Every BigInt that fits is held so.
 const TAG_SMALL_BIGINT: u64 = 0xFFFE;
 const FIRST_TAG: u64 = TAG_SPECIAL;
-/// The payload bit of special values that marks [`Value::lazy_native`].
-const LAZY_NATIVE: u64 = 1 << 20;
+/// The payload bit of special values that marks [`Value::lazy_native`]. The id is in the upper half
+/// of the bits: a collection looks closer at values with a lower half like that of a handle.
+const LAZY_NATIVE: u64 = 1 << 3;
 const CANONICAL_NAN: u64 = 0x7FF8_0000_0000_0000;
 
 const SPECIAL_UNDEFINED: u64 = 0;
@@ -68,18 +69,18 @@ impl Value {
     /// What the slot of a built-in method holds until it is first read: the id of the native
     /// function, and whether it is the getter of an accessor. See `Vm::own_value`.
     pub(crate) const fn lazy_native(id: u16, getter: bool) -> Self {
-        Self::tagged(TAG_SPECIAL, LAZY_NATIVE | (getter as u64) << 16 | id as u64)
+        Self::tagged(TAG_SPECIAL, LAZY_NATIVE | getter as u64 | (id as u64) << 32)
     }
 
     #[inline]
     pub(crate) const fn is_lazy_native(self) -> bool {
-        self.0 >> 17 == (TAG_SPECIAL << TAG_SHIFT | LAZY_NATIVE) >> 17
+        self.0 & !(0xFFFF << 32 | 1) == TAG_SPECIAL << TAG_SHIFT | LAZY_NATIVE
     }
 
     #[inline]
     pub(crate) const fn as_lazy_native(self) -> Option<(u16, bool)> {
         if self.is_lazy_native() {
-            Some((self.0 as u16, self.0 >> 16 & 1 != 0))
+            Some(((self.0 >> 32) as u16, self.0 & 1 != 0))
         } else {
             None
         }

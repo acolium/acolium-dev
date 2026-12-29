@@ -228,6 +228,8 @@ pub struct Frame {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Realm {
+    /// A handle above all of the handles here, except those of `regexp_statics`.
+    pub(crate) handles_end: u32,
     pub global: ObjRef,
     pub object_proto: ObjRef,
     pub function_proto: ObjRef,
@@ -672,6 +674,8 @@ struct VmRoots<'a> {
     held_codes: u32,
     /// Charges of code freed by `visit_code`, released by the heap after collection.
     released: usize,
+    /// What [`Roots::objects_stay_below`] told.
+    objects_stay_below: u32,
 }
 
 impl VmRoots<'_> {
@@ -730,11 +734,13 @@ fn visit_realm_handles(realm: &mut Realm, visitor: &mut dyn FnMut(&mut Value)) {
             *handle = object;
         }
     }
-    visitor(&mut realm.regexp_statics.input);
-    visitor(&mut realm.regexp_statics.subject);
 }
 
 impl Roots for VmRoots<'_> {
+    fn objects_stay_below(&mut self, first: u32) {
+        self.objects_stay_below = first;
+    }
+
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
         for value in self.stack.iter_mut() {
             visitor(value);
@@ -753,7 +759,10 @@ impl Roots for VmRoots<'_> {
                 *handle = object;
             }
         }
-        self.unit_strings.iter_mut().for_each(&mut *visitor);
+        let units = self.unit_strings.iter_mut();
+        units
+            .filter(|value| !value.is_undefined())
+            .for_each(&mut *visitor);
         for (_, value) in self.common_strings.iter_mut() {
             visitor(value);
         }
@@ -770,7 +779,18 @@ impl Roots for VmRoots<'_> {
                 frame.env = env.as_object().map_or(NO_OBJECT, |env| env.0);
             }
         }
-        visit_realm_handles(self.realm, visitor);
+        if self.realm.handles_end > self.objects_stay_below {
+            visit_realm_handles(self.realm, visitor);
+        } else {
+            debug_assert!(
+                self.realm
+                    .handles_mut()
+                    .iter()
+                    .all(|handle| handle.0 < self.objects_stay_below)
+            );
+        }
+        visitor(&mut self.realm.regexp_statics.input);
+        visitor(&mut self.realm.regexp_statics.subject);
         for value in self.host_handles.iter_mut().flatten() {
             visitor(value);
         }
@@ -918,6 +938,8 @@ impl Roots for VmRoots<'_> {
     fn visit_realm(&mut self, realm: u16, visitor: &mut dyn FnMut(&mut Value)) {
         if let Some(Some(entry)) = self.realms.get_mut(usize::from(realm)) {
             visit_realm_handles(&mut entry.realm, visitor);
+            visitor(&mut entry.realm.regexp_statics.input);
+            visitor(&mut entry.realm.regexp_statics.subject);
             for module in self.modules.iter_mut() {
                 if module.realm == realm {
                     module.visit_values(visitor);
@@ -2047,6 +2069,7 @@ impl Vm {
             made_shapes: [self.result_shape, self.iterator_shape],
             held_codes: self.heap.held().codes,
             released: 0,
+            objects_stay_below: 0,
         };
         // A skipped collection leaves the heap intact; later allocations then report
         // OutOfMemory against the limit as usual. Both triggers still advance, so a failing

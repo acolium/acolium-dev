@@ -294,6 +294,7 @@ impl Vm {
                     self.realm.temporal = namespace;
                     self.realm.temporal_protos = protos;
                     self.realm.temporal_defined = true;
+                    self.realm.handles_end = self.heap.objects_end();
                 }
                 Value::object(self.realm.temporal)
             }
@@ -305,6 +306,7 @@ impl Vm {
                     self.realm.intl = namespace;
                     self.realm.intl_protos = protos;
                     self.realm.intl_defined = true;
+                    self.realm.handles_end = self.heap.objects_end();
                 }
                 Value::object(self.realm.intl)
             }

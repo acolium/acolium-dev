@@ -2420,6 +2420,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let global = b.object(object_proto)?;
     // It would get too many properties for a shape anyway.
     b.heap.convert_to_dictionary(global)?;
+    b.heap.reserve_properties(global, 80)?;
 
     let reflect = b.object(object_proto)?;
     b.define(global, "Reflect", Value::object(reflect))?;
@@ -4052,6 +4053,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
 
     let script_scope = b.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     Ok(Realm {
+        handles_end: b.heap.objects_end(),
         global,
         object_proto,
         function_proto,
