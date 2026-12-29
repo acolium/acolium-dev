@@ -113,7 +113,7 @@ runners*, not a substitute for running those tests. Example schema (the values
 below are illustrative and **not** evidence of passing):
 
 ~~~text
-schema=acro-replacement-v1
+schema=acro-replacement-v2
 acro_revision=<40-character checked-out repository commit>
 quickjs_revision=6d46d07d04041b40f4f49eaa7fdebe44c314c699
 test262_revision=1ad4043dde692c50c4fe9da7501784ff1526f403
@@ -124,9 +124,18 @@ event_loop=pass
 gc_oom=pass
 fuzz=pass
 browser_latency=pass
-acro_peak_bytes=<actual measured peak bytes>
-quickjs_peak_bytes=<actual measured peak bytes, same workload and metric>
+cells=<CSV file of the peaks, relative to this file>
 ~~~
+
+`cells` is what `scripts/acro-ecma-cells.py --csv FILE` writes. The gate needs
+a `heap` and an `rss` row of every workload, with acro-ecma's peak at most
+QuickJS-NG's, and refuses malformed and duplicate rows. A field that is
+missing, or a schema, QuickJS-NG or Test262 revision that is not the pinned
+one, ends the run before the corpus starts. The checkouts of the engine and of
+the corpus may have no changed and no extra files, every Test262 variant must
+pass in acro-ecma whatever QuickJS-NG does with it, a workload must complete
+with a value rather than throw alike in both engines, and no workload may be
+slower with the creation of the runtime included.
 
 The release gate checks the input's revision identities and named results,
 but **cannot authenticate an evidence file or prove its producer actually

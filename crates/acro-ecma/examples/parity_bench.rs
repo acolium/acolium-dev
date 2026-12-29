@@ -87,7 +87,7 @@ fn usage() -> &'static str {
      --workload-percent N   Iteration count percent, 1..100 (default 100)\n\
      --replacement-gate     Evaluate strict full-replacement release gates; fail closed\n\
      --profile-phases       Include a separately instrumented Acro phase sample per row\n\
-     --gate-evidence FILE   Independently produced host/GC/fuzz/peak-memory evidence\n\
+     --gate-evidence FILE   Independently produced host/GC/fuzz evidence and the CSV of acro-ecma-cells.py\n\
      --help                 Show this help\n\
      Report timings measure fresh runtime + compile/evaluate + result conversion.\n\
      They do NOT represent steady-state interpreter throughput."
@@ -574,7 +574,11 @@ struct Summary {
     test262_rows: usize,
     test262_source_files: usize,
     non_test262_failures: usize,
+    /// Variants that acro-ecma passes, those that QuickJS-NG fails included.
+    test262_acro_passes: usize,
     workload_speedups: Vec<f64>,
+    /// The speedups with the creation of the runtime.
+    workload_total_speedups: Vec<f64>,
     gate: Option<GateReport>,
 }
 
@@ -635,6 +639,10 @@ fn read_evidence(path: &Path) -> Result<BTreeMap<String, String>, String> {
         return Err("gate evidence exceeds 64 KiB".into());
     }
     let content = String::from_utf8(bytes).map_err(|error| format!("evidence UTF-8: {error}"))?;
+    parse_evidence(&content)
+}
+
+fn parse_evidence(content: &str) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     for (index, line) in content.lines().enumerate() {
         let line = line.trim();
@@ -644,9 +652,10 @@ fn read_evidence(path: &Path) -> Result<BTreeMap<String, String>, String> {
         let (key, value) = line
             .split_once('=')
             .ok_or_else(|| format!("evidence line {}: expected key=value", index + 1))?;
-        if !key
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+        if key.is_empty()
+            || !key
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
             || value.trim().is_empty()
             || map
                 .insert(key.to_string(), value.trim().to_string())
@@ -659,6 +668,109 @@ fn read_evidence(path: &Path) -> Result<BTreeMap<String, String>, String> {
         }
     }
     Ok(map)
+}
+
+/// The evidence that hosts, fuzzers and memory runners produce, by key and by the check it serves.
+const EVIDENCE_CHECKS: [(&str, &str); 6] = [
+    ("module_parity", "Module, import and export parity"),
+    (
+        "browser_host",
+        "Acro-powered browser host binding integration",
+    ),
+    (
+        "event_loop",
+        "HTML event-loop, microtask and cleanup integration",
+    ),
+    (
+        "gc_oom",
+        "Weak references, compaction and OOM fault injection",
+    ),
+    ("fuzz", "Differential fuzzing and crash resistance"),
+    (
+        "browser_latency",
+        "Browser workload latency and responsiveness",
+    ),
+];
+
+/// Refuses evidence that no run could make pass: a missing field, or a revision other than the
+/// one that the gate compares with. The values themselves are judged by the gate.
+fn validate_evidence(evidence: &BTreeMap<String, String>) -> Result<(), String> {
+    for (key, wanted) in [
+        ("schema", "acro-replacement-v2"),
+        ("quickjs_revision", QUICKJS_REVISION),
+        ("test262_revision", TEST262_REVISION),
+    ] {
+        let found = evidence.get(key).map(String::as_str);
+        if found != Some(wanted) {
+            return Err(format!(
+                "gate evidence: {key} must be {wanted}, not {found:?}"
+            ));
+        }
+    }
+    let required = ["acro_revision", "runner", "cells"];
+    for key in required
+        .into_iter()
+        .chain(EVIDENCE_CHECKS.map(|(key, _)| key))
+    {
+        if !evidence.contains_key(key) {
+            return Err(format!("gate evidence: {key} is missing"));
+        }
+    }
+    Ok(())
+}
+
+/// Peaks of acro-ecma and of QuickJS-NG, by cell and metric.
+type Cells = BTreeMap<(String, String), (f64, f64)>;
+
+/// The peaks that `scripts/acro-ecma-cells.py --csv` wrote. A row that is malformed, or there twice, is an error.
+fn parse_cells(content: &str) -> Result<Cells, String> {
+    let mut lines = content.lines();
+    if lines.next() != Some("cell,metric,first,second,ratio") {
+        return Err("cells: unknown columns".into());
+    }
+    let mut cells = BTreeMap::new();
+    for line in lines {
+        let fields: Vec<&str> = line.split(',').collect();
+        let [cell, metric, first, second, _] = fields[..] else {
+            return Err(format!("cells: malformed row {line}"));
+        };
+        let value = |text: &str| {
+            (text.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value > 0.0)
+                .ok_or_else(|| format!("cells: malformed row {line}"))
+        };
+        let pair = (value(first)?, value(second)?);
+        let key = (cell.to_owned(), metric.to_owned());
+        if cells.insert(key, pair).is_some() {
+            return Err(format!("cells: {cell} has two rows of {metric}"));
+        }
+    }
+    Ok(cells)
+}
+
+/// Whether acro-ecma's peak of `metric` is at most QuickJS-NG's in every workload, and which
+/// workloads fail that or have no row.
+fn compare_peaks(cells: &Cells, metric: &str) -> (bool, String) {
+    let mut failures = Vec::new();
+    for (name, ..) in WORKLOADS {
+        match cells.get(&((*name).to_owned(), metric.to_owned())) {
+            None => failures.push(format!("{name}: missing")),
+            Some((acro, quickjs)) if acro > quickjs => {
+                failures.push(format!("{name}: {acro} > {quickjs} MiB"));
+            }
+            Some(_) => {}
+        }
+    }
+    let passed = failures.is_empty() && !WORKLOADS.is_empty();
+    let count = WORKLOADS.len();
+    (
+        passed,
+        format!(
+            "workloads: {count}; failures: {}: {}",
+            failures.len(),
+            failures.join(", ")
+        ),
+    )
 }
 
 fn git_revision(dir: &Path) -> Result<String, String> {
@@ -680,7 +792,7 @@ fn git_clean(dir: &Path) -> bool {
     Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["status", "--porcelain", "--untracked-files=no"])
+        .args(["status", "--porcelain", "--untracked-files=all"])
         .output()
         .is_ok_and(|output| output.status.success() && output.stdout.is_empty())
 }
@@ -740,15 +852,17 @@ fn evaluate_gate(
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let acro_revision = git_revision(&repository);
     let corpus_revision = opts.test262.as_ref().map(|root| git_revision(root));
+    let corpus_clean = opts.test262.as_ref().is_some_and(|root| git_clean(root));
     gate.check(
         "Complete pinned Test262 corpus",
         corpus_revision
             .as_ref()
             .is_some_and(|rev| rev.as_ref().is_ok_and(|rev| rev == TEST262_REVISION))
+            && corpus_clean
             && summary.test262_source_files == all_test262_paths
             && all_test262_paths > 0,
         format!(
-            "revision: {:?}; enumerated: {all_test262_paths}; processed: {}",
+            "revision: {:?}; no changed or extra files: {corpus_clean}; enumerated: {all_test262_paths}; processed: {}",
             corpus_revision, summary.test262_source_files
         ),
     );
@@ -762,6 +876,14 @@ fn evaluate_gate(
         format!(
             "variants: {}; engine failures: {}; skipped: {}; unstable: {}",
             summary.test262_rows, summary.engine_fail, summary.skipped, summary.unstable
+        ),
+    );
+    gate.check(
+        "Every Test262 variant passes Acro, whatever QuickJS does",
+        summary.test262_rows > 0 && summary.test262_acro_passes == summary.test262_rows,
+        format!(
+            "variants: {}; passed by Acro: {}",
+            summary.test262_rows, summary.test262_acro_passes
         ),
     );
     gate.check(
@@ -800,10 +922,16 @@ fn evaluate_gate(
         ),
     );
     gate.check(
+        "Runtime creation included: no regression",
+        summary.workload_total_speedups.len() == expected_workloads
+            && (summary.workload_total_speedups.iter()).all(|ratio| *ratio >= 1.0),
+        format!("speedups: {:?}", summary.workload_total_speedups),
+    );
+    gate.check(
         "Clean, identifiable source revision",
         acro_revision.is_ok() && git_clean(&repository),
         format!(
-            "revision: {acro_revision:?}; clean tracked checkout: {}",
+            "revision: {acro_revision:?}; no changed or extra files: {}",
             git_clean(&repository)
         ),
     );
@@ -819,7 +947,7 @@ fn evaluate_gate(
         "Evidence identifies the exact runners and revisions",
         evidence
             .get("schema")
-            .is_some_and(|value| value == "acro-replacement-v1")
+            .is_some_and(|value| value == "acro-replacement-v2")
             && evidence.get("acro_revision") == acro_revision.as_ref().ok()
             && evidence
                 .get("quickjs_revision")
@@ -838,43 +966,35 @@ fn evaluate_gate(
             evidence.get("test262_revision")
         ),
     );
-    for (key, name) in [
-        ("module_parity", "Module, import and export parity"),
-        (
-            "browser_host",
-            "Acro-powered browser host binding integration",
-        ),
-        (
-            "event_loop",
-            "HTML event-loop, microtask and cleanup integration",
-        ),
-        (
-            "gc_oom",
-            "Weak references, compaction and OOM fault injection",
-        ),
-        ("fuzz", "Differential fuzzing and crash resistance"),
-        (
-            "browser_latency",
-            "Browser workload latency and responsiveness",
-        ),
-    ] {
+    for (key, name) in EVIDENCE_CHECKS {
         gate.check(
             name,
             evidence.get(key).is_some_and(|value| value == "pass"),
             format!("independent evidence {key}: {:?}", evidence.get(key)),
         );
     }
-    let acro_peak = evidence
-        .get("acro_peak_bytes")
-        .and_then(|n| n.parse::<u64>().ok());
-    let quickjs_peak = evidence
-        .get("quickjs_peak_bytes")
-        .and_then(|n| n.parse::<u64>().ok());
-    gate.check(
-        "Peak managed heap <= QuickJS-NG on same workload",
-        matches!((acro_peak, quickjs_peak), (Some(a), Some(q)) if a > 0 && q > 0 && a <= q),
-        format!("Acro peak: {acro_peak:?} bytes; QuickJS peak: {quickjs_peak:?} bytes"),
-    );
+    let cells = evidence
+        .get("cells")
+        .ok_or_else(|| "cells: missing".to_owned())
+        .and_then(|path| {
+            let folder = (opts.gate_evidence.as_deref()).and_then(Path::parent);
+            let path = folder.unwrap_or(Path::new("")).join(path);
+            fs::read_to_string(&path).map_err(|error| format!("cells {}: {error}", path.display()))
+        })
+        .and_then(|content| parse_cells(&content));
+    for (metric, name) in [
+        ("heap", "Peak heap <= QuickJS-NG in every workload"),
+        (
+            "rss",
+            "Peak resident memory <= QuickJS-NG in every workload",
+        ),
+    ] {
+        let (passed, detail) = match &cells {
+            Ok(cells) => compare_peaks(cells, metric),
+            Err(error) => (false, error.clone()),
+        };
+        gate.check(name, passed, detail);
+    }
     gate
 }
 
@@ -889,6 +1009,15 @@ fn compare(a: &Measurement<Outcome>, q: &Measurement<Outcome>) -> Status {
         Status::Pass
     } else {
         Status::Mismatch
+    }
+}
+
+/// A workload must complete: the same exception in both engines is not a result.
+fn compare_workload(a: &Measurement<Outcome>, q: &Measurement<Outcome>) -> Status {
+    let completed = |side: &Measurement<Outcome>| matches!(&side.outcome, Outcome::Value(value) if !matches!(&**value, "" | "undefined" | "NaN"));
+    match compare(a, q) {
+        Status::Pass if !completed(a) => Status::EngineFail,
+        status => status,
     }
 }
 
@@ -1199,6 +1328,15 @@ fn run(opts: &Options) -> Result<Summary, String> {
         }
         None => None,
     };
+    // Evidence that cannot pass is refused before the corpus, which takes far longer, runs.
+    let evidence = match (&opts.gate_evidence, opts.replacement_gate) {
+        (Some(path), true) => {
+            let evidence = read_evidence(path)?;
+            validate_evidence(&evidence)?;
+            Some(evidence)
+        }
+        _ => None,
+    };
     let scripts = opts
         .scripts
         .iter()
@@ -1284,14 +1422,18 @@ fn run(opts: &Options) -> Result<Summary, String> {
             || guarded_acro(&source, opts.heap_bytes, opts.timeout),
             || guarded_quickjs(&source, opts.heap_bytes, opts.timeout),
         );
-        let status = compare(&acro, &quickjs);
+        let status = compare_workload(&acro, &quickjs);
         summary.add(status, false);
-        let speedup = if matches!(status, Status::Pass) && !acro.execution_median.is_zero() {
-            quickjs.execution_median.as_secs_f64() / acro.execution_median.as_secs_f64()
-        } else {
-            f64::NAN
+        let speedup_of = |acro: Duration, quickjs: Duration| {
+            if matches!(status, Status::Pass) && !acro.is_zero() {
+                quickjs.as_secs_f64() / acro.as_secs_f64()
+            } else {
+                f64::NAN
+            }
         };
+        let speedup = speedup_of(acro.execution_median, quickjs.execution_median);
         summary.workload_speedups.push(speedup);
+        (summary.workload_total_speedups).push(speedup_of(acro.median, quickjs.median));
         let mut description = format!(
             "Shared engine_vs_quickjs workload. {count} iterations, {}% of the reference size; returns a checksum. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms; speedup {:.3}x (distinct from the fresh-runtime time columns).",
             opts.workload_percent,
@@ -1392,6 +1534,9 @@ fn run(opts: &Options) -> Result<Summary, String> {
                         });
                         let status = compare_test262(&case, &acro, &quickjs);
                         summary.add(status, true);
+                        summary.test262_acro_passes += usize::from(
+                            acro.stable && test262_runner::report_pass(&case, &acro.outcome),
+                        );
                         write_row(
                             &mut out,
                             &Item {
@@ -1453,15 +1598,12 @@ fn run(opts: &Options) -> Result<Summary, String> {
         }
     }
     if opts.replacement_gate {
-        let evidence = opts
-            .gate_evidence
-            .as_ref()
-            .expect("validated by argument parser");
+        let evidence = evidence.ok_or("the replacement gate has no evidence");
         summary.gate = Some(evaluate_gate(
             opts,
             &summary,
             all_test262_paths,
-            read_evidence(evidence),
+            evidence.map_err(str::to_owned),
         ));
     }
     write_footer(&mut out, &summary, opts, full_test262)
@@ -1531,6 +1673,90 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn evidence_lines() -> String {
+        let mut lines = format!(
+            "# Made for this test\nschema=acro-replacement-v2\nquickjs_revision={QUICKJS_REVISION}\n\
+             test262_revision={TEST262_REVISION}\nacro_revision=0\nrunner=a test runner\ncells=cells.csv\n"
+        );
+        for (key, _) in EVIDENCE_CHECKS {
+            lines.push_str(&format!("{key}=pass\n"));
+        }
+        lines
+    }
+
+    #[test]
+    fn gate_evidence_accepts_required_revision_and_rejects_invalid_lines() {
+        let entry = format!("test262_revision={TEST262_REVISION}\n");
+        let map = parse_evidence(&entry).expect("required key must be accepted");
+        assert_eq!(
+            map.get("test262_revision").map(String::as_str),
+            Some(TEST262_REVISION)
+        );
+        assert!(parse_evidence(&entry.repeat(2)).is_err());
+        for bad in ["=x", "a=", "a-b=x", "A=x", "key only", "a b=x"] {
+            assert!(parse_evidence(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn gate_evidence_without_any_one_field_is_refused() {
+        let lines = evidence_lines();
+        let whole = parse_evidence(&lines).expect("parses");
+        assert_eq!(validate_evidence(&whole), Ok(()));
+        for key in whole.keys() {
+            let mut partial = whole.clone();
+            partial.remove(key);
+            assert!(validate_evidence(&partial).is_err(), "{key}");
+        }
+        for key in ["schema", "quickjs_revision", "test262_revision"] {
+            let mut stale = whole.clone();
+            stale.insert(key.into(), "stale".into());
+            assert!(validate_evidence(&stale).is_err(), "{key}");
+        }
+    }
+
+    #[test]
+    fn peaks_need_a_row_of_every_workload() {
+        let header = "cell,metric,first,second,ratio\n";
+        let mut rows = String::from(header);
+        for (name, ..) in WORKLOADS {
+            rows.push_str(&format!("{name},heap,1,2,0.5\n{name},rss,2,1,2\n"));
+        }
+        let cells = parse_cells(&rows).expect("parses");
+        assert!(compare_peaks(&cells, "heap").0);
+        assert!(!compare_peaks(&cells, "rss").0);
+        assert!(!compare_peaks(&cells, "other").0);
+        let mut partial = cells.clone();
+        partial.remove(&(WORKLOADS[0].0.to_owned(), "heap".to_owned()));
+        assert!(!compare_peaks(&partial, "heap").0);
+        for bad in [
+            "a,heap,1,2,1\na,heap,1,2,1",
+            "a,heap,1,2",
+            "a,heap,0,2,1",
+            "a,heap,NaN,2,1",
+        ] {
+            assert!(parse_cells(&format!("{header}{bad}")).is_err(), "{bad}");
+        }
+        assert!(parse_cells("").is_err());
+    }
+
+    #[test]
+    fn a_workload_that_throws_in_both_engines_is_no_pass() {
+        let measured = |outcome: Outcome| {
+            measure(1, || Sample {
+                outcome: outcome.clone(),
+                time: Duration::from_millis(1),
+                execution: Duration::from_millis(1),
+                heap: None,
+            })
+        };
+        let thrown = measured(Outcome::Throw("TypeError".into()));
+        assert!(matches!(compare(&thrown, &thrown), Status::Pass));
+        assert!(!matches!(compare_workload(&thrown, &thrown), Status::Pass));
+        let value = measured(Outcome::Value("7".into()));
+        assert!(matches!(compare_workload(&value, &value), Status::Pass));
+    }
 
     #[test]
     fn setup_median_uses_paired_samples_not_difference_of_medians() {
