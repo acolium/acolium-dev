@@ -40,6 +40,7 @@ const STATE_YIELD: f64 = 1.0;
 const STATE_RUNNING: f64 = 2.0;
 const STATE_DONE: f64 = 3.0;
 
+#[inline]
 fn slot(vm: &mut Vm, record: ObjRef, index: u32) -> VmResult<Value> {
     let value = vm.heap.dense_element(vm.heap.object(record)?, index);
     Ok(if value.is_hole() {
@@ -53,8 +54,9 @@ fn number_slot(vm: &mut Vm, record: ObjRef, index: u32) -> VmResult<f64> {
     Ok(slot(vm, record, index)?.as_number().unwrap_or(0.0))
 }
 
+#[inline]
 fn set_slot(vm: &mut Vm, record: ObjRef, index: u32, value: Value) -> VmResult<()> {
-    if vm.heap.store_element(record, index, value)? {
+    if vm.heap.replace_element(record, index, value) {
         return Ok(());
     }
     store_element(vm, record, index, value)
@@ -74,6 +76,7 @@ fn new_record(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<ObjRef> {
 
 /// The record of the object that `this` names, which must have been made by `make_helper` or
 /// `make_wrapper`.
+#[inline]
 fn record_of(vm: &mut Vm, this: Value, what: &str) -> VmResult<ObjRef> {
     let stored = match this.as_object() {
         Some(object) => vm.heap.get_own(object, names::ITER_TARGET)?,

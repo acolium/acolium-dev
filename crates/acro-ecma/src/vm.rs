@@ -3627,7 +3627,9 @@ impl Vm {
         let result = if caller_realm == 0 {
             // The first realm is never freed, so the collector need not know it is waiting.
             let result = self.run_frames(depth, acc, thrown);
-            self.enter_realm(caller_realm);
+            if self.realm_id != caller_realm {
+                self.enter_realm(caller_realm);
+            }
             result
         } else {
             self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, thrown))
