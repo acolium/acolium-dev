@@ -15,12 +15,20 @@ pub const SUSPENDED: u32 = 1;
 pub const RUNNING: u32 = 2;
 pub const DONE: u32 = 3;
 
-/// Element indices of the record: the program counter, the environment and the callee, then the
-/// registers of the frame.
-const PC: u32 = 0;
-const ENV: u32 = 1;
+/// The elements of the record are the program counter, the environment and the callee, then the
+/// registers of the frame. This is the index of the callee.
 pub(crate) const CALLEE: u32 = 2;
-const REGISTERS: u32 = 3;
+
+/// The environment of a frame as an object value, so that the collector keeps it alive and moves
+/// the reference with it while the generator is suspended.
+#[inline]
+fn saved_env(env: u32) -> Value {
+    if env == NO_OBJECT {
+        Value::NULL
+    } else {
+        Value::object(ObjRef(env))
+    }
+}
 
 /// How a generator is resumed.
 #[derive(Clone, Copy)]
@@ -211,10 +219,37 @@ impl Vm {
         Ok(true)
     }
 
+    /// What [`Vm::yield_value`] does for a plain `yield` that goes back to the loop of the caller,
+    /// if the record of the generator has its size already.
+    #[inline]
+    fn yield_to_loop(&mut self, depth: usize) -> Option<()> {
+        if self.frames.len() - 1 <= depth {
+            return None;
+        }
+        let frame = self.frames.last()?;
+        let base = frame.base as usize;
+        let generator = frame.generator.as_object()?;
+        let saved = self.heap.generator_cells(generator, SUSPENDED)?;
+        let [pc, env, _, saved @ ..] = saved else {
+            return None;
+        };
+        saved.copy_from_slice(self.stack.get(base..base + saved.len())?);
+        *pc = Value::number(f64::from(frame.pc));
+        *env = saved_env(frame.env);
+        self.yielded = false;
+        self.yielded_raw = false;
+        self.frames.pop();
+        self.stack.truncate(base);
+        Some(())
+    }
+
     /// Suspends the generator that the last frame runs, with `value` for its caller. If
     /// [`Vm::loop_step`] went on with it in the loop for the frame at `depth`, its frame is popped.
     #[inline(never)]
     pub(crate) fn yield_value(&mut self, depth: usize, value: Value, raw: bool) -> Exit {
+        if !raw && self.yield_to_loop(depth).is_some() {
+            return Exit::Switch;
+        }
         self.yielded_raw = raw;
         let suspended = (|| {
             let frame = self.frames.last().copied();
@@ -315,13 +350,7 @@ impl Vm {
     ) -> VmResult<()> {
         let header = [
             Value::number(f64::from(frame.pc)),
-            // The environment is kept as an object value, so the collector keeps it alive and
-            // moves the reference with it while the generator is suspended.
-            if frame.env == NO_OBJECT {
-                Value::NULL
-            } else {
-                Value::object(ObjRef(frame.env))
-            },
+            saved_env(frame.env),
             frame.callee,
         ];
         let base = frame.base as usize;
@@ -335,18 +364,13 @@ impl Vm {
 
     /// Pushes the frame saved in `record` as the entry frame of `generator`.
     pub(crate) fn restore_frame(&mut self, generator: ObjRef, record: ObjRef) -> VmResult<()> {
-        let record_object = *self.heap.object(record)?;
-        let element = |vm: &mut Vm, index: u32| -> VmResult<Value> {
-            Ok(vm
-                .heap
-                .element(&record_object, index)?
-                .unwrap_or(Value::UNDEFINED))
+        let record = self.heap.object(record)?;
+        let [pc, env, callee, saved @ ..] = self.heap.elements_from(record, 0)? else {
+            return Err(Exn::Internal("generator frame"));
         };
-        let pc = element(self, PC)?.as_number().unwrap_or(0.0) as u32;
-        let env = element(self, ENV)?
-            .as_object()
-            .map_or(NO_OBJECT, |env| env.0);
-        let callee = element(self, CALLEE)?;
+        let pc = pc.as_number().unwrap_or(0.0) as u32;
+        let env = env.as_object().map_or(NO_OBJECT, |env| env.0);
+        let callee = *callee;
         let callee_object = callee
             .as_object()
             .ok_or(Exn::Internal("generator callee"))?;
@@ -365,10 +389,11 @@ impl Vm {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
         }
         // A saved hole is a binding still in its temporal dead zone, which must stay there.
-        let saved = self.heap.elements_from(&record_object, REGISTERS)?;
         self.stack
             .extend_from_slice(&saved[..saved.len().min(frame_size)]);
-        self.stack.resize(needed, Value::HOLE);
+        if self.stack.len() < needed {
+            self.stack.resize(needed, Value::HOLE);
+        }
         self.frames.push(Frame {
             code,
             pc,

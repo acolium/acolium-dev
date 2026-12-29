@@ -5868,6 +5868,31 @@ fn array_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
     array_of_values(vm, &[key, element]).map(Some)
 }
 
+/// The next value of `iterator` if it is over the values of an Array, `next` is the original method
+/// and the element is there. Otherwise a hole, and nothing has changed. Most steps of `for`-`of`
+/// loops are of this kind.
+#[inline(never)]
+pub(crate) fn next_of_plain_array(vm: &mut Vm, iterator: Value, next: Value) -> Value {
+    let (Some(iterator), Some(next), Some(shape)) =
+        (iterator.as_object(), next.as_object(), vm.iterator_shape)
+    else {
+        return Value::HOLE;
+    };
+    let own = match vm.heap.object(next).map(|next| next.kind) {
+        Ok(Kind::Native(id, realm)) => {
+            realm == vm.realm_id && is_native(id, Native::ArrayIteratorNext)
+        }
+        _ => false,
+    };
+    if !own {
+        return Value::HOLE;
+    }
+    // An iterator of this shape has a target, an index and a kind.
+    vm.heap
+        .step_over_array(iterator, shape, Value::number(f64::from(OVER_ARRAY)))
+        .unwrap_or(Value::HOLE)
+}
+
 /// Appends to the array `target` the values that `iterator`, whose `next` method is `next`, has
 /// left before a hole or its end, if it is an iterator over the values of an Array. No script runs
 /// for any of them.

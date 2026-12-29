@@ -3830,6 +3830,55 @@ impl Heap {
         Ok(())
     }
 
+    /// Gives the running generator `generator` the state `state`, and returns the elements of its
+    /// record, which is the value of its first property.
+    #[inline]
+    pub(crate) fn generator_cells(
+        &mut self,
+        generator: ObjRef,
+        state: u32,
+    ) -> Option<&mut [Value]> {
+        let object = self.objects.get(generator.0 as usize)?;
+        let record = self.slots.get(object.slots as usize)?.as_object()?;
+        let record = self.objects.get(record.0 as usize)?;
+        let first = record.elems as usize;
+        let cells = self
+            .elems
+            .get_mut(first..first + record.elem_len as usize)?;
+        self.objects.get_mut(generator.0 as usize)?.kind = Kind::Generator { state };
+        Some(cells)
+    }
+
+    /// If the object `walk` has `shape` and its slots are an Array, an index and `kind`, gives the
+    /// element of the Array at the index and adds one to that. The result is `None` or a hole, and
+    /// nothing changes, if there is no such element.
+    #[inline]
+    pub(crate) fn step_over_array(
+        &mut self,
+        walk: ObjRef,
+        shape: u32,
+        kind: Value,
+    ) -> Option<Value> {
+        let walk = self.objects.get(walk.0 as usize)?;
+        if walk.shape != shape {
+            return None;
+        }
+        let first = walk.slots as usize;
+        let [target, index, own_kind] = self.slots.get_mut(first..first + 3)? else {
+            return None;
+        };
+        let target = self.objects.get(target.as_object()?.0 as usize)?;
+        let at = index.as_number()?;
+        if *own_kind != kind || target.kind != Kind::Array || at >= f64::from(target.elem_len) {
+            return None;
+        }
+        let value = *self.elems.get((target.elems + at as u32) as usize)?;
+        if !value.is_hole() {
+            *index = Value::number(at + 1.0);
+        }
+        Some(value)
+    }
+
     /// Discard a dense element prefix without allocating. The private Promise
     /// queue uses this to compact consumed jobs. Array.prototype.shift may
     /// also use it only after proving that all indexed properties are ordinary

@@ -110,3 +110,91 @@ fn an_interrupted_generator_is_done() {
     let result = runtime.eval("i.next().done");
     assert_eq!(result, Ok(Completion::Bool(true)));
 }
+
+#[test]
+fn a_loop_over_an_array_sees_every_change_of_it() {
+    for (source, expected) in [
+        (
+            "const a=[1,2,3],r=[];for(const x of a){r.push(x);if(x<3)a.push(x*10)}return r",
+            "1,2,3,10,20",
+        ),
+        (
+            "const a=[1,2,3,4],r=[];for(const x of a){r.push(x);a.length=2}return r",
+            "1,2",
+        ),
+        (
+            "const a=[1,2,3,4],r=[];for(const x of a){r.push(x);a.shift()}return r",
+            "1,3",
+        ),
+        (
+            "const a=[1,,3],r=[];for(const x of a)r.push(String(x));return r",
+            "1,undefined,3",
+        ),
+        (
+            "Array.prototype[1]='p';const a=[1,,3],r=[];for(const x of a)r.push(x);delete Array.prototype[1];return r",
+            "1,p,3",
+        ),
+        (
+            "const a=[1,2,3],r=[];for(const x of a){r.push(x);if(x==1)Object.defineProperty(a,1,{get(){return 'g'}})}return r",
+            "1,g,3",
+        ),
+        (
+            "const a=[1,2,3,4],r=[],i=a[Symbol.iterator]();for(const x of i){r.push(x);r.push(i.next().value)}return r",
+            "1,2,3,4",
+        ),
+        (
+            "const a=[1,2],i=a[Symbol.iterator](),r=[];for(const x of i)r.push(x);a.push(3);for(const x of i)r.push(x);return r",
+            "1,2",
+        ),
+        (
+            "const r=[];for(const [i,x] of [7,8].entries())r.push(i,x);for(const k of [7,8].keys())r.push(k);return r",
+            "0,7,1,8,0,1",
+        ),
+        (
+            "const r=[],p=Object.getPrototypeOf([][Symbol.iterator]()),n=p.next;for(const x of [1,2,3]){r.push(x);p.next=()=>({done:true})}for(const x of [4])r.push(x);p.next=n;return r",
+            "1,2,3",
+        ),
+        (
+            "const r=[];for(const x of new Uint8Array([5,6]))r.push(x);for(const x of 'ab')r.push(x);return r",
+            "5,6,a,b",
+        ),
+        (
+            "const i=Object.create([1,2][Symbol.iterator]());try{for(const x of {[Symbol.iterator]:()=>i});}catch(e){return e.name}",
+            "TypeError",
+        ),
+    ] {
+        check(source, expected);
+    }
+}
+
+#[test]
+fn a_generator_steps_in_its_loop_with_registers_and_environments() {
+    for (source, expected) in [
+        (
+            "function*g(n){let a=[],f=[];for(let i=0;i<n;i++){a.push(i);f.push(()=>i);yield a.length*10+f[0]()}return 9}const r=[];for(const x of g(3))for(const y of g(2))r.push(x+y);return r",
+            "20,30,30,40,40,50",
+        ),
+        (
+            "function*w(t){if(t){yield*w(t-1);yield t;yield*w(t-1)}}const r=[];for(const x of w(3))r.push(x);return r",
+            "1,2,1,3,1,2,1",
+        ),
+        (
+            "function*g(){try{yield 1;yield 2}finally{r.push('f')}}const r=[];for(const x of g()){r.push(x);break}return r",
+            "1,f",
+        ),
+        (
+            "function*g(){let s=0;while(s<4)s+=(yield s)??2}const r=[],i=g();for(const x of i){r.push(x)}return r",
+            "0,2",
+        ),
+        (
+            "const f=function*(){let o={v:[]};for(let k=0;k<300;k++){o.v.push({k});yield o}};let n=0;for(const o of f())for(const e of o.v)n+=e.k;return n",
+            "4499950",
+        ),
+        (
+            "function*g(){yield 1;throw 'x'}const r=[];try{for(const x of g())r.push(x)}catch(e){r.push(e)}return r",
+            "1,x",
+        ),
+    ] {
+        check(source, expected);
+    }
+}

@@ -4425,13 +4425,18 @@ impl Vm {
                     save_pc!();
                     let next = tri!(self.reg(base, iterator + 1));
                     let iterator = tri!(self.reg(base, iterator));
+                    let element = crate::builtins::next_of_plain_array(self, iterator, next);
+                    if !element.is_hole() {
+                        acc = element;
+                        continue;
+                    }
                     match tri!(self.loop_step(iterator, next)) {
                         LoopStep::Value(value) => acc = value,
                         LoopStep::Done => pc = exit as usize,
                         LoopStep::Entered => {
                             // What `yield` gives in the generator that goes on.
-                            *acc_slot = Value::UNDEFINED;
-                            return Exit::Switch;
+                            acc = Value::UNDEFINED;
+                            load_top!();
                         }
                     }
                 }
@@ -5242,7 +5247,13 @@ impl Vm {
                 Instr::Yield | Instr::YieldRaw => {
                     save_pc!();
                     *acc_slot = acc;
-                    return self.yield_value(depth, acc, matches!(*instr, Instr::YieldRaw));
+                    match self.yield_value(depth, acc, matches!(*instr, Instr::YieldRaw)) {
+                        // The caller runs in this loop, and its step gives the value.
+                        Exit::Switch => {
+                            load_top!();
+                        }
+                        exit => return exit,
+                    }
                 }
                 Instr::Return => {
                     let Some(frame) = self.frames.last() else {
