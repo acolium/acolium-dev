@@ -13,6 +13,7 @@
 
 use crate::builtins::{OVER_MAP, OVER_SET, Walk, arg, new_array, store_element, walk_of};
 use crate::heap::{Heap, Kind, names};
+use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Rounds, Vm, VmResult};
 
@@ -156,6 +157,34 @@ fn identity(vm: &mut Vm, object: ObjRef) -> VmResult<u64> {
     Ok(hash)
 }
 
+/// Hashes a string by its units, eight bytes at a time. A string is Latin-1 if it can be, so the
+/// two kinds need not hash alike.
+fn text_hash(text: &JsStr) -> u64 {
+    const FACTOR: u64 = 0x9e37_79b9_7f4a_7c15;
+    let add = |hash: u64, part: u64| (hash.rotate_left(23) ^ part).wrapping_mul(FACTOR);
+    let mut hash = text.len() as u64;
+    match text {
+        JsStr::Latin1(bytes) => {
+            let mut parts = bytes.chunks_exact(8);
+            for part in &mut parts {
+                hash = add(
+                    hash,
+                    part.iter().fold(0, |sum, &byte| sum << 8 | u64::from(byte)),
+                );
+            }
+            let rest = parts.remainder().iter();
+            add(hash, rest.fold(0, |sum, &byte| sum << 8 | u64::from(byte)))
+        }
+        JsStr::Utf16(units) => units.chunks(4).fold(hash, |hash, part| {
+            add(
+                hash,
+                part.iter()
+                    .fold(0, |sum, &unit| sum << 16 | u64::from(unit)),
+            )
+        }),
+    }
+}
+
 /// The hash of a key. Keys that are SameValueZero-equal hash alike, so +0 and -0 do.
 fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
     if let Some(number) = key.as_number() {
@@ -168,14 +197,7 @@ fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
         return Ok(mix(bits));
     }
     if let Some(string) = key.as_string() {
-        let length = vm.heap.string_len(string)?;
-        let flat = vm.heap.flat(string)?;
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        for index in 0..length {
-            let unit = flat.unit(index).unwrap_or(0);
-            hash = (hash ^ u64::from(unit)).wrapping_mul(0x0100_0000_01b3);
-        }
-        return Ok(mix(hash));
+        return Ok(mix(text_hash(vm.heap.flat(string)?)));
     }
     if let Some(symbol) = key.as_symbol() {
         return Ok(mix(u64::from(symbol) | (1 << 40)));
@@ -212,27 +234,37 @@ fn same_value_zero(vm: &mut Vm, left: Value, right: Value) -> VmResult<bool> {
     vm.strict_equals(left, right)
 }
 
-/// The index of the live entry whose key is `key` and has the hash `hash`, if there is one.
-fn find_hashed(vm: &mut Vm, store: ObjRef, key: Value, hash: u64) -> VmResult<Option<u32>> {
-    let table = Table::of(vm, store)?;
+/// The index of the live entry of `table` whose key is `key` and has the hash `hash`, if there is
+/// one.
+fn find_hashed(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Option<u32>> {
     let stride = table.stride() as usize;
-    let buckets = vm.heap.elements_from(vm.heap.object(table.buckets)?, 0)?;
-    let bucket = hash as usize & buckets.len().wrapping_sub(1);
-    let mut entry = buckets.get(bucket).and_then(|entry| entry.as_number());
-    // Only strings and large BigInts need more than a look at the two values.
-    let by_text = key.as_string().is_some() || key.bigint_object().is_some();
+    if key.bigint_object().is_some() {
+        return find_large(vm, table, key, hash);
+    }
+    let heap = &vm.heap;
+    let buckets = heap.elements_from(heap.object(table.buckets)?, 0)?;
+    let cells = heap.elements_from(heap.object(table.entries)?, 0)?;
+    let first = buckets.get(hash as usize & buckets.len().wrapping_sub(1));
+    // The hash has made a string flat, also that of an entry.
+    let text = key.as_string().map(|text| heap.string(text)).transpose()?;
     let number = key.as_number();
+    let mut entry = first.and_then(|entry| entry.as_number());
     while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
         let index = index as usize;
-        let cells = vm.heap.elements_from(vm.heap.object(table.entries)?, 0)?;
         let Some(&[stored, .., next]) = cells.get(stride * index..stride * (index + 1)) else {
             return Err(Exn(&Failure::Internal("collection entry")));
         };
-        let same = match (number, stored.as_number()) {
-            (Some(x), Some(y)) => x == y || x.is_nan() && y.is_nan(),
-            _ if by_text => !stored.is_hole() && same_value_zero(vm, stored, key)?,
-            _ => stored == key,
-        };
+        let same = stored == key
+            || match (number, text) {
+                (Some(x), _) => stored
+                    .as_number()
+                    .is_some_and(|y| x == y || x.is_nan() && y.is_nan()),
+                (_, Some(text)) => match stored.as_string() {
+                    Some(stored) => heap.string(stored)? == text,
+                    None => false,
+                },
+                _ => false,
+            };
         if same {
             return Ok(Some(index as u32));
         }
@@ -241,9 +273,26 @@ fn find_hashed(vm: &mut Vm, store: ObjRef, key: Value, hash: u64) -> VmResult<Op
     Ok(None)
 }
 
+/// [`find_hashed`] for a key that is a BigInt outside its value.
+fn find_large(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Option<u32>> {
+    let stride = table.stride();
+    let mask = Heap::element_len(vm.heap.object(table.buckets)?).wrapping_sub(1);
+    let mut entry = slot(vm, table.buckets, hash as u32 & mask)?.as_number();
+    while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
+        let index = index as u32;
+        let stored = slot(vm, table.entries, stride * index)?;
+        if !stored.is_hole() && same_value_zero(vm, stored, key)? {
+            return Ok(Some(index));
+        }
+        entry = slot(vm, table.entries, stride * index + stride - 1)?.as_number();
+    }
+    Ok(None)
+}
+
 fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
     let hash = key_hash(vm, key)?;
-    find_hashed(vm, store, key, hash)
+    let table = Table::of(vm, store)?;
+    find_hashed(vm, &table, key, hash)
 }
 
 /// A new entries array for a collection of `kind`, with room for `count` entries.
@@ -493,8 +542,8 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
         None => key,
     };
     let hash = key_hash(vm, key)?;
-    let found = find_hashed(vm, store, key, hash)?;
     let mut table = Table::of(vm, store)?;
+    let found = find_hashed(vm, &table, key, hash)?;
     let stride = table.stride();
     if let Some(index) = found {
         if stride == 3 {
@@ -529,8 +578,10 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
         vm.heap.append_cells(entries, &[key, head])?;
     }
     put(vm, buckets, bucket, Value::number(f64::from(count)))?;
-    put(vm, store, COUNT, Value::number(f64::from(count + 1)))?;
-    put(vm, store, LIVE, Value::number(f64::from(live + 1)))
+    let cells = vm.heap.elements_mut(store)?;
+    cells[COUNT as usize] = Value::number(f64::from(count + 1));
+    cells[LIVE as usize] = Value::number(f64::from(live + 1));
+    Ok(())
 }
 
 /// Entries that are not worth a move when most of them are deleted.
