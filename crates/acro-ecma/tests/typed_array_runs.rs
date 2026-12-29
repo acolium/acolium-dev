@@ -139,3 +139,25 @@ fn a_loop_sees_what_its_body_does_to_the_buffer() {
         "0,2,4,6,8,10 TypeError"
     );
 }
+
+#[test]
+fn an_argument_may_make_the_buffer_smaller() {
+    assert_eq!(
+        eval(
+            "for (const TA of [Uint8Array, Int16Array, Float64Array])
+             for (let size = 0; size <= 4; size++) for (let start = 0; start <= 4; start++) {
+               const width = TA.BYTES_PER_ELEMENT;
+               const buffer = new ArrayBuffer(4 * width, { maxByteLength: 4 * width });
+               const array = new TA(buffer).fill(7);
+               const shrink = { valueOf() { buffer.resize(size * width); return start; } };
+               const expected = Array.from({ length: 4 - start }, (_, i) => start + i < size ? 7 : 0);
+               const found = array.slice(shrink);
+               if (found.join() !== expected.join()) throw new Error([TA.name, size, start, found]);
+               if (array.length !== size) throw new Error('length');
+               array.copyWithin(shrink, 1); array.fill(9, shrink); array.subarray(shrink);
+             }
+             'done'"
+        ),
+        "done"
+    );
+}

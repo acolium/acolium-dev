@@ -203,6 +203,10 @@ impl View {
         let size = self.element.size();
         let present = target.length(vm)?.unwrap_or(0).saturating_sub(to);
         let count = count.min(present);
+        if count == 0 {
+            // Then `from` can be past the end of a buffer that was made smaller.
+            return Ok(());
+        }
         self.charge(vm, count)?;
         let (start, end) = (self.offset + from * size, target.offset + to * size);
         if let (Some(source), Some(block)) = (self.block(vm)?, target.block(vm)?) {
