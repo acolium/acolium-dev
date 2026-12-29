@@ -3543,13 +3543,6 @@ impl Vm {
         match key {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;
-                if matches!(record.kind, Kind::Array)
-                    && index >= self.array_length_of(&record)
-                    && !self.array_length_writable(&record)
-                {
-                    // A read-only length refuses growth.
-                    return Ok(false);
-                }
                 if self.string_wrapper_unit(&record, index)?.is_some() {
                     // A String wrapper's characters are read-only.
                     return Ok(false);
@@ -3616,6 +3609,13 @@ impl Vm {
                             _ => {}
                         },
                     }
+                }
+                if matches!(record.kind, Kind::Array)
+                    && index >= self.array_length_of(&record)
+                    && !self.array_length_writable(&record)
+                {
+                    // A read-only length refuses growth.
+                    return Ok(false);
                 }
                 if record.non_extensible() && self.heap.element(&record, index)?.is_none() {
                     // A non-extensible object refuses a new element.
