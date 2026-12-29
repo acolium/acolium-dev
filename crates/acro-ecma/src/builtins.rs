@@ -5850,6 +5850,8 @@ pub(crate) fn step_built_in(
         native,
         Native::ArrayIteratorNext
             | Native::GeneratorNext
+            | Native::IteratorHelperNext
+            | Native::IteratorWrapNext
             | Native::MapIteratorNext
             | Native::SetIteratorNext
             | Native::StringIteratorNext
@@ -5865,6 +5867,8 @@ pub(crate) fn step_built_in(
     let step = match native {
         Native::ArrayIteratorNext => array_iterator_step(vm, iterator),
         Native::GeneratorNext => vm.step_generator(iterator),
+        Native::IteratorHelperNext => crate::iterator_helpers::helper_next_value(vm, iterator),
+        Native::IteratorWrapNext => crate::iterator_helpers::wrap_next_value(vm, iterator),
         Native::MapIteratorNext => crate::collections::iterator_step(vm, iterator, OVER_MAP),
         Native::SetIteratorNext => crate::collections::iterator_step(vm, iterator, OVER_SET),
         _ => string_iterator_step(vm, iterator),

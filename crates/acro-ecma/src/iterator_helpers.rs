@@ -41,8 +41,12 @@ const STATE_RUNNING: f64 = 2.0;
 const STATE_DONE: f64 = 3.0;
 
 fn slot(vm: &mut Vm, record: ObjRef, index: u32) -> VmResult<Value> {
-    let object = *vm.heap.object(record)?;
-    Ok(vm.heap.element(&object, index)?.unwrap_or(Value::UNDEFINED))
+    let value = vm.heap.dense_element(vm.heap.object(record)?, index);
+    Ok(if value.is_hole() {
+        Value::UNDEFINED
+    } else {
+        value
+    })
 }
 
 fn number_slot(vm: &mut Vm, record: ObjRef, index: u32) -> VmResult<f64> {
@@ -50,15 +54,21 @@ fn number_slot(vm: &mut Vm, record: ObjRef, index: u32) -> VmResult<f64> {
 }
 
 fn set_slot(vm: &mut Vm, record: ObjRef, index: u32, value: Value) -> VmResult<()> {
+    if vm.heap.store_element(record, index, value)? {
+        return Ok(());
+    }
     store_element(vm, record, index, value)
 }
 
 fn new_record(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<ObjRef> {
+    let mut values = [Value::UNDEFINED; INNER_NEXT as usize + 1];
+    values[ITERATOR as usize] = iterator;
+    values[NEXT as usize] = next;
+    values[STATE as usize] = Value::number(STATE_START);
+    values[COUNTER as usize] = Value::number(0.0);
     let record = new_array(vm)?;
-    set_slot(vm, record, ITERATOR, iterator)?;
-    set_slot(vm, record, NEXT, next)?;
-    set_slot(vm, record, STATE, Value::number(STATE_START))?;
-    set_slot(vm, record, COUNTER, Value::number(0.0))?;
+    vm.heap.reserve_element_capacity(record, INNER_NEXT + 1)?;
+    vm.heap.append_cells(record, &values)?;
     Ok(record)
 }
 
@@ -105,7 +115,8 @@ fn return_method(vm: &mut Vm, iterator: Value) -> VmResult<Option<Value>> {
     Ok(Some(method))
 }
 
-/// IteratorStep: the next result object, or `None` once the iterator is done.
+/// IteratorStep: the next result object, whose value is not read, or `None` once the iterator is
+/// done.
 fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
     if !vm.is_callable(next) {
         return Err(vm.throw_error(ErrorKind::Type, "iterator.next is not a function"));
@@ -121,11 +132,7 @@ fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
 
 /// IteratorStepValue: the next value, or `None` once the iterator is done.
 pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
-    let Some(result) = step(vm, iterator, next)? else {
-        return Ok(None);
-    };
-    let value_name = crate::heap::names::VALUE;
-    Ok(Some(vm.get_named_uncached(result, value_name)?))
+    vm.iterator_step(iterator, next)
 }
 
 /// IteratorClose for a normal completion: calls `return` when there is one, and requires an
@@ -758,11 +765,14 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
         };
         let callback = slot(vm, record, CALLBACK)?;
         let counter = number_slot(vm, record, COUNTER)?;
-        let mapped =
-            match vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(counter)]) {
-                Ok(mapped) => mapped,
-                Err(error) => return Err(close_with_error(vm, iterator, error)),
-            };
+        let mapped = match vm.call_unheld_now(
+            callback,
+            Value::UNDEFINED,
+            &[value, Value::number(counter)],
+        ) {
+            Ok(mapped) => mapped,
+            Err(error) => return Err(close_with_error(vm, iterator, error)),
+        };
         set_slot(vm, record, COUNTER, Value::number(counter + 1.0))?;
         return Ok(Some(mapped));
     }
@@ -773,11 +783,14 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
             };
             let callback = slot(vm, record, CALLBACK)?;
             let counter = number_slot(vm, record, COUNTER)?;
-            let selected =
-                match vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(counter)]) {
-                    Ok(selected) => selected,
-                    Err(error) => return Err(close_with_error(vm, iterator, error)),
-                };
+            let selected = match vm.call_unheld_now(
+                callback,
+                Value::UNDEFINED,
+                &[value, Value::number(counter)],
+            ) {
+                Ok(selected) => selected,
+                Err(error) => return Err(close_with_error(vm, iterator, error)),
+            };
             set_slot(vm, record, COUNTER, Value::number(counter + 1.0))?;
             if vm.to_boolean(selected)? {
                 return Ok(Some(value));
@@ -830,11 +843,14 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
             };
             let callback = slot(vm, record, CALLBACK)?;
             let counter = number_slot(vm, record, COUNTER)?;
-            let mapped =
-                match vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(counter)]) {
-                    Ok(mapped) => mapped,
-                    Err(error) => return Err(close_with_error(vm, iterator, error)),
-                };
+            let mapped = match vm.call_unheld_now(
+                callback,
+                Value::UNDEFINED,
+                &[value, Value::number(counter)],
+            ) {
+                Ok(mapped) => mapped,
+                Err(error) => return Err(close_with_error(vm, iterator, error)),
+            };
             set_slot(vm, record, COUNTER, Value::number(counter + 1.0))?;
             let (inner_iterator, inner_next) = match flattenable(vm, mapped, false) {
                 Ok(pair) => pair,
@@ -857,29 +873,28 @@ const RUNNING_ERROR: &str = "Iterator helper is already running";
 
 /// %IteratorHelperPrototype%.next
 pub(crate) fn helper_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let value = helper_next_value(vm, this)?;
+    iter_result(vm, value.unwrap_or(Value::UNDEFINED), value.is_none())
+}
+
+/// What [`helper_next`] puts in its result object: a value, or `None` once the helper is done.
+pub(crate) fn helper_next_value(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
     let record = record_of(vm, this, "Iterator Helper.prototype.next")?;
     let state = number_slot(vm, record, STATE)?;
     if state == STATE_RUNNING {
         return Err(vm.throw_error(ErrorKind::Type, RUNNING_ERROR));
     }
     if state == STATE_DONE {
-        return iter_result(vm, Value::UNDEFINED, true);
+        return Ok(None);
     }
     set_slot(vm, record, STATE, Value::number(STATE_RUNNING))?;
-    match helper_step(vm, record) {
-        Ok(Some(value)) => {
-            set_slot(vm, record, STATE, Value::number(STATE_YIELD))?;
-            iter_result(vm, value, false)
-        }
-        Ok(None) => {
-            set_slot(vm, record, STATE, Value::number(STATE_DONE))?;
-            iter_result(vm, Value::UNDEFINED, true)
-        }
-        Err(error) => {
-            set_slot(vm, record, STATE, Value::number(STATE_DONE))?;
-            Err(error)
-        }
-    }
+    let step = helper_step(vm, record);
+    let state = match step {
+        Ok(Some(_)) => STATE_YIELD,
+        _ => STATE_DONE,
+    };
+    set_slot(vm, record, STATE, Value::number(state))?;
+    step
 }
 
 /// %IteratorHelperPrototype%.return: a helper that has not started, or has finished, only closes
@@ -1063,6 +1078,14 @@ pub(crate) fn wrap_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let iterator = slot(vm, record, ITERATOR)?;
     let next = slot(vm, record, NEXT)?;
     vm.call_value(next, iterator, &[])
+}
+
+/// The step that a caller of [`wrap_next`] would take with its result.
+pub(crate) fn wrap_next_value(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
+    let record = record_of(vm, this, "next")?;
+    let iterator = slot(vm, record, ITERATOR)?;
+    let next = slot(vm, record, NEXT)?;
+    vm.iterator_step(iterator, next)
 }
 
 /// %WrapForValidIteratorPrototype%.return

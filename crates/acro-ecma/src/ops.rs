@@ -3115,18 +3115,8 @@ impl Vm {
         let mut call = [iterator, next];
         self.collect_before(&mut call);
         let [iterator, next] = call;
-        // The built-in iterators give their next value without an object around it, which nothing
-        // could see.
-        if let Some(Kind::Native(id, realm)) = next
-            .as_object()
-            .and_then(|next| self.heap.object(next).ok())
-            .map(|next| next.kind)
-        {
-            if realm == self.realm_id {
-                if let Some(step) = crate::builtins::step_built_in(self, id, iterator) {
-                    return step;
-                }
-            }
+        if let Some(step) = self.built_in_iterator_step(iterator, next) {
+            return step;
         }
         if !self.is_callable(next) {
             return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
@@ -3135,7 +3125,21 @@ impl Vm {
         self.iterator_result(result)
     }
 
-    /// The value of an iterator result, or `None` once the result is done.
+    /// [`Self::iterator_step`] for a `next` method that is built in. Such iterators give their next
+    /// value without an object around it, which nothing could see.
+    pub(crate) fn built_in_iterator_step(
+        &mut self,
+        iterator: Value,
+        next: Value,
+    ) -> Option<VmResult<Option<Value>>> {
+        match self.heap.object(next.as_object()?).ok()?.kind {
+            Kind::Native(id, realm) if realm == self.realm_id => {
+                crate::builtins::step_built_in(self, id, iterator)
+            }
+            _ => None,
+        }
+    }
+
     /// The `return` method of an iterator, if it has one.
     pub fn iterator_return_method(&mut self, iterator: Value) -> VmResult<Option<Value>> {
         let return_name = crate::heap::names::RETURN;

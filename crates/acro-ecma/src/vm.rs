@@ -1814,7 +1814,12 @@ impl Vm {
     }
 
     #[inline]
-    fn call_unheld_now(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
+    pub(crate) fn call_unheld_now(
+        &mut self,
+        callee: Value,
+        this: Value,
+        args: &[Value],
+    ) -> VmResult<Value> {
         if let Some(object) = callee.as_object() {
             let kind = self.heap.object(object)?.kind;
             if matches!(kind, Kind::Closure { .. } | Kind::Native(..)) {

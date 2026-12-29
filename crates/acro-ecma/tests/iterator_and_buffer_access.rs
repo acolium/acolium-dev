@@ -62,3 +62,17 @@ fn a_view_out_of_bounds_is_empty() {
         "1,2,1,3|0,0,1,1|0,0,0,0|1,2,1,7|0,0,0,0|TypeError"
     );
 }
+
+#[test]
+fn a_dropped_result_that_a_generator_passes_on_is_not_read() {
+    let source = "const read = []; let count = 0;
+        const inner = { [Symbol.iterator]: () => ({ next: () => {
+            const n = ++count;
+            return { done: n > 4, get value() { read.push(n); return n; } };
+        } }) };
+        function* outer() { yield* inner; }
+        const values = [];
+        for (const value of outer().drop(2)) values.push(value);
+        read.join() + '|' + values.join()";
+    assert_eq!(eval(source), "3,4,5|3,4");
+}
