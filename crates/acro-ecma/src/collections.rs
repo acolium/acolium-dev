@@ -116,7 +116,11 @@ fn stride(is_set: bool) -> u32 {
     if is_set { 2 } else { 3 }
 }
 
+#[inline]
 fn put(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
+    if vm.heap.replace_element(array, index, value) {
+        return Ok(());
+    }
     store_element(vm, array, index, value)
 }
 
@@ -254,10 +258,7 @@ fn new_entries(vm: &mut Vm, kind: u32, count: u32) -> VmResult<ObjRef> {
 /// An array of `count` empty buckets.
 fn new_buckets(vm: &mut Vm, count: u32) -> VmResult<ObjRef> {
     let buckets = new_array(vm)?;
-    vm.heap.reserve_element_capacity(buckets, count)?;
-    for index in 0..count {
-        put(vm, buckets, index, Value::number(NONE))?;
-    }
+    vm.heap.fill_cells(buckets, Value::number(NONE), count)?;
     Ok(buckets)
 }
 
@@ -325,12 +326,12 @@ fn compact(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
         }
         let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
         let head = slot(vm, buckets, bucket)?;
-        put(vm, entries, stride * write, key)?;
         if stride == 3 {
             let value = slot(vm, table.entries, stride * index + 1)?;
-            put(vm, entries, stride * write + 1, value)?;
+            vm.heap.append_cells(entries, &[key, value, head])?;
+        } else {
+            vm.heap.append_cells(entries, &[key, head])?;
         }
-        put(vm, entries, stride * write + stride - 1, head)?;
         put(vm, buckets, bucket, Value::number(f64::from(write)))?;
         write += 1;
     }
@@ -458,11 +459,12 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
     } = table;
     let bucket = (hash & u64::from(bucket_count - 1)) as u32;
     let head = slot(vm, buckets, bucket)?;
-    put(vm, entries, stride * count, key)?;
+    debug_assert_eq!(Heap::element_len(vm.heap.object(entries)?), stride * count);
     if stride == 3 {
-        put(vm, entries, stride * count + 1, value)?;
+        vm.heap.append_cells(entries, &[key, value, head])?;
+    } else {
+        vm.heap.append_cells(entries, &[key, head])?;
     }
-    put(vm, entries, stride * count + stride - 1, head)?;
     put(vm, buckets, bucket, Value::number(f64::from(count)))?;
     put(vm, store, COUNT, Value::number(f64::from(count + 1)))?;
     put(vm, store, LIVE, Value::number(f64::from(live + 1)))

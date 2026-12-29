@@ -3613,15 +3613,7 @@ impl Heap {
             return Ok(false);
         }
         let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
-        if new_len > object.elem_cap() {
-            let new_cap = new_len.max(self.wider_run(&object)).max(4);
-            // Near the limit there may only be room for less than twice as much.
-            self.reserve_element_capacity(handle, new_cap)
-                .or_else(|_| {
-                    self.reserve_element_capacity(handle, new_len.saturating_add(new_len / 8))
-                })
-                .or_else(|_| self.reserve_element_capacity(handle, new_len))?;
-        }
+        self.widen_elements(handle, &object, new_len)?;
         let record = *self.object(handle)?;
         for slot in record.elem_len..index {
             if let Some(cell) = self.elems.get_mut((record.elems + slot) as usize) {
@@ -3635,6 +3627,74 @@ impl Heap {
         *cell = value;
         self.object_mut(handle)?.elem_len = new_len;
         Ok(true)
+    }
+
+    /// Makes room for `len` elements in `handle`, which is `object`, and for more to come.
+    #[inline]
+    fn widen_elements(&mut self, handle: ObjRef, object: &Object, len: u32) -> HeapResult<()> {
+        if len <= object.elem_cap() {
+            return Ok(());
+        }
+        let capacity = len.max(self.wider_run(object)).max(4);
+        // Near the limit there may only be room for less than twice as much.
+        self.reserve_element_capacity(handle, capacity)
+            .or_else(|_| self.reserve_element_capacity(handle, len.saturating_add(len / 8)))
+            .or_else(|_| self.reserve_element_capacity(handle, len))
+    }
+
+    /// Replaces the element `index` of a private array. The result is `false` if there is none.
+    #[inline]
+    pub(crate) fn replace_element(&mut self, handle: ObjRef, index: u32, value: Value) -> bool {
+        let Some(object) = self.objects.get(handle.0 as usize) else {
+            return false;
+        };
+        if index >= object.elem_len {
+            return false;
+        }
+        match self.elems.get_mut((object.elems + index) as usize) {
+            Some(cell) => {
+                *cell = value;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Adds `values` to the end of a private array.
+    #[inline]
+    pub(crate) fn append_cells(&mut self, handle: ObjRef, values: &[Value]) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let len = u32::try_from(values.len())
+            .ok()
+            .and_then(|count| object.elem_len.checked_add(count))
+            .ok_or(Fault::OutOfMemory)?;
+        self.widen_elements(handle, &object, len)?;
+        let record = self.object_mut(handle)?;
+        let start = (record.elems + record.elem_len) as usize;
+        record.elem_len = len;
+        self.elems
+            .get_mut(start..start + values.len())
+            .ok_or(Fault::Internal("element out of range"))?
+            .copy_from_slice(values);
+        Ok(())
+    }
+
+    /// Makes `count` times `value` the elements of a private array.
+    pub(crate) fn fill_cells(
+        &mut self,
+        handle: ObjRef,
+        value: Value,
+        count: u32,
+    ) -> HeapResult<()> {
+        self.reserve_element_capacity(handle, count)?;
+        let record = self.object_mut(handle)?;
+        let start = record.elems as usize;
+        record.elem_len = count;
+        self.elems
+            .get_mut(start..start + count as usize)
+            .ok_or(Fault::Internal("element out of range"))?
+            .fill(value);
+        Ok(())
     }
 
     /// Allocates a record of `len` zero bytes.
