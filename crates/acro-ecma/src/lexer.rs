@@ -1015,6 +1015,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn punct(&mut self) -> Result<Tok, SourceError> {
+        /// Those that start like others, the longest first.
         const TABLE: &[(&str, P)] = &[
             (">>>=", P::UShrAssign),
             ("...", P::Ellipsis),
@@ -1048,15 +1049,7 @@ impl<'a> Lexer<'a> {
             ("&=", P::AmpAssign),
             ("|=", P::PipeAssign),
             ("^=", P::CaretAssign),
-            ("{", P::LBrace),
-            ("}", P::RBrace),
-            ("(", P::LParen),
-            (")", P::RParen),
-            ("[", P::LBracket),
-            ("]", P::RBracket),
             (".", P::Dot),
-            (";", P::Semicolon),
-            (",", P::Comma),
             ("<", P::Lt),
             (">", P::Gt),
             ("+", P::Plus),
@@ -1068,22 +1061,38 @@ impl<'a> Lexer<'a> {
             ("|", P::Pipe),
             ("^", P::Caret),
             ("!", P::Bang),
-            ("~", P::Tilde),
             ("?", P::Question),
-            (":", P::Colon),
             ("=", P::Assign),
-            ("`", P::Backtick),
-            ("#", P::Hash),
-            ("@", P::At),
         ];
         let rest = self.source.get(self.position..).unwrap_or_default();
+        let first = rest.first().copied().unwrap_or(0);
+        let alone = match first {
+            b'{' => Some(P::LBrace),
+            b'}' => Some(P::RBrace),
+            b'(' => Some(P::LParen),
+            b')' => Some(P::RParen),
+            b'[' => Some(P::LBracket),
+            b']' => Some(P::RBracket),
+            b';' => Some(P::Semicolon),
+            b',' => Some(P::Comma),
+            b'~' => Some(P::Tilde),
+            b':' => Some(P::Colon),
+            b'`' => Some(P::Backtick),
+            b'#' => Some(P::Hash),
+            b'@' => Some(P::At),
+            _ => None,
+        };
+        if let Some(punct) = alone {
+            self.position += 1;
+            return Ok(Tok::Punct(punct));
+        }
         // `?.` followed by a digit is a conditional and a number, not optional chaining.
         if rest.starts_with(b"?.") && !rest.get(2).is_some_and(u8::is_ascii_digit) {
             self.position += 2;
             return Ok(Tok::Punct(P::QuestionDot));
         }
         for (text, punct) in TABLE {
-            if rest.starts_with(text.as_bytes()) {
+            if text.as_bytes().first() == Some(&first) && rest.starts_with(text.as_bytes()) {
                 self.position += text.len();
                 return Ok(Tok::Punct(*punct));
             }
