@@ -2508,7 +2508,7 @@ impl Compiler<'_> {
 
     fn stmt(&mut self, stmt: &Stmt) -> CResult<()> {
         if self.stack.exhausted() {
-            return Err(syntax("nesting too deep", ORIGIN));
+            return Err(syntax(crate::parser::NESTING_TOO_DEEP, ORIGIN));
         }
         self.poll(ORIGIN)?;
         // These statements complete with undefined when their body produces no value, so the
@@ -3314,9 +3314,9 @@ impl Compiler<'_> {
         self.emit(Instr::GetEnv(env_reg));
         let start = self.pc();
         self.f().try_depth += 1;
-        let result = self.block(block, ORIGIN);
+        // After an error the current function can be one inside, and nothing goes on.
+        self.block(block, ORIGIN)?;
         self.f().try_depth -= 1;
-        result?;
         let end = self.pc();
         let skip = self.emit(Instr::Jump(0));
         let target = self.pc();
@@ -4096,7 +4096,7 @@ fn binary_instr(op: BinOp, reg: Reg) -> Instr {
 impl Compiler<'_> {
     fn expr(&mut self, expr: &Expr) -> CResult<()> {
         if self.stack.exhausted() {
-            return Err(syntax("nesting too deep", ORIGIN));
+            return Err(syntax(crate::parser::NESTING_TOO_DEEP, ORIGIN));
         }
         self.poll(ORIGIN)?;
         match expr {

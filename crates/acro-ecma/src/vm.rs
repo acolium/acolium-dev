@@ -16,6 +16,7 @@ use crate::bytecode::{Arith, Code, FrameEntry, Handler, Instr, SmiArith, Templat
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
+use crate::parser::{NESTING_TOO_DEEP, StackGuard};
 use crate::string::{IdMap, JsStr};
 use crate::value::{ObjRef, Value};
 
@@ -113,11 +114,13 @@ fn source_release(code: &Rc<Code>) -> usize {
     }
 }
 
-/// Wall-clock and host cancellation, shared by the interpreter and the compiler.
+/// What ends work early: the clock, the host and the native stack. The interpreter and the
+/// compiler share it.
 #[derive(Clone)]
 pub struct Cancellation {
     terminate: Arc<AtomicBool>,
     deadline: Option<Instant>,
+    pub stack: StackGuard,
 }
 
 impl Cancellation {
@@ -1320,6 +1323,7 @@ impl Vm {
         Cancellation {
             terminate: Arc::clone(&self.terminate),
             deadline: self.deadline,
+            stack: self.stack_guard(),
         }
     }
 
@@ -3069,6 +3073,22 @@ impl Vm {
             return Err(self.native_stack_error());
         }
         Ok(())
+    }
+
+    /// The limit of the native stack, for the recursion of the parser and the compiler.
+    pub(crate) fn stack_guard(&self) -> StackGuard {
+        StackGuard::new(self.native_stack_base, self.limits.native_stack_bytes)
+    }
+
+    /// The error of source text that did not parse. Text that is nested so deeply that it needs
+    /// more native stack than there is left has a SyntaxError only if little was in use before it.
+    pub(crate) fn source_failure(&mut self, message: &str) -> Exn {
+        if message == NESTING_TOO_DEEP
+            && self.native_stack_used() > self.limits.native_stack_bytes / 4
+        {
+            return self.native_stack_error();
+        }
+        self.throw_error(ErrorKind::Syntax, message)
     }
 
     /// The same for a function that needs up to half of the budget for itself, whatever it is given.

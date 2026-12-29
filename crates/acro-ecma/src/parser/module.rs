@@ -13,7 +13,6 @@ impl Parser<'_> {
     /// Parses a Module. Module code is strict, `await` is reserved in it, and its top level may
     /// await (ECMA-262 16.2.1.6 ParseModule).
     pub fn parse_module(mut self) -> PResult<Module> {
-        self.stack = super::StackGuard::here();
         // The first token was scanned as script code; scan it again as module code.
         self.lexer.restart_as_module();
         self.ahead.clear();

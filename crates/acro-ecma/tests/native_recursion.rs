@@ -29,6 +29,9 @@ fn run_on(stack: usize, source: &str) -> String {
 /// Builds without optimization have frames that are many times as large.
 const ROOMY: usize = if cfg!(debug_assertions) { 48 } else { 2 } << 20;
 
+/// The smallest stack that threads usually have, 1 MiB in a release build.
+const SMALL: usize = if cfg!(debug_assertions) { 2 } else { 1 } << 20;
+
 fn run(source: &str) -> String {
     run_on(ROOMY, source)
 }
@@ -220,6 +223,54 @@ fn forwarded_values_survive_collections() {
         sum+=f.bind(make(i),make(1))(make(2));\
         sum+=f.apply(make(i),{length:2,get 0(){return make(1)},get 1(){return make(2)}})}return sum";
     assert_eq!(run(source), "324000");
+}
+
+#[test]
+fn a_small_thread_stack_holds_with_a_lower_limit() {
+    let deep = "let a=[];for(let i=0;i<6e4;i++)a=[a];";
+    for (source, expected) in [
+        ("const f=()=>eval('f()');return f()", "RangeError"),
+        (
+            "const f=()=>new Function('f','return f()')(f);return f()",
+            "RangeError",
+        ),
+        ("const f=()=>[1].map(f);return f()", "RangeError"),
+        ("const f=()=>[2,1].sort(f);return f()", "RangeError"),
+        ("const f=()=>'x'.replace(/x/,f);return f()", "RangeError"),
+        (
+            "const f=()=>eval('['.repeat(40)+'f()'+']'.repeat(40));return f()",
+            "RangeError",
+        ),
+        ("const o={get x(){return this.x}};return o.x", "RangeError"),
+        (
+            "const o={toString(){return ''+o}};return ''+o",
+            "RangeError",
+        ),
+        (
+            "const p=new Proxy({},{get:(t,k,r)=>r[k]});return p.x",
+            "RangeError",
+        ),
+        (
+            "class A{constructor(){return Reflect.construct(A,[])}}new A",
+            "RangeError",
+        ),
+        (
+            "return eval('('.repeat(5000)+'1'+')'.repeat(5000))",
+            "SyntaxError",
+        ),
+    ] {
+        for stack in [SMALL, SMALL + (1 << 18), 2 * SMALL] {
+            assert_eq!(run_on(stack, source), expected, "{stack}: {source}");
+        }
+    }
+    assert_eq!(
+        run_on(SMALL, &format!("{deep}return JSON.stringify(a)")),
+        "RangeError"
+    );
+    assert_eq!(
+        run_on(SMALL, "return [3,1,2].sort((a,b)=>a-b).map(String).join()"),
+        "1,2,3"
+    );
 }
 
 #[test]

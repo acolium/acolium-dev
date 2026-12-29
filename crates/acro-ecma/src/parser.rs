@@ -20,24 +20,27 @@ use crate::string::number_to_string;
 
 mod module;
 
-/// Native-stack budget for one recursive parse or compile, measured from its entry point.
-pub const MAX_RECURSION_STACK_BYTES: usize = 768 * 1024;
-
 /// Bounds recursion by native stack bytes as well as by nesting count, because frame sizes
 /// differ widely between build profiles. Only addresses are compared; nothing is dereferenced.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct StackGuard {
     base: usize,
+    bytes: usize,
 }
 
 impl StackGuard {
+    /// Allows `bytes` of stack below the address `base`.
+    #[must_use]
+    pub fn new(base: usize, bytes: usize) -> Self {
+        Self { base, bytes }
+    }
+
+    /// Allows `bytes` of stack from here on.
     #[inline(never)]
     #[must_use]
-    pub fn here() -> Self {
+    pub fn here(bytes: usize) -> Self {
         let marker = 0_u8;
-        Self {
-            base: core::ptr::from_ref(&marker) as usize,
-        }
+        Self::new(core::ptr::from_ref(&marker) as usize, bytes)
     }
 
     #[inline(never)]
@@ -45,11 +48,13 @@ impl StackGuard {
     pub fn exhausted(self) -> bool {
         let marker = 0_u8;
         let here = core::ptr::from_ref(&marker) as usize;
-        here.abs_diff(self.base) > MAX_RECURSION_STACK_BYTES
+        self.base.saturating_sub(here) > self.bytes
     }
 }
 
 pub const MAX_NESTING_DEPTH: u32 = 256;
+/// The message of an error about source text that is nested too deeply.
+pub const NESTING_TOO_DEEP: &str = "nesting too deep";
 
 const EOF_TOKEN: Token = Token {
     tok: Tok::Eof,
@@ -509,7 +514,7 @@ impl<'a> Parser<'a> {
             exhausted: false,
             lex_error: None,
             depth: 0,
-            stack: StackGuard::here(),
+            stack: StackGuard::here(crate::Limits::default().native_stack_bytes),
             in_function: false,
             in_generator: false,
             in_async: false,
@@ -540,6 +545,13 @@ impl<'a> Parser<'a> {
         parser
     }
 
+    /// Limits the native stack of the parser, which is otherwise the default of `Limits`.
+    #[must_use]
+    pub fn with_stack(mut self, stack: StackGuard) -> Self {
+        self.stack = stack;
+        self
+    }
+
     pub fn parse_script(self) -> PResult<Vec<Stmt>> {
         self.parse_script_in(false)
     }
@@ -558,7 +570,6 @@ impl<'a> Parser<'a> {
         context: EvalContext,
         private_names: Option<Vec<Name>>,
     ) -> PResult<Vec<Stmt>> {
-        self.stack = StackGuard::here();
         self.strict = strict || self.starts_with_use_strict(0);
         self.home = if context.super_call {
             FnContext::DerivedConstructor
@@ -932,7 +943,7 @@ impl<'a> Parser<'a> {
     fn enter(&mut self) -> PResult<()> {
         self.depth += 1;
         if self.depth > MAX_NESTING_DEPTH || self.stack.exhausted() {
-            return Err(self.syntax("nesting too deep"));
+            return Err(self.syntax(NESTING_TOO_DEEP));
         }
         Ok(())
     }

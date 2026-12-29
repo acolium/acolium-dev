@@ -772,6 +772,7 @@ impl Runtime {
             return Err(parse(EvalError::SourceTooLarge));
         }
         let module = parser::Parser::new(source)
+            .with_stack(self.vm.stack_guard())
             .parse_module()
             .map_err(|error| parse(error.into()))?;
         let key: std::rc::Rc<str> = std::rc::Rc::from(key);
@@ -866,7 +867,9 @@ impl Runtime {
         if source.len() > self.limits.source_bytes {
             return Err(EvalError::SourceTooLarge);
         }
-        let parsed = parser::Parser::new(source).parse_script();
+        let parsed = parser::Parser::new(source)
+            .with_stack(self.vm.stack_guard())
+            .parse_script();
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Parse);
         }
@@ -1407,13 +1410,12 @@ pub(crate) fn direct_eval(
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }
-    let body = match parser::Parser::with_lone_surrogates(&source, &lone).parse_eval(
-        scope.is_strict(),
-        scope.context(),
-        scope.private_names(),
-    ) {
+    let body = match parser::Parser::with_lone_surrogates(&source, &lone)
+        .with_stack(vm.stack_guard())
+        .parse_eval(scope.is_strict(), scope.context(), scope.private_names())
+    {
         Ok(body) => body,
-        Err(error) => return Err(vm.throw_error(ErrorKind::Syntax, error.message)),
+        Err(error) => return Err(vm.source_failure(error.message)),
     };
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
@@ -1427,7 +1429,7 @@ pub(crate) fn direct_eval(
     ) {
         Ok(templates) => templates,
         Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.throw_error(ErrorKind::Syntax, error.message));
+            return Err(vm.source_failure(error.message));
         }
         Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {
@@ -1454,9 +1456,12 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }
-    match parser::Parser::with_lone_surrogates(&source, &lone).parse_script() {
+    match parser::Parser::with_lone_surrogates(&source, &lone)
+        .with_stack(vm.stack_guard())
+        .parse_script()
+    {
         Ok(body) => Ok((body, source)),
-        Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
+        Err(error) => Err(vm.source_failure(error.message)),
     }
 }
 
@@ -1478,7 +1483,7 @@ fn run_global_script(
     ) {
         Ok(templates) => templates,
         Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.throw_error(ErrorKind::Syntax, error.message));
+            return Err(vm.source_failure(error.message));
         }
         Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {

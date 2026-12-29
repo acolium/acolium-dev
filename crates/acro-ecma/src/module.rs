@@ -249,7 +249,9 @@ impl Vm {
         if source.len() > self.limits.source_bytes {
             return Err(self.throw_error(ErrorKind::Range, "module source too large"));
         }
-        let parsed = crate::parser::Parser::new(source).parse_module();
+        let parsed = crate::parser::Parser::new(source)
+            .with_stack(self.stack_guard())
+            .parse_module();
         let module = match parsed {
             Ok(module) => module,
             Err(error) => return Err(self.source_error(&error)),

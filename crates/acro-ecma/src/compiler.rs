@@ -1419,6 +1419,7 @@ fn compile_templates(
         global_names,
         atom_cap,
         out_of_memory: false,
+        stack: cancellation.stack,
         cancellation,
         poll_countdown: POLL_INTERVAL,
         interrupted: None,
@@ -1430,7 +1431,6 @@ fn compile_templates(
         pending_eval: None,
         with_count: 0,
         free_cache: FastMap::default(),
-        stack: StackGuard::here(),
     };
     let script = match unit(&mut compiler) {
         Ok(script) => script,
