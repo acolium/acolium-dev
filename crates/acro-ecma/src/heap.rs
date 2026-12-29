@@ -2078,6 +2078,8 @@ pub struct Heap {
     pub atoms: AtomTable,
     limit: usize,
     gc_threshold: usize,
+    /// Whether a young collection has put off the next full one.
+    full_waits: bool,
     /// The bytes in use, with the spare capacity, that also ask for a collection. This keeps
     /// room between them and the limit, where an allocation would fail.
     full_threshold: usize,
@@ -2236,6 +2238,7 @@ impl Heap {
             atoms: AtomTable::new(),
             limit,
             gc_threshold: MIN_MAJOR_THRESHOLD.min(limit),
+            full_waits: false,
             full_threshold: limit / 2,
             collections: 0,
             collections_skipped: 0,
@@ -5188,6 +5191,17 @@ impl Heap {
                 .saturating_add(more.max(MIN_MAJOR_GROWTH))
                 .max(MIN_MAJOR_THRESHOLD)
                 .min(most);
+        }
+        // Where a young collection found next to nothing, the heap is growing, and the full one can
+        // wait for as much again.
+        if young && matches!(result, Ok(Some(_))) && !self.full_waits {
+            self.major_threshold = live
+                .saturating_add(live / 2)
+                .min(most)
+                .max(self.major_threshold);
+            self.full_waits = true;
+        } else if !young {
+            self.full_waits = false;
         }
         self.live_after_collection = live;
         self.blocks.age();
