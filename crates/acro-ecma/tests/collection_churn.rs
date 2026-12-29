@@ -143,3 +143,33 @@ fn new_iterators_start_at_the_first_live_entry() {
         bad || 'ok'",
     );
 }
+
+/// Without an iterator the live entries stay in the same arrays.
+#[test]
+fn entries_move_together_without_an_iterator() {
+    check(
+        "let problem = 'ok';
+        const kinds = [i => i, i => 'key' + i, i => ({ i }), i => 2n ** 80n + BigInt(i), i => i % 2 ? i : 'key' + i];
+        for (const make of kinds) for (const kept of [3, 20, 64, 100, 300]) {
+            const map = new Map(), set = new Set(), weak = new WeakMap(), keys = [];
+            for (let i = 0; i < 2000; i++) {
+                const key = make(i);
+                keys.push(key); map.set(key, i); set.add(key);
+                if (typeof key === 'object') weak.set(key, i);
+                if (i % 7 === 0) { map.set(key, -i); map.delete(key); map.set(key, i); }
+                if (i >= kept) {
+                    const old = keys[i - kept];
+                    if (!map.delete(old) || !set.delete(old) || map.has(old) || set.has(old)) problem = 'delete';
+                    if (typeof old === 'object' && !weak.delete(old)) problem = 'weak delete';
+                }
+                if (i % 50 === 0) for (let j = Math.max(0, i - kept + 1); j <= i; j++) {
+                    if (map.get(keys[j]) !== j || !set.has(keys[j])) problem = 'get ' + j;
+                    if (typeof keys[j] === 'object' && weak.get(keys[j]) !== j) problem = 'weak ' + j;
+                }
+            }
+            if ([...map.values()].join() !== Array.from({ length: kept }, (_, i) => 2000 - kept + i).join()) problem = 'order';
+            if (map.size !== kept || set.size !== kept) problem = 'size';
+        }
+        problem",
+    );
+}

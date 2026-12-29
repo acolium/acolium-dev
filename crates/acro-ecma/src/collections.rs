@@ -3,8 +3,9 @@
 //! entry count, 4 the kind and 5 the number of deleted entries that a Map or Set starts with, which
 //! a new iterator skips. An entry is the key, the value, which a Set goes without, and the next
 //! entry in the bucket chain. A deleted entry keeps its place with a hole key, so that the index of
-//! an iterator stays valid, until there are so many that the live entries move to new arrays. An
-//! iterator holds the entries array it walks. When that is replaced, it is cut down to
+//! an iterator stays valid, until there are so many that the live entries move together. An
+//! iterator holds the entries array it walks. If there may be one, the live entries move to new
+//! arrays. The old one is cut down to
 //! the array that replaced it, where the link of the first entry was, and a bit for each entry
 //! that moved, from which the iterator works out its new index. A key's hash comes from the key
 //! itself: a string by its content, a number by its bits, and an object by a hidden identity
@@ -28,6 +29,8 @@ const LIVE: u32 = 2;
 const COUNT: u32 = 3;
 const KIND: u32 = 4;
 const FIRST: u32 = 5;
+/// Added to the kind once something may hold the entries array to walk it.
+const WALKED: u32 = 4;
 
 /// The chain head of an empty bucket.
 const NONE: f64 = -1.0;
@@ -55,7 +58,7 @@ fn store_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<O
         let message = format!("{method} called on incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     };
-    let kind = number(vm, store, KIND)? as u32;
+    let kind = number(vm, store, KIND)? as u32 % WALKED;
     if !kinds.contains(&kind) {
         let message = format!("{method} called on incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
@@ -85,6 +88,7 @@ struct Table {
     kind: u32,
     /// No entry before this one is live.
     first: u32,
+    walked: bool,
 }
 
 impl Table {
@@ -100,8 +104,9 @@ impl Table {
                 buckets,
                 live: number(live),
                 count: number(count),
-                kind: number(kind),
+                kind: number(kind) % WALKED,
                 first: number(first),
+                walked: number(kind) >= WALKED,
             }),
             _ => Err(Exn(&Failure::Internal("collection store"))),
         }
@@ -290,6 +295,18 @@ fn new_store(vm: &mut Vm, kind: u32) -> VmResult<ObjRef> {
     Ok(store)
 }
 
+/// The entries array of `store`, for a walk that goes on after other code has run.
+fn walk(vm: &mut Vm, store: ObjRef) -> VmResult<ObjRef> {
+    let table = Table::of(vm, store)?;
+    put(
+        vm,
+        store,
+        KIND,
+        Value::number(f64::from(table.kind + WALKED)),
+    )?;
+    Ok(table.entries)
+}
+
 /// Links every live entry into a new bucket array of `bucket_count` buckets.
 fn rehash(vm: &mut Vm, store: ObjRef, table: &Table, bucket_count: u32) -> VmResult<()> {
     let buckets = new_buckets(vm, bucket_count)?;
@@ -307,7 +324,38 @@ fn rehash(vm: &mut Vm, store: ObjRef, table: &Table, bucket_count: u32) -> VmRes
     put(vm, store, BUCKETS, Value::object(buckets))
 }
 
-/// Moves the live entries to new arrays, without the places of the deleted ones and, in a weak
+/// Moves the live entries to the front of the entries array and links them into the same buckets.
+/// Their keys have been hashed before, which made their strings flat, so that nothing can fail.
+fn compact_in_place(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
+    vm.heap
+        .elements_mut(table.buckets)?
+        .fill(Value::number(NONE));
+    let mask = u64::from(Heap::element_len(vm.heap.object(table.buckets)?)) - 1;
+    let stride = table.stride() as usize;
+    let mut write = 0usize;
+    for index in 0..table.count as usize {
+        let key = slot(vm, table.entries, (stride * index) as u32)?;
+        if key.is_hole() {
+            continue;
+        }
+        let bucket = (key_hash(vm, key)? & mask) as u32;
+        let head = slot(vm, table.buckets, bucket)?;
+        put(vm, table.buckets, bucket, Value::number(write as f64))?;
+        let cells = vm.heap.elements_mut(table.entries)?;
+        cells.copy_within(stride * index..stride * (index + 1), stride * write);
+        cells[stride * write + stride - 1] = head;
+        write += 1;
+    }
+    let count = write as u32;
+    vm.heap
+        .truncate_elements(table.entries, table.stride() * count)?;
+    let count = Value::number(f64::from(count));
+    put(vm, store, LIVE, count)?;
+    put(vm, store, FIRST, Value::number(0.0))?;
+    put(vm, store, COUNT, count)
+}
+
+/// Moves the live entries together, in new arrays if the old ones are too large or walked, without the places of the deleted ones and, in a weak
 /// collection, of the ones the collector cleared. Without this, a collection that entries are
 /// added to and deleted from would grow without end. All that can fail comes before the first
 /// change to the store.
@@ -315,13 +363,20 @@ fn compact(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
     vm.charge_native_work(u64::from(table.count))?;
     let stride = table.stride();
     let mut live = 0u32;
+    // The hash of a large BigInt takes memory.
+    let mut stays = !table.walked;
     for index in 0..table.count {
-        if !slot(vm, table.entries, stride * index)?.is_hole() {
+        let key = slot(vm, table.entries, stride * index)?;
+        if !key.is_hole() {
             live += 1;
+            stays &= key.bigint_object().is_none();
         }
     }
     let bucket_count = buckets_for(live)?;
     vm.charge_native_work(u64::from(bucket_count))?;
+    if stays && bucket_count == Heap::element_len(vm.heap.object(table.buckets)?) {
+        return compact_in_place(vm, store, table);
+    }
     let entries = new_entries(vm, table.kind, live.saturating_add(live / 2))?;
     let buckets = new_buckets(vm, bucket_count)?;
     let mut write = 0u32;
@@ -363,7 +418,8 @@ fn compact(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
     forward(vm, table, entries, words)
 }
 
-/// Gives the store new arrays with `count` live entries. These places exist, so that nothing can
+/// Gives the store new arrays with `count` live entries. What walks the old entries goes on in the
+/// new ones, so that they count as walked if the old ones did. These places exist, so that nothing can
 /// fail.
 fn replace(
     vm: &mut Vm,
@@ -779,9 +835,9 @@ pub(crate) fn for_each(
         return Err(vm.throw_error(ErrorKind::Type, "forEach callback is not a function"));
     }
     let this_arg = arg(args, 1);
-    let table = Table::of(vm, store)?;
-    let is_set = table.kind == SET;
-    let roots = [callback, this_arg, this, Value::object(table.entries)];
+    let is_set = Table::of(vm, store)?.kind == SET;
+    let entries = walk(vm, store)?;
+    let roots = [callback, this_arg, this, Value::object(entries)];
     let step = if is_set {
         step_for_each::<true>
     } else {
@@ -813,7 +869,7 @@ pub(crate) fn iterator(
     } else {
         OVER_MAP
     };
-    let target = Value::object(table.entries);
+    let target = Value::object(walk(vm, store)?);
     let iterator = crate::builtins::new_iterator(vm, proto, target, over + iter_kind)?;
     if let (Some(iterator), 1..) = (iterator.as_object(), table.first) {
         let first = Value::number(f64::from(table.first));
@@ -973,7 +1029,7 @@ fn live_set_has_results(
     record: &SetRecord,
     expected: bool,
 ) -> VmResult<bool> {
-    let mut entries = Table::of(vm, store)?.entries;
+    let mut entries = walk(vm, store)?;
     let mut index = 0;
     while let Some((key, _)) = next_live(vm, &mut entries, &mut index, true)? {
         index += 1;
@@ -1008,7 +1064,7 @@ pub(crate) fn set_operation(
             if own_size <= record.size {
                 // The receiver's entries are visited live, as SetData list iteration is: `has`
                 // may delete and re-add one, which visits it again, and new_set keeps it once.
-                let mut entries = Table::of(vm, store)?.entries;
+                let mut entries = walk(vm, store)?;
                 let mut index = 0;
                 while let Some((key, _)) = next_live(vm, &mut entries, &mut index, true)? {
                     index += 1;
