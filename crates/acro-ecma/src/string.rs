@@ -18,6 +18,7 @@ const SHORT_BYTES: usize = 22;
 enum Bytes {
     Short { len: u8, bytes: [u8; SHORT_BYTES] },
     Long(Box<[u8]>),
+    Static(&'static [u8]),
 }
 
 const _: () = assert!(core::mem::size_of::<JsStr>() == 24);
@@ -48,7 +49,7 @@ impl Latin1 {
     /// The bytes that are outside the record.
     fn allocated_bytes(&self) -> usize {
         match &self.0 {
-            Bytes::Short { .. } => 0,
+            Bytes::Short { .. } | Bytes::Static(_) => 0,
             Bytes::Long(bytes) => bytes.len(),
         }
     }
@@ -62,6 +63,7 @@ impl core::ops::Deref for Latin1 {
         match &self.0 {
             Bytes::Short { len, bytes } => &bytes[..usize::from(*len).min(SHORT_BYTES)],
             Bytes::Long(bytes) => bytes,
+            Bytes::Static(bytes) => bytes,
         }
     }
 }
@@ -179,6 +181,24 @@ pub enum JsStr {
 }
 
 impl JsStr {
+    /// An ASCII text that is part of the engine.
+    pub(crate) const fn known(text: &'static str) -> Self {
+        let text = text.as_bytes();
+        if text.len() > SHORT_BYTES {
+            return Self::Latin1(Latin1(Bytes::Static(text)));
+        }
+        let mut bytes = [0; SHORT_BYTES];
+        let mut at = 0;
+        while at < text.len() {
+            bytes[at] = text[at];
+            at += 1;
+        }
+        Self::Latin1(Latin1(Bytes::Short {
+            len: text.len() as u8,
+            bytes,
+        }))
+    }
+
     #[must_use]
     pub fn from_units(units: &[u16]) -> Self {
         if units.iter().all(|&unit| unit < 256) {

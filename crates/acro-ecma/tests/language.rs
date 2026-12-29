@@ -822,7 +822,7 @@ fn array_join_bounds_temporary_output_to_the_heap_limit() {
         ..Limits::default()
     })
     .expect("runtime starts");
-    let separator = "x".repeat(200);
+    let separator = "x".repeat(240);
     let source = format!("new Array(1000).join('{separator}')");
     assert_eq!(runtime.eval(&source), Err(EvalError::OutOfMemory));
     assert!(runtime.heap_stats().used_bytes <= limit);

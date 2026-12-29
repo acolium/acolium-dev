@@ -32,6 +32,7 @@ mod host;
 mod intl;
 mod iterator_helpers;
 mod json;
+mod known_names;
 mod legacy_function;
 mod lexer;
 mod module;

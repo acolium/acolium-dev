@@ -6,6 +6,7 @@
 //! outgrows its capacity is copied to the slab end; the collector reclaims abandoned runs.
 
 use crate::blocks::{BLOCK_BYTES, Blocks};
+use crate::known_names;
 use crate::string::{FastMap, JsStr, Text};
 use crate::typed_array::Element;
 use crate::value::{ObjRef, StrRef, Value};
@@ -244,8 +245,8 @@ const ATOM_SLOT_BYTES: usize = core::mem::size_of::<JsStr>() + 1;
 /// Bytes of one registered symbol.
 const REGISTRY_ENTRY_BYTES: usize = core::mem::size_of::<(JsStr, Atom)>();
 
-/// Finds the atom of a name: a hash table with open addressing of nothing but atoms, whose names
-/// are in [`AtomTable::names`]. Names are only removed by filling it again.
+/// Finds the atom of a name: a hash table with open addressing of nothing but the places of names in
+/// [`AtomTable::names`]. Names are only removed by filling it again.
 #[derive(Default)]
 struct NameIndex {
     /// A power of two of places, at most three quarters of them in use, or none.
@@ -266,25 +267,25 @@ impl NameIndex {
         Self::places_for(self.len + 1).max(self.places.len())
     }
 
-    fn find(&self, names: &[JsStr], text: Text) -> Option<Atom> {
+    fn find(&self, names: &[JsStr], text: Text) -> Option<usize> {
         let mask = self.places.len().wrapping_sub(1);
         let mut place = text.hash() as usize & mask;
         loop {
-            let atom = *self.places.get(place)?;
-            if names.get(atom as usize)?.text() == text {
-                return Some(Atom(atom));
+            let index = *self.places.get(place)? as usize;
+            if names.get(index)?.text() == text {
+                return Some(index);
             }
             place = (place + 1) & mask;
         }
     }
 
-    /// Adds an atom, whose name is not here yet. There is room for it.
-    fn insert(&mut self, name: &JsStr, atom: Atom) {
+    /// Adds the name at `index`, which is not here yet. There is room for it.
+    fn insert(&mut self, name: &JsStr, index: usize) {
         let mask = self.places.len().wrapping_sub(1);
         let mut place = name.text().hash() as usize & mask;
         while let Some(slot) = self.places.get_mut(place) {
             if *slot == NO_ATOM {
-                *slot = atom.0;
+                *slot = index as u32;
                 self.len += 1;
                 return;
             }
@@ -293,7 +294,10 @@ impl NameIndex {
     }
 }
 
+/// The names of all properties and symbols. The first atoms are those of [`known_names`], and only
+/// the others are here.
 pub struct AtomTable {
+    /// The names of the atoms from [`KNOWN`] on.
     names: Vec<JsStr>,
     index: NameIndex,
     /// What each atom is, parallel to `names`: `TEXT`, or for a symbol `PUBLIC_SYMBOL` without a
@@ -316,23 +320,17 @@ pub struct AtomTable {
     /// Whether the name of some atom may be an array index. While there is none, no object has a
     /// named property for an index.
     pub(crate) has_indices: bool,
-    /// The number of atoms that the engine itself knows, which are never freed.
-    built_in: usize,
 }
+
+/// The number of atoms that the engine itself knows, which are never freed.
+const KNOWN: usize = known_names::COUNT;
 
 impl AtomTable {
     fn new() -> Self {
-        /// The predefined names and symbols.
-        const COUNT: usize = names::PREDEFINED.len()
-            + names::WELL_KNOWN_SYMBOLS.len()
-            + PRIVATE_SYMBOLS
-            + 3
-            + names::LAST.len();
-        const PRIVATE_SYMBOLS: usize = 25;
-        let mut table = Self {
-            names: Vec::with_capacity(COUNT),
+        Self {
+            names: Vec::new(),
             index: NameIndex::default(),
-            kinds: Vec::with_capacity(COUNT),
+            kinds: Vec::new(),
             registry: FastMap::default(),
             bytes: 0,
             free: Vec::new(),
@@ -340,28 +338,18 @@ impl AtomTable {
             restricted: Vec::new(),
             all_restricted: false,
             has_indices: false,
-            built_in: 0,
-        };
-        table.bytes = table.table_bytes();
-        for name in names::PREDEFINED {
-            // The predefined names are a few hundred bytes, charged before any limit applies.
-            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
         }
-        for description in names::WELL_KNOWN_SYMBOLS {
-            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
-        }
-        for _ in 0..PRIVATE_SYMBOLS {
-            let _ = table.new_private_symbol(usize::MAX);
-        }
-        for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
-            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
-        }
-        let _ = table.new_private_symbol(usize::MAX);
-        for name in names::LAST {
-            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
-        }
-        table.built_in = table.names.len();
-        table
+    }
+
+    /// The number of atoms so far, of which some may be free.
+    fn count(&self) -> usize {
+        KNOWN + self.names.len()
+    }
+
+    /// The number of atoms that are only of this table.
+    #[cfg(test)]
+    pub(crate) fn own_names(&self) -> usize {
+        self.names.len()
     }
 
     /// Bytes of the lists and indices.
@@ -376,7 +364,7 @@ impl AtomTable {
 
     /// Makes room for one new atom, given the capacity that [`Self::capacity_for_one`] chose.
     fn reserve_atom(&mut self, capacity: usize) -> HeapResult<()> {
-        u32::try_from(self.names.len()).map_err(|_| Fault::OUT_OF_MEMORY)?;
+        u32::try_from(self.count()).map_err(|_| Fault::OUT_OF_MEMORY)?;
         self.names
             .try_reserve_exact(capacity.saturating_sub(self.names.len()))
             .map_err(|_| Fault::OUT_OF_MEMORY)?;
@@ -405,7 +393,7 @@ impl AtomTable {
         (self.names.capacity() - self.live_count()) * ATOM_SLOT_BYTES + vec_bytes(&self.free)
     }
 
-    /// The atoms in use.
+    /// The atoms in use, without the known ones.
     fn live_count(&self) -> usize {
         self.names.len() - self.free.len()
     }
@@ -442,39 +430,33 @@ impl AtomTable {
             self.free.pop()
         };
         if let Some((atom, slot)) =
-            reused.and_then(|atom| Some((atom, self.names.get_mut(atom.0 as usize)?)))
+            reused.and_then(|atom| Some((atom, self.names.get_mut(atom.0 as usize - KNOWN)?)))
         {
             *slot = name;
-            if let Some(slot) = self.kinds.get_mut(atom.0 as usize) {
+            if let Some(slot) = self.kinds.get_mut(atom.0 as usize - KNOWN) {
                 *slot = kind;
             }
             return atom;
         }
         self.names.push(name);
         self.kinds.push(kind);
-        Atom(self.names.len() as u32 - 1)
+        Atom(self.count() as u32 - 1)
     }
 
     /// How many atoms a sweep adds to `free`, or fewer.
     fn count_dead(&self, live: &[bool]) -> usize {
-        let dead = live.iter().skip(self.built_in).filter(|live| !**live);
+        let dead = live.iter().skip(KNOWN).filter(|live| !**live);
         dead.count()
     }
 
     /// Frees every name whose atom is not in `live`, given room for all of them in `free`.
     fn sweep(&mut self, live: &[bool]) {
-        while self.names.len() > self.built_in && live.get(self.names.len() - 1) == Some(&false) {
+        while !self.names.is_empty() && live.get(self.count() - 1) == Some(&false) {
             self.names.pop();
             self.kinds.pop();
         }
         self.free.clear();
-        for (index, (name, kind)) in self
-            .names
-            .iter_mut()
-            .zip(&mut self.kinds)
-            .enumerate()
-            .skip(self.built_in)
-        {
+        for (index, (name, kind)) in (KNOWN..).zip(self.names.iter_mut().zip(&mut self.kinds)) {
             if live.get(index) == Some(&false) {
                 *name = JsStr::default();
                 *kind = FREE;
@@ -521,7 +503,7 @@ impl AtomTable {
             });
         for (index, (name, &kind)) in self.names.iter().zip(&self.kinds).enumerate() {
             if kind == TEXT {
-                self.index.insert(name, Atom(index as u32));
+                self.index.insert(name, index);
             }
         }
     }
@@ -559,8 +541,9 @@ impl AtomTable {
         }
         let payload = name.payload_bytes();
         let atom = self.store_name(name, TEXT);
-        if let Some(name) = self.names.get(atom.0 as usize) {
-            self.index.insert(name, atom);
+        let index = atom.0 as usize - KNOWN;
+        if let Some(name) = self.names.get(index) {
+            self.index.insert(name, index);
         }
         let charged = payload + self.table_bytes() - before;
         debug_assert!(charged <= cost, "atom table outgrew its charge");
@@ -573,7 +556,7 @@ impl AtomTable {
     #[must_use]
     pub(crate) fn begin_unit(&mut self) -> usize {
         self.appending = true;
-        self.names.len()
+        self.count()
     }
 
     pub(crate) fn end_unit(&mut self) {
@@ -583,6 +566,7 @@ impl AtomTable {
     /// Forgets every name interned since `begin_unit` returned `len`. The caller holds the only
     /// uses of them, none of which is a symbol.
     pub(crate) fn forget_from(&mut self, len: usize) {
+        let len = len.saturating_sub(KNOWN);
         if self.names.len() <= len {
             return;
         }
@@ -602,16 +586,27 @@ impl AtomTable {
     #[must_use]
     /// The atom of an ASCII name, for which no string is made.
     pub(crate) fn lookup_ascii(&self, name: &[u8]) -> Option<Atom> {
-        self.index.find(&self.names, Text::Latin1(name))
+        self.find(Text::Latin1(name))
     }
 
     pub fn lookup(&self, name: &JsStr) -> Option<Atom> {
-        self.index.find(&self.names, name.text())
+        self.find(name.text())
+    }
+
+    #[inline]
+    fn find(&self, text: Text) -> Option<Atom> {
+        if let Text::Latin1(name) = text {
+            if let Some(atom) = known_names::find(name) {
+                return Some(atom);
+            }
+        }
+        let index = self.index.find(&self.names, text)?;
+        Some(Atom((KNOWN + index) as u32))
     }
 
     #[must_use]
     pub fn name(&self, atom: Atom) -> Option<&JsStr> {
-        self.names.get(atom.0 as usize)
+        known_names::name(atom).or_else(|| self.names.get(atom.0 as usize - KNOWN))
     }
 
     /// Creates a symbol with the given description, or none. The result is not text, so no
@@ -648,7 +643,9 @@ impl AtomTable {
 
     #[inline]
     fn kind(&self, atom: Atom) -> u8 {
-        self.kinds.get(atom.0 as usize).copied().unwrap_or(FREE)
+        known_names::kind(atom)
+            .or_else(|| self.kinds.get(atom.0 as usize - KNOWN).copied())
+            .unwrap_or(FREE)
     }
 
     #[must_use]
@@ -712,9 +709,9 @@ pub const NO_OBJECT: u32 = u32::MAX;
 
 /// The values of `AtomTable::kinds`. Symbols come first.
 const PUBLIC_SYMBOL: u8 = 0;
-const DESCRIBED_SYMBOL: u8 = 1;
-const PRIVATE_SYMBOL: u8 = 2;
-const TEXT: u8 = 3;
+pub(crate) const DESCRIBED_SYMBOL: u8 = 1;
+pub(crate) const PRIVATE_SYMBOL: u8 = 2;
+pub(crate) const TEXT: u8 = 3;
 const FREE: u8 = 4;
 
 /// Property attribute bits. Shapes only hold properties with `ATTR_DEFAULT`; any other
@@ -2447,30 +2444,6 @@ impl Heap {
     }
 
     pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
-        // These atoms are installed at fixed indices by AtomTable::new.
-        // The common path (notably native bootstrap and property descriptors)
-        // must not allocate a temporary JsStr or hash the same name again.
-        let predefined = match name {
-            "length" => Some(names::LENGTH),
-            "prototype" => Some(names::PROTOTYPE),
-            "constructor" => Some(names::CONSTRUCTOR),
-            "message" => Some(names::MESSAGE),
-            "name" => Some(names::NAME),
-            "valueOf" => Some(names::VALUE_OF),
-            "toString" => Some(names::TO_STRING),
-            "value" => Some(names::VALUE),
-            "done" => Some(names::DONE),
-            "next" => Some(names::NEXT),
-            "return" => Some(names::RETURN),
-            "index" => Some(names::INDEX),
-            "input" => Some(names::INPUT),
-            "groups" => Some(names::GROUPS),
-            "flags" => Some(names::FLAGS),
-            _ => None,
-        };
-        if let Some(atom) = predefined {
-            return Ok(atom);
-        }
         // No string is made for a name that exists.
         if name.is_ascii() {
             if let Some(atom) = self.atoms.lookup_ascii(name.as_bytes()) {
@@ -5069,7 +5042,7 @@ impl Heap {
     #[inline]
     fn names_now(&self) -> HeldNames {
         HeldNames {
-            atoms: self.atoms.names.len() as u32,
+            atoms: self.atoms.count() as u32,
             shapes: self.shapes.len() as u32,
         }
     }
@@ -6053,7 +6026,7 @@ impl Heap {
 
     /// The symbols that live whatever the heap refers to, with room for the others.
     fn live_symbols(&mut self, roots: &mut dyn Roots) -> HeapResult<LiveSymbols> {
-        let count = self.atoms.names.len();
+        let count = self.atoms.count();
         let mut symbols = LiveSymbols {
             names: LiveNames {
                 atoms: self.filled_scratch(count, false)?,
@@ -6069,7 +6042,7 @@ impl Heap {
         }
         // From here on this says whether the keys of a shape are marked.
         symbols.names.shapes.fill(false);
-        let certain = self.atoms.built_in.max(self.held.names.atoms as usize);
+        let certain = KNOWN.max(self.held.names.atoms as usize);
         symbols.names.atoms[..certain.min(count)].fill(true);
         Ok(symbols)
     }
@@ -6143,7 +6116,7 @@ impl Heap {
     fn try_sweep_names(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
         let shape_count = self.shapes.len();
         let mut names = LiveNames {
-            atoms: self.filled_scratch(self.atoms.names.len(), false)?,
+            atoms: self.filled_scratch(self.atoms.count(), false)?,
             shapes: self.filled_scratch(shape_count, false)?,
         };
         self.free_shapes
@@ -6152,10 +6125,10 @@ impl Heap {
         // ---- mark. A collection has just run, so every cell belongs to something alive.
         roots.visit_names(&mut names);
         // Native code may hold a name that nothing else uses any more. A free place stays free.
-        for (live, kind) in names.atoms[..]
+        for (live, kind) in names.atoms[KNOWN..]
             .iter_mut()
             .zip(&self.atoms.kinds)
-            .take(self.held.names.atoms as usize)
+            .take((self.held.names.atoms as usize).saturating_sub(KNOWN))
         {
             *live |= *kind != FREE;
         }
