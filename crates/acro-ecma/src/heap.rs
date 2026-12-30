@@ -2040,6 +2040,33 @@ impl FarKey {
     };
 }
 
+/// What a build with `--cfg acro_gc_stress` counts to force collections.
+#[cfg(acro_gc_stress)]
+#[derive(Default)]
+struct Stress {
+    safepoints: u32,
+    forced: bool,
+}
+
+#[cfg(acro_gc_stress)]
+impl Stress {
+    /// A collection is forced at one of this many safepoints that follow an allocation. The
+    /// variable `ACRO_GC_EVERY` sets it when the engine is compiled.
+    const EVERY: u32 = {
+        let text = match option_env!("ACRO_GC_EVERY") {
+            Some(text) => text.as_bytes(),
+            None => b"1",
+        };
+        let (mut at, mut value) = (0, 0);
+        while at < text.len() {
+            value = value * 10 + (text[at] - b'0') as u32;
+            at += 1;
+        }
+        assert!(value > 0);
+        value
+    };
+}
+
 pub struct Heap {
     far_keys: [Cell<FarKey>; 64],
     /// What the next collection must leave where it is.
@@ -2092,6 +2119,8 @@ pub struct Heap {
     dicts: Vec<Dict>,
     pub atoms: AtomTable,
     limit: usize,
+    #[cfg(acro_gc_stress)]
+    stress: Stress,
     gc_threshold: usize,
     /// Whether a young collection has put off the next full one.
     full_waits: bool,
@@ -2252,6 +2281,8 @@ impl Heap {
             dicts: Vec::new(),
             atoms: AtomTable::new(),
             limit,
+            #[cfg(acro_gc_stress)]
+            stress: Stress::default(),
             gc_threshold: MIN_MAJOR_THRESHOLD.min(limit),
             full_waits: false,
             full_threshold: limit / 2,
@@ -2350,6 +2381,28 @@ impl Heap {
             collections: self.collections,
             collections_skipped: self.collections_skipped,
         }
+    }
+
+    /// Whether a build that looks for missing roots collects at this safepoint, although no
+    /// collection is due. Then a value that the collector does not know is freed or moved soon.
+    #[cfg(acro_gc_stress)]
+    pub(crate) fn force_collection(&mut self) -> bool {
+        self.stress.safepoints = self.stress.safepoints.wrapping_add(1);
+        self.stress.forced = self.stress.safepoints % Stress::EVERY == 0;
+        self.stress.forced
+    }
+
+    /// The kind of a forced collection, in turns: most are young, and some also free names.
+    #[cfg(acro_gc_stress)]
+    fn stressed(&mut self, worth_it: bool, young: bool) -> (bool, bool) {
+        if !core::mem::take(&mut self.stress.forced) {
+            return (worth_it, young);
+        }
+        let turn = self.stress.safepoints / Stress::EVERY % 8;
+        self.sweep_due |= turn == 0;
+        self.weak_symbols |= turn == 4;
+        let young = turn % 4 != 0 && !self.sweep_due && self.used_bytes() < self.limit / 2;
+        (false, young)
     }
 
     /// Whether anything was allocated since the last call.
@@ -5206,6 +5259,8 @@ impl Heap {
             && self.live_bytes() <= self.major_threshold.saturating_add(self.blocks.new_bytes())
             && self.used_bytes() <= self.full_threshold.min(self.limit / 4)
             && !self.sweep_due;
+        #[cfg(acro_gc_stress)]
+        let (worth_it, young) = self.stressed(worth_it, young);
         let result = self.try_collect(roots, worth_it, young);
         let released = roots.take_released_bytes();
         self.release_external(released);

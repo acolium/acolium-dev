@@ -33,6 +33,8 @@ repository = "https://github.com/acolium/acolium-dev"
 [workspace.lints.rust]
 unsafe_code = "deny"
 unused_must_use = "deny"
+# Set by scripts/acro-ecma-stress.sh.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(acro_gc_stress)"] }
 
 [workspace.lints.clippy]
 all = "warn"
@@ -44,6 +46,17 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# Release code that also checks arithmetic and assertions, for scripts/acro-ecma-stress.sh.
+[profile.audit]
+inherits = "release"
+lto = false
+codegen-units = 16
+overflow-checks = true
+debug-assertions = true
+debug = "line-tables-only"
+strip = "none"
+panic = "unwind"
 
 [profile.bench]
 debug = true

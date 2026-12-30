@@ -1542,7 +1542,12 @@ impl Vm {
     /// it may refer to is held (see [`Vm::run_entry`]).
     #[inline]
     fn at_safepoint(&mut self) -> bool {
-        self.heap.take_allocated() && self.collection_is_due()
+        let allocated = self.heap.take_allocated();
+        #[cfg(acro_gc_stress)]
+        if allocated && self.heap.force_collection() {
+            return true;
+        }
+        allocated && self.collection_is_due()
     }
 
     /// Runs a built-in's loop over calls into script with `values` as roots, which `body` finds in
