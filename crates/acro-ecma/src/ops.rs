@@ -481,10 +481,15 @@ impl Vm {
 
     /// ToPrimitive with a hint of `"string"`, `"number"` or `"default"`. A `Symbol.toPrimitive`
     /// method takes precedence, and otherwise the ordinary order for the hint applies.
+    #[inline]
     pub fn convert_to_primitive(&mut self, value: Value, hint: &str) -> VmResult<Value> {
         if value.as_object().is_none() {
             return Ok(value);
         }
+        self.object_to_primitive(value, hint)
+    }
+
+    fn object_to_primitive(&mut self, value: Value, hint: &str) -> VmResult<Value> {
         let exotic = self.get_by_key(value, Key::Atom(names::TO_PRIMITIVE))?;
         if !exotic.is_nullish() {
             if !self.is_callable(exotic) {
