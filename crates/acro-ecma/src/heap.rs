@@ -97,8 +97,8 @@ pub mod names {
     pub const TA_LENGTH: Atom = Atom(35);
     /// The home object of a method, which the `super` forms of its body search from.
     pub const HOME_OBJECT: Atom = Atom(36);
-    // Private atom 37 is deliberately unused: WeakRef targets now live in
-    // Kind::WeakRef, and later predefined atom IDs must stay stable.
+    /// What a CallSite object, which `Error.prepareStackTrace` is given, tells of its call.
+    pub const CALL_SITE: Atom = Atom(37);
     /// The flat array of target, held value and token triples a FinalizationRegistry holds.
     pub const REGISTRY_CELLS: Atom = Atom(38);
     /// The buffer a DataView views.
@@ -809,8 +809,11 @@ pub enum Kind {
     },
     /// A Date object, whose time value is a private slot.
     Date,
-    /// An Error object, which carries the [[ErrorData]] internal slot.
-    Error,
+    /// An Error object, which carries the [[ErrorData]] internal slot: the array of the calls that
+    /// ran when it was made, or `NO_OBJECT` until it is thrown.
+    Error {
+        trace: u32,
+    },
     /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
     Generator {
         state: u32,
@@ -885,6 +888,8 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub const NEW_ERROR: Self = Self::Error { trace: NO_OBJECT };
+
     /// Whether the element run is in the arena of words instead of that of values.
     #[inline]
     fn has_words(&self) -> bool {
@@ -904,6 +909,7 @@ impl Kind {
                 ..
             }
             | Kind::Bound { data }
+            | Kind::Error { trace: data }
             | Kind::Closure { env: data, .. }
             | Kind::TypedArray { buffer: data, .. } => [data, NO_OBJECT],
             Kind::Accessor { get: a, set: b }
@@ -947,6 +953,9 @@ impl Kind {
                 set: handle(set),
             },
             Kind::Bound { data } => Kind::Bound { data: handle(data) },
+            Kind::Error { trace } => Kind::Error {
+                trace: handle(trace),
+            },
             Kind::ArrayBuffer {
                 resizable,
                 detached,

@@ -74,7 +74,7 @@ fn bounded(text: &JsStr, limit: usize) -> ThrownText {
 impl Vm {
     /// The value of the data property `name` that `object` has or inherits, without running
     /// script.
-    fn inert_property(&mut self, object: Value, name: &str) -> Option<Value> {
+    pub(crate) fn inert_property(&mut self, object: Value, name: &str) -> Option<Value> {
         let mut object = object.as_object()?;
         let key = Key::Atom(self.heap.intern_str(name).ok()?);
         for _ in 0..=MAX_PROTOTYPES {
@@ -105,7 +105,7 @@ impl Vm {
     pub(crate) fn thrown_details(&mut self, value: Value) -> ThrownDetails {
         let kind = if let Some(object) = value.as_object() {
             match self.heap.object(object).map(|object| object.kind) {
-                Ok(Kind::Error) => ThrownKind::Error,
+                Ok(Kind::Error { .. }) => ThrownKind::Error,
                 _ => ThrownKind::Object,
             }
         } else if value.as_string().is_some() {
@@ -132,12 +132,26 @@ impl Vm {
         if kind == ThrownKind::Error {
             details.name = self.inert_text(value, "name", MAX_THROWN_NAME_BYTES);
             details.message = self.inert_text(value, "message", MAX_THROWN_MESSAGE_BYTES);
-            details.stack = self.inert_text(value, "stack", MAX_THROWN_STACK_BYTES);
+            details.stack = self
+                .inert_text(value, "stack", MAX_THROWN_STACK_BYTES)
+                .or_else(|| self.traced_text(value));
         } else if let Some(text) = value.as_string() {
             details.message =
                 (self.heap.flat(text).ok()).map(|text| bounded(text, MAX_THROWN_MESSAGE_BYTES));
         }
         details
+    }
+
+    /// The call list of an error that inherits the accessor for it.
+    fn traced_text(&mut self, error: Value) -> Option<ThrownText> {
+        let object = error.as_object()?;
+        let key = Key::Atom(self.heap.intern_str("stack").ok()?);
+        if own_descriptor(self, object, key).ok()?.is_some() {
+            return None;
+        }
+        let text = self.stack_of(object).ok()?.as_string()?;
+        let text = bounded(self.heap.flat(text).ok()?, MAX_THROWN_STACK_BYTES);
+        (!text.text.is_empty()).then_some(text)
     }
 
     /// The name and message of [`crate::EvalError::Thrown`]. An object without a string `name`

@@ -185,7 +185,13 @@ impl<U: Unit> Parser<'_, U> {
     }
 
     fn error(&self, vm: &mut Vm) -> Exn {
-        vm.throw_error(ErrorKind::Syntax, "Unexpected token in JSON")
+        let thrown = vm.throw_error(ErrorKind::Syntax, "Unexpected token in JSON");
+        let read = &self.units[..self.pos.min(self.units.len())];
+        let ends = |unit: &&U| -> bool { (**unit).into() == 0x0A };
+        let line = read.iter().filter(ends).count();
+        let column = read.iter().rev().take_while(|unit| !ends(unit)).count();
+        vm.trace_text_error(line as u32 + 1, column as u32 + 1);
+        thrown
     }
 
     /// Consumes `unit` after any whitespace, or fails.

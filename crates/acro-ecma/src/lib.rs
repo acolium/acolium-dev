@@ -41,6 +41,7 @@ mod normalization_data;
 mod ops;
 mod packed;
 mod parser;
+mod positions;
 mod promise;
 mod proxy;
 mod radix_text;
@@ -50,6 +51,7 @@ mod regexp_builtins;
 mod regexp_match;
 mod shadow_realm;
 mod shared_memory;
+mod stack_trace;
 mod string;
 mod switch_table;
 mod temporal;
@@ -991,6 +993,7 @@ impl Runtime {
             cancellation,
             kind,
             &self.vm.global_names,
+            source,
         )
         .map_err(|error| match error {
             compiler::CompileError::Source(error) => EvalError::Source(error.placed(source)),
@@ -1025,7 +1028,8 @@ impl Runtime {
             }
             self.vm.compiled_names = Vec::new();
         }
-        let registered = register(&mut self.vm, templates, text).map_err(Self::map_fault);
+        let file = std::rc::Rc::clone(&self.vm.files.script);
+        let registered = register(&mut self.vm, templates, text, &file).map_err(Self::map_fault);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Register);
         }
@@ -1236,10 +1240,11 @@ fn register(
     vm: &mut Vm,
     templates: compiler::Templates,
     source: Option<std::rc::Rc<str>>,
+    file: &std::rc::Rc<str>,
 ) -> Result<u32, heap::Fault> {
     let text_bytes = source.as_ref().map_or(0, |text| text.len());
     vm.heap.charge_external(text_bytes)?;
-    let registered = register_codes(vm, templates, source.as_ref());
+    let registered = register_codes(vm, templates, source.as_ref(), file);
     if registered.is_err() {
         // The released codes did not free the text: `source` still refers to it.
         vm.heap.release_external(text_bytes);
@@ -1253,6 +1258,7 @@ fn register_codes(
     vm: &mut Vm,
     templates: compiler::Templates,
     source: Option<&std::rc::Rc<str>>,
+    file: &std::rc::Rc<str>,
 ) -> Result<u32, heap::Fault> {
     let mut slots = Vec::new();
     slots
@@ -1349,6 +1355,8 @@ fn register_codes(
                 name: template.name,
                 extra: template.extra,
                 realm: vm.realm_id,
+                file: std::rc::Rc::clone(file),
+                positions: template.positions,
                 source: template.source.and_then(|(start, end)| {
                     Some(bytecode::FunctionSource {
                         text: std::rc::Rc::clone(source?),
@@ -1519,7 +1527,7 @@ pub(crate) fn direct_eval(
         .parse_eval(scope.is_strict(), scope.context(), scope.private_names())
     {
         Ok(body) => body,
-        Err(error) => return Err(vm.source_failure(error.message)),
+        Err(error) => return Err(vm.source_failure(error, &source)),
     };
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
@@ -1530,10 +1538,11 @@ pub(crate) fn direct_eval(
         cancellation,
         scope,
         &vm.global_names,
+        &source,
     ) {
         Ok(templates) => templates,
         Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.source_failure(error.message));
+            return Err(vm.source_failure(error, &source));
         }
         Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {
@@ -1543,7 +1552,8 @@ pub(crate) fn direct_eval(
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, &source);
-    let code = register(vm, templates, text).map_err(Exn::from)?;
+    let file = std::rc::Rc::clone(&vm.files.input);
+    let code = register(vm, templates, text, &file).map_err(Exn::from)?;
     declare_globals(vm, &declarations, true)?;
     vm.run_eval_code(code, env)
 }
@@ -1565,7 +1575,7 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>
         .parse_script()
     {
         Ok(body) => Ok((body, source)),
-        Err(error) => Err(vm.source_failure(error.message)),
+        Err(error) => Err(vm.source_failure(error, &source)),
     }
 }
 
@@ -1584,10 +1594,11 @@ fn run_global_script(
         cancellation,
         kind,
         &vm.global_names,
+        text,
     ) {
         Ok(templates) => templates,
         Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.source_failure(error.message));
+            return Err(vm.source_failure(error, text));
         }
         Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
         Err(compiler::CompileError::Interrupted(reason)) => {
@@ -1597,7 +1608,8 @@ fn run_global_script(
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, text);
-    let script = register(vm, templates, text).map_err(Exn::from)?;
+    let file = std::rc::Rc::clone(&vm.files.input);
+    let script = register(vm, templates, text, &file).map_err(Exn::from)?;
     declare_globals(vm, &declarations, kind == compiler::ScriptKind::Eval)?;
     vm.run_script(script)
 }
@@ -1623,12 +1635,14 @@ mod allocation_regressions {
             cancellation,
             compiler::ScriptKind::Script,
             &vm.global_names,
+            "function f() { return 1; }",
         )
         .unwrap_or_else(|_| panic!("compiles"));
         let before = vm.heap.stats().external_bytes;
         // A text that leaves no room for the code: its charge succeeds, installing fails.
         let text: Rc<str> = Rc::from("x".repeat(vm.heap.available_bytes() - 8));
-        assert!(register(vm, templates, Some(std::rc::Rc::clone(&text))).is_err());
+        let file = Rc::clone(&vm.files.script);
+        assert!(register(vm, templates, Some(std::rc::Rc::clone(&text)), &file).is_err());
         assert_eq!(vm.heap.stats().external_bytes, before);
     }
 

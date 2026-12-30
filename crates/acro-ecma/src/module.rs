@@ -283,6 +283,7 @@ impl Vm {
             cancellation,
             &self.global_names,
             &mut layout,
+            text,
         );
         let templates = match compiled {
             Ok(templates) => templates,
@@ -295,7 +296,7 @@ impl Vm {
             }
         };
         let source = crate::function_source(&templates, text);
-        let code = crate::register(self, templates, source).map_err(Exn::from)?;
+        let code = crate::register(self, templates, source, &key).map_err(Exn::from)?;
         let mut record = ModuleRecord::new(key);
         record.status = Status::New;
         record.requests = module.requests;

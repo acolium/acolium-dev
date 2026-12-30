@@ -8,7 +8,7 @@ use crate::string::JsStr;
 
 /// The names of the built-in objects and their properties, which a new realm looks up. One that is
 /// missing here works as any other name does, and one that is not needed costs nothing.
-const OF_BUILT_INS: [&str; 430] = [
+const OF_BUILT_INS: [&str; 433] = [
     "Reflect",
     "JSON",
     "parse",
@@ -227,6 +227,9 @@ const OF_BUILT_INS: [&str; 430] = [
     "SuppressedError",
     "isError",
     "stack",
+    "captureStackTrace",
+    "stackTraceLimit",
+    "prepareStackTrace",
     "Map",
     "getOrInsert",
     "getOrInsertComputed",

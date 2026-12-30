@@ -1155,6 +1155,8 @@ struct FnState {
     /// The tagged template sites of this function, indexed by `TemplateObject`.
     templates: Vec<crate::bytecode::TemplateSite>,
     instrs: Vec<Instr>,
+    /// Instructions with the source offset that they and those after them come from.
+    notes: Vec<(u32, u32)>,
     constants: Vec<Constant>,
     number_constants: FastMap<u64, u32>,
     string_constants: FastMap<Rc<[u16]>, u32>,
@@ -1359,6 +1361,10 @@ pub struct Compiler<'a> {
     spare_instrs: Vec<Instr>,
     /// The list of scopes of the last function, which is empty.
     spare_scopes: Vec<Scope>,
+    /// The notes of the last function, of which there are none, and a buffer for their table.
+    spare_notes: Vec<(u32, u32)>,
+    table_buffer: Vec<u8>,
+    lines: crate::positions::Lines,
     /// The bindings of the last scope, of which there are none.
     spare_bindings: Vec<Binding>,
     /// Whether to leave these and `fns` in [`SPARE_BUFFERS`].
@@ -1383,6 +1389,7 @@ struct SpareBuffers {
     fns: Vec<FnState>,
     instrs: Vec<Instr>,
     scopes: Vec<Scope>,
+    notes: Vec<(u32, u32)>,
     bindings: Vec<Binding>,
 }
 
@@ -1454,12 +1461,14 @@ pub fn compile_module(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     layout: &mut Vec<(Name, ModuleBinding)>,
+    source: &str,
 ) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
         cancellation,
         global_names,
+        source,
         |compiler| compiler.module_code(module, layout),
     )
 }
@@ -1471,12 +1480,14 @@ pub fn compile_script(
     cancellation: Cancellation,
     kind: ScriptKind,
     global_names: &GlobalNames,
+    source: &str,
 ) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
         cancellation,
         global_names,
+        source,
         |compiler| {
             compiler.leaves_buffers = matches!(kind, ScriptKind::Nested | ScriptKind::Eval);
             compiler.script(body, kind)
@@ -1492,12 +1503,14 @@ pub(crate) fn compile_direct_eval(
     cancellation: Cancellation,
     scope: &EvalScope,
     global_names: &GlobalNames,
+    source: &str,
 ) -> Result<Templates, CompileError> {
     compile_unit(
         atoms,
         available_bytes,
         cancellation,
         global_names,
+        source,
         |compiler| {
             compiler.leaves_buffers = true;
             compiler.direct_eval_code(body, scope)
@@ -1511,10 +1524,18 @@ fn compile_unit(
     available_bytes: usize,
     cancellation: Cancellation,
     global_names: &GlobalNames,
+    source: &str,
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
 ) -> Result<Templates, CompileError> {
     let known = atoms.begin_unit();
-    let result = compile_templates(atoms, available_bytes, cancellation, global_names, unit);
+    let result = compile_templates(
+        atoms,
+        available_bytes,
+        cancellation,
+        global_names,
+        source,
+        unit,
+    );
     if result.is_err() {
         atoms.forget_from(known);
     }
@@ -1527,6 +1548,7 @@ fn compile_templates(
     available_bytes: usize,
     cancellation: Cancellation,
     global_names: &GlobalNames,
+    source: &str,
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
 ) -> Result<Templates, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
@@ -1546,6 +1568,9 @@ fn compile_templates(
         fns: spare.fns,
         spare_instrs: spare.instrs,
         spare_scopes: spare.scopes,
+        spare_notes: spare.notes,
+        table_buffer: Vec::new(),
+        lines: crate::positions::Lines::new(source),
         spare_bindings: spare.bindings,
         leaves_buffers: false,
         with_scopes: Vec::new(),
@@ -1577,6 +1602,7 @@ fn compile_templates(
             fns: keep(compiler.fns, SPARE_FNS),
             instrs: keep(compiler.spare_instrs, SPARE_ENTRIES),
             scopes: keep(compiler.spare_scopes, SPARE_ENTRIES),
+            notes: keep(compiler.spare_notes, SPARE_ENTRIES),
             bindings: keep(compiler.spare_bindings, SPARE_ENTRIES),
         });
     }
@@ -1621,6 +1647,7 @@ impl Compiler<'_> {
             async_generator: false,
             templates: Vec::new(),
             instrs: Vec::new(),
+            notes: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
             string_constants: FastMap::default(),
@@ -1684,6 +1711,12 @@ impl Compiler<'_> {
                 switches: state.switches.into(),
             })
         });
+        let positions =
+            crate::positions::Positions::new(&state.notes, &self.lines, &mut self.table_buffer);
+        if state.notes.capacity() <= SPARE_INSTRS {
+            state.notes.clear();
+            self.spare_notes = state.notes;
+        }
         // A long function keeps its buffer, so that its code is not in memory twice.
         let instrs = if state.instrs.len() < SPARE_INSTRS {
             let exact = Box::from(state.instrs.as_slice());
@@ -1729,7 +1762,15 @@ impl Compiler<'_> {
             }),
             extra,
             source: None,
+            positions,
         }
+    }
+
+    /// Notes that the instructions from here on come from `pos`.
+    fn note(&mut self, pos: Pos) {
+        let state = self.f();
+        let pc = state.instrs.len() as u32;
+        state.notes.push((pc, pos.offset));
     }
 
     fn emit(&mut self, instr: Instr) -> usize {

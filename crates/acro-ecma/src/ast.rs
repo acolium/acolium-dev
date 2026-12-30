@@ -233,6 +233,7 @@ pub struct TemplateLiteral {
 #[derive(Debug)]
 pub struct TaggedTemplate {
     pub tag: Expr,
+    pub pos: Pos,
     pub cooked: Vec<Option<Rc<[u16]>>>,
     pub raw: Vec<Rc<[u16]>>,
     pub substitutions: Vec<Expr>,
@@ -254,7 +255,7 @@ pub enum Expr {
     /// A regular expression literal, boxed so the expression stays small.
     RegExp(Rc<RegExpLiteral>),
     Bool(bool),
-    Null,
+    Null(Pos),
     This(Pos),
     /// `yield` or `yield value` inside a generator body.
     Yield(Option<Box<Expr>>),
@@ -477,7 +478,7 @@ impl Expr {
             Self::Number(_)
             | Self::Str(..)
             | Self::Bool(_)
-            | Self::Null
+            | Self::Null(_)
             | Self::This(_)
             | Self::Ident(..)
             | Self::Hole
@@ -491,7 +492,7 @@ impl Expr {
             Self::Number(_)
                 | Self::Str(..)
                 | Self::Bool(_)
-                | Self::Null
+                | Self::Null(_)
                 | Self::This(_)
                 | Self::Ident(..)
                 | Self::Function(_)
@@ -502,7 +503,7 @@ impl Expr {
     fn take_children(&mut self, out: &mut Vec<Expr>) {
         let mut take = |expr: &mut Expr| {
             if !expr.is_leaf() {
-                out.push(core::mem::replace(expr, Expr::Null));
+                out.push(core::mem::replace(expr, Expr::Bool(false)));
             }
         };
         match self {
@@ -592,7 +593,7 @@ impl Expr {
             Self::Number(_)
             | Self::Str(..)
             | Self::Bool(_)
-            | Self::Null
+            | Self::Null(_)
             | Self::This(_)
             | Self::Ident(..)
             | Self::Hole

@@ -303,7 +303,7 @@ fn sloppy_if(legacy: bool, literal: Expr) -> Expr {
 
 /// Moves the expression out of `expr`, leaving `Null` behind.
 fn take_expr(expr: &mut Expr) -> Expr {
-    core::mem::replace(expr, Expr::Null)
+    core::mem::replace(expr, Expr::Bool(false))
 }
 
 fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
@@ -872,7 +872,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A tagged template after its tag, which is the current token's backtick.
-    fn tagged_template(&mut self, tag: Expr) -> Result<Expr, SourceError> {
+    fn tagged_template(&mut self, tag: Expr, pos: Pos) -> Result<Expr, SourceError> {
         let mut cooked = Vec::new();
         let mut raw = Vec::new();
         let mut substitutions = Vec::new();
@@ -892,6 +892,7 @@ impl<'a> Parser<'a> {
         }
         Ok(Expr::TaggedTemplate(Box::new(TaggedTemplate {
             tag,
+            pos,
             cooked,
             raw,
             substitutions,
@@ -3168,6 +3169,8 @@ impl<'a> Parser<'a> {
 
     /// A call or member chain. An optional link (`?.`) makes the chain a short circuit boundary.
     fn call_member_chain(&mut self) -> PResult<Expr> {
+        // Where the callee of a call is: its last name, or its start.
+        let mut pos = self.pos();
         let mut expr = if self.at_kw(Kw::New) {
             self.enter()?;
             let expr = self.new_expression();
@@ -3183,6 +3186,7 @@ impl<'a> Parser<'a> {
             match self.current().tok {
                 Tok::Punct(P::Dot) => {
                     self.advance();
+                    pos = self.pos();
                     if self.at_punct(P::Hash) {
                         let name = self.private_reference()?;
                         expr = Expr::PrivateMember(Box::new((expr, name)));
@@ -3192,13 +3196,13 @@ impl<'a> Parser<'a> {
                     }
                 }
                 Tok::Punct(P::LBracket) => {
+                    pos = self.pos();
                     self.advance();
                     let index = self.expression(true)?;
                     self.expect_punct(P::RBracket, "expected ']'")?;
                     expr = Expr::Index(Box::new(expr), Box::new(index));
                 }
                 Tok::Punct(P::LParen) => {
-                    let pos = self.pos();
                     let args = self.arguments()?;
                     let eval = self.eval_context(&expr);
                     expr = Expr::Call(Box::new(CallExpr {
@@ -3211,9 +3215,11 @@ impl<'a> Parser<'a> {
                 Tok::Punct(P::QuestionDot) => {
                     optional = true;
                     self.advance();
+                    if !self.at_punct(P::LParen) {
+                        pos = self.pos();
+                    }
                     expr = match self.current().tok {
                         Tok::Punct(P::LParen) => {
-                            let pos = self.pos();
                             let args = self.arguments()?;
                             Expr::OptCall(Box::new(CallExpr {
                                 callee: expr,
@@ -3242,7 +3248,7 @@ impl<'a> Parser<'a> {
                     if optional {
                         return Err(self.syntax("tagged template in an optional chain"));
                     }
-                    expr = self.tagged_template(expr)?;
+                    expr = self.tagged_template(expr, pos)?;
                 }
                 _ => {
                     return Ok(if optional {
@@ -3352,6 +3358,7 @@ impl<'a> Parser<'a> {
             }
             return Ok(Expr::NewTarget(pos));
         }
+        let pos = self.pos();
         let callee = self.member_only()?;
         let args = if self.at_punct(P::LParen) {
             self.arguments()?
@@ -3401,7 +3408,8 @@ impl<'a> Parser<'a> {
                 // `new tag`x`` constructs the result of the tagged template (ECMA-262 13.3
                 // MemberExpression : MemberExpression TemplateLiteral).
                 Tok::Punct(P::Backtick) => {
-                    expr = self.tagged_template(expr)?;
+                    let pos = self.pos();
+                    expr = self.tagged_template(expr, pos)?;
                 }
                 _ => return Ok(expr),
             }
@@ -3523,7 +3531,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Keyword(Kw::Null) => {
                 self.advance();
-                Ok(Expr::Null)
+                Ok(Expr::Null(pos))
             }
             Tok::Keyword(Kw::This) => {
                 self.advance();

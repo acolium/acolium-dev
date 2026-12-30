@@ -61,7 +61,7 @@ pub fn code_bytes(
     handlers: usize,
     constants: usize,
     ics: usize,
-    extra: usize,
+    other: usize,
 ) -> usize {
     2 * core::mem::size_of::<usize>()
         + core::mem::size_of::<Code>()
@@ -71,7 +71,7 @@ pub fn code_bytes(
         + handlers * core::mem::size_of::<Handler>()
         + constants * core::mem::size_of::<Value>()
         + ics * core::mem::size_of::<Ic>()
-        + extra
+        + other
 }
 
 /// The charge held by an installed slot; the shared empty placeholder holds none.
@@ -86,7 +86,7 @@ fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>) -> usize {
         code.handlers.len(),
         code.constants.len(),
         code.ics.len(),
-        code.extra.as_ref().map_or(0, |extra| extra.bytes()),
+        code.extra.as_ref().map_or(0, |extra| extra.bytes()) + code.positions.bytes(),
     )
 }
 
@@ -212,6 +212,12 @@ pub const EMPTY_IC: Ic = Ic {
     holder_shape: u32::MAX,
 };
 
+/// What the call lists of errors name scripts, and code that is made from a string.
+pub(crate) struct Files {
+    pub script: Rc<str>,
+    pub input: Rc<str>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
     pub code: u32,
@@ -233,7 +239,8 @@ pub struct Frame {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Realm {
-    /// A handle above all of the handles here, except those of `regexp_statics`.
+    /// A handle above all of the handles here, except those of `regexp_statics` and
+    /// `stack_traces`.
     pub(crate) handles_end: u32,
     pub global: ObjRef,
     pub object_proto: ObjRef,
@@ -338,6 +345,7 @@ pub struct Realm {
     pub script_scope: ObjRef,
     /// The legacy static properties of this realm's %RegExp%, such as `RegExp.lastMatch`.
     pub regexp_statics: crate::regexp_builtins::RegExpStatics,
+    pub stack_traces: crate::stack_trace::StackTraces,
 }
 
 impl Realm {
@@ -622,6 +630,9 @@ pub struct Vm {
     free_codes: Vec<u32>,
     /// Placeholder held by free code slots.
     empty_code: Rc<Code>,
+    pub(crate) files: Files,
+    /// Set while `Error.prepareStackTrace` runs, whose own errors it is not called for.
+    pub(crate) preparing_trace: bool,
     live_codes_after_collection: usize,
     code_slots_claimed: usize,
     /// Slot capacity of the code tables, charged to the heap limit.
@@ -803,6 +814,7 @@ impl Roots for VmRoots<'_> {
         }
         visitor(&mut self.realm.regexp_statics.input);
         visitor(&mut self.realm.regexp_statics.subject);
+        self.realm.stack_traces.visit(visitor);
         for value in self.host_handles.iter_mut().flatten() {
             visitor(value);
         }
@@ -952,6 +964,7 @@ impl Roots for VmRoots<'_> {
             visit_realm_handles(&mut entry.realm, visitor);
             visitor(&mut entry.realm.regexp_statics.input);
             visitor(&mut entry.realm.regexp_statics.subject);
+            entry.realm.stack_traces.visit(visitor);
             for module in self.modules.iter_mut() {
                 if module.realm == realm {
                     module.visit_values(visitor);
@@ -1136,7 +1149,14 @@ impl Vm {
             name_strings: Vec::new(),
             last_name: (crate::heap::names::NAME, Value::UNDEFINED),
             free_codes: Vec::new(),
+            preparing_trace: false,
+            files: Files {
+                script: Rc::from("eval_script"),
+                input: Rc::from("<input>"),
+            },
             empty_code: Rc::new(Code {
+                file: Rc::from(""),
+                positions: Default::default(),
                 serial: 0,
                 instrs: Box::default(),
                 names: Box::default(),
@@ -1956,7 +1976,7 @@ impl Vm {
             code.handlers.len(),
             constants.len(),
             ics,
-            code.extra.as_ref().map_or(0, |extra| extra.bytes()),
+            code.extra.as_ref().map_or(0, |extra| extra.bytes()) + code.positions.bytes(),
         );
         let slot = self
             .codes
@@ -2282,7 +2302,9 @@ impl Vm {
     }
 
     pub fn make_error(&mut self, proto: ObjRef, message: &str) -> Result<ObjRef, Fault> {
-        let error = self.heap.alloc_object(Value::object(proto), Kind::Error)?;
+        let error = self
+            .heap
+            .alloc_object(Value::object(proto), Kind::NEW_ERROR)?;
         let text = self
             .heap
             .alloc_string(crate::string::JsStr::from_str_lossless(message))?;
@@ -3211,13 +3233,16 @@ impl Vm {
 
     /// The error of source text that did not parse. Text that is nested so deeply that it needs
     /// more native stack than there is left has a SyntaxError only if little was in use before it.
-    pub(crate) fn source_failure(&mut self, message: &str) -> Exn {
+    pub(crate) fn source_failure(&mut self, error: crate::SourceError, source: &str) -> Exn {
+        let message = error.message;
         if message == NESTING_TOO_DEEP
             && self.native_stack_used() > self.limits.native_stack_bytes / 4
         {
             return self.native_stack_error();
         }
-        self.throw_error(ErrorKind::Syntax, message)
+        let thrown = self.throw_error(ErrorKind::Syntax, message);
+        self.trace_syntax_error(error, source);
+        thrown
     }
 
     /// The same for a function that needs up to half of the budget for itself, whatever it is given.
@@ -3833,6 +3858,7 @@ impl Vm {
                 Exit::Switch => {}
                 Exit::Error(Exn::ENTERED) => acc = Value::UNDEFINED,
                 Exit::Error(Exn::THROWN) => {
+                    self.trace_thrown();
                     if self.unwind(depth)? {
                         acc = self.exception;
                         // The handler receives the value in the accumulator; keeping the

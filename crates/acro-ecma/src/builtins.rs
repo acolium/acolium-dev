@@ -528,6 +528,18 @@ pub(crate) enum Native {
     PromiseWithResolvers,
     PromiseTry,
     ErrorIsError,
+    ErrorCaptureStackTrace,
+    ErrorLimitGet,
+    ErrorLimitSet,
+    ErrorPrepareGet,
+    ErrorPrepareSet,
+    CallSiteBuiltIn,
+    CallSiteIsConstructor,
+    CallSiteFileName,
+    CallSiteFunction,
+    CallSiteFunctionName,
+    CallSiteColumn,
+    CallSiteLine,
     MapGetOrInsert,
     MapGetOrInsertComputed,
     SetPrototypeUnion,
@@ -640,7 +652,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 621] = [
+const ALL: [Native; 633] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1152,6 +1164,18 @@ const ALL: [Native; 621] = [
     Native::PromiseWithResolvers,
     Native::PromiseTry,
     Native::ErrorIsError,
+    Native::ErrorCaptureStackTrace,
+    Native::ErrorLimitGet,
+    Native::ErrorLimitSet,
+    Native::ErrorPrepareGet,
+    Native::ErrorPrepareSet,
+    Native::CallSiteBuiltIn,
+    Native::CallSiteIsConstructor,
+    Native::CallSiteFileName,
+    Native::CallSiteFunction,
+    Native::CallSiteFunctionName,
+    Native::CallSiteColumn,
+    Native::CallSiteLine,
     Native::MapGetOrInsert,
     Native::MapGetOrInsertComputed,
     Native::SetPrototypeUnion,
@@ -1275,8 +1299,18 @@ const _: () = {
 /// The `length` of a built-in function, as ECMA-262 specifies it.
 pub(crate) fn native_length(native: Native) -> u8 {
     match native {
-        Native::ErrorStackGet => 0,
-        Native::ErrorStackSet => 1,
+        Native::ErrorStackGet
+        | Native::ErrorLimitGet
+        | Native::ErrorPrepareGet
+        | Native::CallSiteBuiltIn
+        | Native::CallSiteIsConstructor
+        | Native::CallSiteFileName
+        | Native::CallSiteFunction
+        | Native::CallSiteFunctionName
+        | Native::CallSiteColumn
+        | Native::CallSiteLine => 0,
+        Native::ErrorStackSet | Native::ErrorLimitSet | Native::ErrorPrepareSet => 1,
+        Native::ErrorCaptureStackTrace => 2,
         Native::DateNow
         | Native::DateGetTime
         | Native::DateGetFullYear
@@ -3258,6 +3292,19 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     }
     if let Some(base) = error_ctor {
         b.method(base, "isError", Native::ErrorIsError)?;
+        b.method(base, "captureStackTrace", Native::ErrorCaptureStackTrace)?;
+        b.accessor(
+            base,
+            "stackTraceLimit",
+            Native::ErrorLimitGet,
+            Some(Native::ErrorLimitSet),
+        )?;
+        b.accessor(
+            base,
+            "prepareStackTrace",
+            Native::ErrorPrepareGet,
+            Some(Native::ErrorPrepareSet),
+        )?;
     }
     b.method(error_proto, "toString", Native::ErrorToString)?;
     b.accessor(
@@ -4123,6 +4170,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         typed_ctors,
         script_scope,
         regexp_statics: crate::regexp_builtins::RegExpStatics::INITIAL,
+        stack_traces: crate::stack_trace::StackTraces::new(),
     })
 }
 
@@ -4218,7 +4266,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
                 Kind::Arguments { .. } => "Arguments",
                 Kind::RegExp { .. } => "RegExp",
                 Kind::Date => "Date",
-                Kind::Error => "Error",
+                Kind::Error { .. } => "Error",
                 _ if is_array_value(vm, this)? => "Array",
                 _ if vm.is_callable(this) => "Function",
                 _ => "Object",
@@ -6396,7 +6444,7 @@ fn is_error(vm: &mut Vm, value: Value) -> VmResult<bool> {
     let Some(object) = value.as_object() else {
         return Ok(false);
     };
-    Ok(vm.heap.object(object)?.kind == Kind::Error)
+    Ok(matches!(vm.heap.object(object)?.kind, Kind::Error { .. }))
 }
 
 /// Map.groupBy: the values grouped under the key that the callback gives each one, by SameValueZero.
@@ -7681,9 +7729,7 @@ fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
     }
 }
 
-/// Error.prototype.stack uses the Error object's non-inheritable [[ErrorData]]
-/// slot. A compact implementation-defined trace string keeps this getter
-/// side-effect free and avoids collecting or retaining live execution frames.
+/// The getter of `Error.prototype.stack`, which gives undefined for what is not an error itself.
 fn error_stack_get(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let Some(object) = this.as_object() else {
         return Err(vm.throw_error(
@@ -7691,10 +7737,7 @@ fn error_stack_get(vm: &mut Vm, this: Value) -> VmResult<Value> {
             "Error.prototype.stack getter called on a non-object",
         ));
     };
-    if vm.heap.object(object)?.kind != Kind::Error {
-        return Ok(Value::UNDEFINED);
-    }
-    vm.intern_value("Error")
+    vm.stack_of(object)
 }
 
 /// SetterThatIgnoresPrototypeProperties: an own property takes precedence over
@@ -7760,7 +7803,9 @@ pub(crate) fn create_error_with_prototype(
         .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(Value::object(proto));
     let result = (|| -> VmResult<Value> {
-        let error = vm.heap.alloc_object(vm.native_roots[base], Kind::Error)?;
+        let error = vm
+            .heap
+            .alloc_object(vm.native_roots[base], Kind::NEW_ERROR)?;
         vm.native_roots[base] = Value::object(error);
         if !message.is_undefined() {
             let text = vm.coerce_string_value(message)?;
@@ -7785,6 +7830,7 @@ pub(crate) fn create_error_with_prototype(
                 )?;
             }
         }
+        vm.trace_made(vm.native_roots[base])?;
         Ok(vm.native_roots[base])
     })();
     vm.native_roots.truncate(base);
@@ -9301,6 +9347,20 @@ fn dispatch_native(
         Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ObjectGroupBy => object_group_by(vm, args),
         Native::MapGroupBy => map_group_by(vm, args),
+        Native::ErrorCaptureStackTrace => {
+            crate::stack_trace::capture(vm, arg(args, 0), arg(args, 1))
+        }
+        Native::ErrorLimitGet
+        | Native::ErrorLimitSet
+        | Native::ErrorPrepareGet
+        | Native::ErrorPrepareSet => crate::stack_trace::setting(vm, native, this, arg(args, 0)),
+        Native::CallSiteBuiltIn
+        | Native::CallSiteIsConstructor
+        | Native::CallSiteFileName
+        | Native::CallSiteFunction
+        | Native::CallSiteFunctionName
+        | Native::CallSiteColumn
+        | Native::CallSiteLine => crate::stack_trace::call_site(vm, native, this),
         Native::ErrorIsError => Ok(Value::bool(is_error(vm, arg(args, 0))?)),
         Native::SetPrototypeUnion => crate::collections::set_operation(
             vm,

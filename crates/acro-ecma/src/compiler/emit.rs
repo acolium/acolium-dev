@@ -145,6 +145,7 @@ impl Compiler<'_> {
         let strict = kind == super::ScriptKind::StrictScript || super::has_use_strict(body);
         let mut state = Self::new_fn(captured, 0, 0, strict);
         state.scopes = std::mem::take(&mut self.spare_scopes);
+        state.notes = std::mem::take(&mut self.spare_notes);
         state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
@@ -1455,6 +1456,7 @@ impl Compiler<'_> {
         let mut state = Self::new_fn(captured, base_level, params, is_strict);
         state.instrs = std::mem::take(&mut self.spare_instrs);
         state.scopes = std::mem::take(&mut self.spare_scopes);
+        state.notes = std::mem::take(&mut self.spare_notes);
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
@@ -4004,6 +4006,7 @@ impl Compiler<'_> {
         if call.args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
             let refs: Vec<&Expr> = call.args.iter().collect();
             let array = self.spread_array(&refs)?;
+            self.note(pos);
             self.emit(Instr::SuperNewArray {
                 callee: function,
                 new_target,
@@ -4020,6 +4023,7 @@ impl Compiler<'_> {
                 self.expr(arg)?;
                 self.emit(Instr::Star(window + 1 + index as u16));
             }
+            self.note(pos);
             self.emit(Instr::SuperNew {
                 callee: function,
                 args: window,
@@ -4099,6 +4103,7 @@ impl Compiler<'_> {
         if let Some((name, pos)) = named {
             if let Resolved::Reg(reg, false) = self.resolve(name, pos)? {
                 if !later.iter().any(|later| assigns_name(later, name)) {
+                    self.note(pos);
                     return Ok((reg, false));
                 }
             }
@@ -4233,12 +4238,17 @@ impl Compiler<'_> {
             Expr::Bool(false) => {
                 self.emit(Instr::LdaFalse);
             }
-            Expr::Null => {
+            Expr::Null(pos) => {
+                self.note(*pos);
                 self.emit(Instr::LdaNull);
             }
-            Expr::This(pos) => self.load_name(THIS, *pos)?,
+            Expr::This(pos) => {
+                self.note(*pos);
+                self.load_name(THIS, *pos)?;
+            }
             Expr::NewTarget(pos) => self.load_name(NEW_TARGET, *pos)?,
             Expr::SuperMember(key, pos) => {
+                self.note(*pos);
                 let this = self.temp(*pos)?;
                 self.load_name(THIS, *pos)?;
                 self.emit(Instr::Star(this));
@@ -4246,7 +4256,10 @@ impl Compiler<'_> {
                 self.release(this);
             }
             Expr::SuperCall(call) => self.super_call(call)?,
-            Expr::Ident(name, pos) => self.load_name(name, *pos)?,
+            Expr::Ident(name, pos) => {
+                self.note(*pos);
+                self.load_name(name, *pos)?;
+            }
             Expr::Hole => {
                 self.emit(Instr::LdaHole);
             }
@@ -5293,7 +5306,7 @@ impl Compiler<'_> {
             | Expr::Str(..)
             | Expr::RegExp(_)
             | Expr::Bool(_)
-            | Expr::Null
+            | Expr::Null(_)
             | Expr::This(_)
             | Expr::Function(_) => false,
             Expr::Ident(other, other_pos) => {
@@ -5515,7 +5528,7 @@ impl Compiler<'_> {
         let mut args: Vec<&Expr> = Vec::with_capacity(template.substitutions.len() + 1);
         args.push(&object);
         args.extend(template.substitutions.iter());
-        self.call(&template.tag, &args, ORIGIN, false)
+        self.call(&template.tag, &args, template.pos, false)
     }
 
     fn call(&mut self, callee: &Expr, args: &[&Expr], pos: Pos, construct: bool) -> CResult<()> {
@@ -5733,6 +5746,7 @@ impl Compiler<'_> {
         if args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
             let refs: Vec<&Expr> = args.to_vec();
             let array = self.spread_array(&refs)?;
+            self.note(pos);
             if construct {
                 self.emit(Instr::NewArray {
                     callee: callee_reg,
@@ -5780,6 +5794,7 @@ impl Compiler<'_> {
             self.f().eval_scopes.push((pc, scope));
         }
         let direct_eval = eval_context.is_some();
+        self.note(pos);
         self.emit(if construct {
             Instr::New {
                 callee: callee_reg,

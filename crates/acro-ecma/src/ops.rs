@@ -1774,7 +1774,7 @@ impl Vm {
             let Ok(object) = self.heap.object(handle) else {
                 return false;
             };
-            if !matches!(object.kind, Kind::Ordinary | Kind::Error) {
+            if !matches!(object.kind, Kind::Ordinary | Kind::Error { .. }) {
                 return false;
             }
             proto = object.proto().as_object();
@@ -3394,8 +3394,10 @@ impl Vm {
                 break;
             };
             let record = self.heap.object(handle)?;
-            if !matches!(record.kind, Kind::Ordinary | Kind::Array | Kind::Error)
-                || self.heap.may_enumerate(record)
+            if !matches!(
+                record.kind,
+                Kind::Ordinary | Kind::Array | Kind::Error { .. }
+            ) || self.heap.may_enumerate(record)
             {
                 return Ok(false);
             }

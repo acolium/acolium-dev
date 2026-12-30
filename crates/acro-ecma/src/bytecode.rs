@@ -826,6 +826,9 @@ pub struct Code {
     pub realm: u16,
     /// The function's source text, which `Function.prototype.toString` returns.
     pub source: Option<FunctionSource>,
+    /// The name of the script or module, and where the instructions are in it.
+    pub file: std::rc::Rc<str>,
+    pub positions: crate::positions::Positions,
 }
 
 /// The tables of code that few functions need.
@@ -931,6 +934,7 @@ pub struct CodeTemplate {
     pub extra: Option<Box<CodeExtra>>,
     /// The byte range of the function's source text, when it has one.
     pub source: Option<(u32, u32)>,
+    pub positions: crate::positions::Positions,
 }
 
 #[cfg(test)]
