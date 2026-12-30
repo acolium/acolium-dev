@@ -3724,7 +3724,10 @@ impl Vm {
                 // An absent own element goes through an inherited setter, or is refused by an
                 // inherited read-only property, before extensibility is considered. A proxy on the
                 // chain answers the store itself.
-                if self.heap.element(&record, index)?.is_none() {
+                let inherits_none = matches!(record.kind, Kind::Array)
+                    && record.proto() == Value::object(self.realm.array_proto)
+                    && self.no_inherited_indices()?;
+                if !inherits_none && self.heap.element(&record, index)?.is_none() {
                     match self.index_atom(index, false)? {
                         Some(atom) => match self.inherited_property(object, atom)? {
                             InheritedProperty::Writable => {}

@@ -1248,9 +1248,6 @@ impl Vm {
         receiver: Value,
         sparse: bool,
     ) -> VmResult<Option<(ObjRef, u32)>> {
-        let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
-            return Ok(None);
-        };
         let Some(array) = receiver.as_object() else {
             return Ok(None);
         };
@@ -1271,23 +1268,30 @@ impl Vm {
             return Ok(None);
         }
         let start = Heap::element_len(record);
+        if !self.no_inherited_indices()? {
+            return Ok(None);
+        }
+        Ok(Some((array, start)))
+    }
+
+    /// Whether an array whose prototype is the original one inherits nothing for any index.
+    #[inline(always)]
+    pub(crate) fn no_inherited_indices(&self) -> VmResult<bool> {
+        let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
+            return Ok(false);
+        };
         // Shared shapes are immutable; adding/reconfiguring/removing a named
         // indexed property switches the prototype's shape. Dense elements and
         // links in the chain are separately checked because they do not alter
         // a shape. Thus the bootstrap proof of no indexed properties holds.
         let array_proto = self.heap.object(self.realm.array_proto)?;
         let object_proto = self.heap.object(self.realm.object_proto)?;
-        if array_proto.shape != array_shape
-            || object_proto.shape != object_shape
-            || Heap::element_len(array_proto) != 0
-            || Heap::element_len(object_proto) != 0
-            || array_proto.proto() != Value::object(self.realm.object_proto)
-            || !object_proto.proto().is_null()
-        {
-            return Ok(None);
-        }
-
-        Ok(Some((array, start)))
+        Ok(array_proto.shape == array_shape
+            && object_proto.shape == object_shape
+            && Heap::element_len(array_proto) == 0
+            && Heap::element_len(object_proto) == 0
+            && array_proto.proto() == Value::object(self.realm.object_proto)
+            && object_proto.proto().is_null())
     }
 
     /// Stores an element of a normal Array, or the one after its last, for which nothing on the

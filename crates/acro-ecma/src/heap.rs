@@ -3452,10 +3452,13 @@ impl Heap {
         if !self.atoms.has_indices {
             return Ok(false);
         }
+        // The length of an array is the name that is asked about the most.
         let numeric = |key: Atom| {
-            self.atoms
-                .name(key)
-                .is_some_and(|name| crate::string::parse_array_index(name).is_some())
+            key != names::LENGTH
+                && self
+                    .atoms
+                    .name(key)
+                    .is_some_and(|name| crate::string::parse_array_index(name).is_some())
         };
         if object.shape & DICT_FLAG != 0 {
             let dict = self
