@@ -51,26 +51,25 @@ pub(crate) const ITER_ENTRIES: u32 = 2;
 
 /// The store of the collection `this`, which must be one of `kinds`.
 fn store_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<ObjRef> {
-    let store = match this.as_object() {
-        Some(object) => {
-            let record = *vm.heap.object(object)?;
-            vm.heap
-                .own_property(&record, names::COLLECTION)
-                .map(|(slot, _)| vm.heap.slot_value(&record, slot))
-                .transpose()?
+    Ok(table_of(vm, this, kinds, method)?.0)
+}
+
+/// The store of the collection `this`, as [`store_of`] gives it, and its table.
+#[inline]
+fn table_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<(ObjRef, Table)> {
+    if let Some(object) = this.as_object() {
+        let record = vm.heap.object(object)?;
+        if let Some((slot, _)) = vm.heap.own_property(record, names::COLLECTION) {
+            if let Some(store) = vm.heap.slot_value(record, slot)?.as_object() {
+                let table = Table::of(vm, store)?;
+                if kinds.contains(&table.kind) {
+                    return Ok((store, table));
+                }
+            }
         }
-        None => None,
-    };
-    let Some(store) = store.and_then(|value| value.as_object()) else {
-        let message = format!("{method} called on incompatible receiver");
-        return Err(vm.throw_error(ErrorKind::Type, &message));
-    };
-    let kind = number(vm, store, KIND)? as u32 % WALKED;
-    if !kinds.contains(&kind) {
-        let message = format!("{method} called on incompatible receiver");
-        return Err(vm.throw_error(ErrorKind::Type, &message));
     }
-    Ok(store)
+    let message = format!("{method} called on incompatible receiver");
+    Err(vm.throw_error(ErrorKind::Type, &message))
 }
 
 /// Element `index` of `array`. A deleted entry's key is the hole, which the element store reports as
@@ -104,7 +103,8 @@ impl Table {
         let &[entries, buckets, live, count, kind, first] = cells else {
             return Err(Exn(&Failure::Internal("collection store")));
         };
-        let number = |value: Value| value.as_number().unwrap_or(0.0) as u32;
+        // All are small whole numbers, for which the conversion to `i64` is the cheap one.
+        let number = |value: Value| value.as_number().unwrap_or(0.0) as i64 as u32;
         match (entries.as_object(), buckets.as_object()) {
             (Some(entries), Some(buckets)) => Ok(Self {
                 entries,
@@ -593,13 +593,24 @@ fn next_live(
 
 /// Stores `value` under `key`, replacing the value of a live entry with the same key.
 fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> {
+    let table = Table::of(vm, store)?;
+    insert_in(vm, store, table, key, value)
+}
+
+/// [`insert`] in the store whose table is `table`.
+fn insert_in(
+    vm: &mut Vm,
+    store: ObjRef,
+    mut table: Table,
+    key: Value,
+    value: Value,
+) -> VmResult<()> {
     // Map.prototype.set and Set.prototype.add store +0 for -0.
     let key = match key.as_number() {
         Some(number) => Value::number(number + 0.0),
         None => key,
     };
     let hash = key_hash(vm, key)?;
-    let mut table = Table::of(vm, store)?;
     let found = find_hashed(vm, &table, key, hash)?;
     let stride = table.stride();
     if let Some(index) = found {
@@ -765,10 +776,13 @@ pub(crate) fn get(
     kinds: &[u32],
     method: &str,
 ) -> VmResult<Value> {
-    let store = store_of(vm, this, kinds, method)?;
-    match find(vm, store, arg(args, 0))? {
-        (table, Some(index)) => slot(vm, table.entries, table.stride() * index + 1),
-        (_, None) => Ok(Value::UNDEFINED),
+    let (_, table) = table_of(vm, this, kinds, method)?;
+    let key = arg(args, 0);
+    // A hash can make the key flat or give it an identity, neither of which changes a collection.
+    let hash = key_hash(vm, key)?;
+    match find_hashed(vm, &table, key, hash)? {
+        Some(index) => slot(vm, table.entries, table.stride() * index + 1),
+        None => Ok(Value::UNDEFINED),
     }
 }
 
@@ -820,12 +834,12 @@ pub(crate) fn set(
     kinds: &[u32],
     method: &str,
 ) -> VmResult<Value> {
-    let store = store_of(vm, this, kinds, method)?;
+    let (store, table) = table_of(vm, this, kinds, method)?;
     let key = arg(args, 0);
-    if number(vm, store, KIND)? as u32 == WEAK_MAP && !crate::weak_refs::can_be_held(vm, key) {
+    if table.kind == WEAK_MAP && !crate::weak_refs::can_be_held(vm, key) {
         return Err(vm.throw_error(ErrorKind::Type, "Invalid value used as weak map key"));
     }
-    insert(vm, store, key, arg(args, 1))?;
+    insert_in(vm, store, table, key, arg(args, 1))?;
     Ok(this)
 }
 
@@ -837,12 +851,12 @@ pub(crate) fn add(
     kinds: &[u32],
     method: &str,
 ) -> VmResult<Value> {
-    let store = store_of(vm, this, kinds, method)?;
+    let (store, table) = table_of(vm, this, kinds, method)?;
     let value = arg(args, 0);
-    if number(vm, store, KIND)? as u32 == WEAK_SET && !crate::weak_refs::can_be_held(vm, value) {
+    if table.kind == WEAK_SET && !crate::weak_refs::can_be_held(vm, value) {
         return Err(vm.throw_error(ErrorKind::Type, "Invalid value used in weak set"));
     }
-    insert(vm, store, value, value)?;
+    insert_in(vm, store, table, value, value)?;
     Ok(this)
 }
 
@@ -854,8 +868,10 @@ pub(crate) fn has(
     kinds: &[u32],
     method: &str,
 ) -> VmResult<Value> {
-    let store = store_of(vm, this, kinds, method)?;
-    Ok(Value::bool(holds(vm, store, arg(args, 0))?))
+    let (_, table) = table_of(vm, this, kinds, method)?;
+    let key = arg(args, 0);
+    let hash = key_hash(vm, key)?;
+    Ok(Value::bool(find_hashed(vm, &table, key, hash)?.is_some()))
 }
 
 /// `delete` for any collection.
