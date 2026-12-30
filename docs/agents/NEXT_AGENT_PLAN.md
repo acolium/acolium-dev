@@ -1,4 +1,87 @@
-## Twelfth review: the oldest entry of a Map or Set — 2026-12-29 (latest)
+## Cells against QuickJS-NG — 2026-12-30 (latest)
+
+**Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `11e0f13`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
+
+A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 cells, each a script with a process of its own. [All cells, before and after](../evidence/acro-ecma-cells.md).
+
+| Metric | Mean ratio before | Mean ratio now | Cells below 1.00 before | Now |
+|---|---:|---:|---:|---:|
+| Evaluation time | 0.80 | **0.66** | 77 of 106 | **93 of 106** |
+| The same with the creation of the runtime | 0.83 | **0.64** | 75 of 106 | **97 of 106** |
+| Heap peak | 1.50 | **0.51** | 49 of 106 | **106 of 106** |
+| Peak memory of the process | 1.39 | **1.31** | 16 of 106 | **16 of 106** |
+
+**Commits** (40, fast-forward on `acro-ecma/engine-2026-11`, after `c38e634`):
+
+| Commit | Change |
+|---|---|
+| `d3bf940` | Measure cells of one script in processes of one engine |
+| `9d953d4` | Collect young entries without a write barrier |
+| `5bb36f0` | Keep names in one list with an index of numbers |
+| `8e3cb57` | Make built-in methods when they are first read |
+| `4269332` | Find the extensions of a shape in one table |
+| `b89836c` | Keep large buffers outside the compacted heap |
+| `3742e95` | Step built-in iterators without result objects in helpers |
+| `72c2a02` | Name the traps of proxies in advance |
+| `7151382` | Access plain DataViews by the places of their slots |
+| `b19c54c` | Keep the limbs of BigInt literals in the code |
+| `2593dee` | Free garbage of small heaps sooner |
+| `21f6b17` | Free compiled code as soon as it is most of what is new |
+| `c6948d6` | Satisfy the lints on the collector's new code |
+| `82494eb` | Clear the words of a large buffer when they are used |
+| `f2157e9` | Drop the syntax tree while its code is made |
+| `f4dbf41` | Take 24 bytes for an expression of the syntax tree |
+| `1915a85` | Let a host schedule the promise jobs itself |
+| `6e0ecb2` | Close the gaps of the replacement gate |
+| `dec6a7e` | Enter a realm for a call only if it is another one |
+| `154f009` | Give a proxy trap its key without a new string |
+| `8f1746a` | Read names and punctuators by byte |
+| `0592586` | Allocate less for each compiled function |
+| `e3e1f56` | Let a nested script put off a collection once |
+| `60c864b` | Open and close iterators over arrays without calls |
+| `4b4f231` | Put off a full collection while the heap grows |
+| `7781e57` | Flatten long ropes earlier |
+| `d9124ed` | Keep short UTF-16 strings in their record |
+| `315725f` | Move the entries of a map together in place |
+| `55283de` | Look for map keys without a call for each entry |
+| `d46a181` | Compile the built-in names into the engine |
+| `089f1f7` | Count half of new buffers toward a collection |
+| `ed288cc` | Keep the triggers of a caller only when they change |
+| `74c8239` | Write ISO dates digit by digit |
+| `0f66454` | Keep part of each hash in the link of a map entry |
+| `cd21bd5` | Make the value of a large BigInt literal once |
+| `f89894f` | Convert primitives to primitives without a call |
+| `0f68cb3` | Reuse the lists of scopes between functions |
+| `3a4a4b7` | Read the table of a collection once for a lookup |
+| `7e62a78` | Read own values of plain objects without a walk |
+| `11e0f13` | Enter the frame of a setter or own getter directly |
+
+**Findings of the report:**
+- H1–H3 (promise jobs, which the host now schedules) are done in `1915a85`, and G1–G5 (the replacement gate) in `6e0ecb2`.
+- H4 (values between the host and the engine) and H5 (the lifetime of a page) are not done. They are part of the host contract, E0.
+
+**Verification**, at `11e0f13`:
+- Test262, and the same with a collection every 97 allocations: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,312 passed, in debug and in release. The release tests were built without link-time optimization, which takes too long for some 250 programs. The rest of the workspace: 1,912 passed. Examples: 31 passed.
+- Clippy for `acro-ecma` with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The speed gate, three runs, 188 of 188: 1.77 on average in the third run, lowest `string_characters` 1.08 and `fib_recursive` 1.17 in the first.
+
+**Fails, and is not from this branch:** Clippy for the whole workspace. With the installed version it rejects a deprecated `fetch_update` in `acro-image`. Its replacement `try_update` is newer than Rust 1.87, so the crate needs a decision.
+
+**Not verified:** the two older Test262 baselines at this commit, the corpus of the replacement gate, fuzzing, allocation failures, Windows and macOS, the browser.
+
+**Known limits and risks:**
+- 13 cells are not below 1.00 for time, and 90 are not for the memory of the process. The [evidence](../evidence/acro-ecma-cells.md) gives the cause of each.
+- `error.stack` has no list of calls, unlike in QuickJS-NG.
+- Tried and dropped, as they gained nothing: `Held` in a stack of its own (`iterator_helpers`), and filling new buffers by copies (`buffers_full`).
+
+**Why work stopped:** what remains needs a new design or a decision, not another small change.
+
+**Next target:** `iterator_helpers`. Each of 40,000 callbacks takes 945 instructions and QuickJS-NG takes 590. Let the instruction loop run the steps of a chain of helpers instead of native code that calls itself. Invariants: the order of `next`, callback and `return`, errors and closing as Test262 has them, no native recursion that grows with the input, collections only at safepoints, and no slower `dispatch` for other code. Then the compiler: reuse its buffers between units (`dynamic_function`, `eval_calls`).
+
+**PR and CI:** do not open another pull request without being told to, do not force-push, and keep `.github/workflows/` absent.
+
+## Twelfth review: the oldest entry of a Map or Set — 2026-12-29
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `511bf09`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. The review of `68fcf74` found no wrong result and no crash, and recommends the merge as a staged engine. Its two findings, both of low severity, are about speed. F1 is fixed. F2, a list of operations that are slower than in QuickJS-NG, is open.
 

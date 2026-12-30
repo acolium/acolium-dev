@@ -2,6 +2,15 @@
 
 Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
 
+## Status 2026-12-30
+
+- **Against QuickJS-NG:** in 106 cells the heap peak is lower in all (0.51 on average), and the time in 93 (0.66). The peak memory of the process is higher in 90 (1.31), because the program file is larger. See the [cells](../evidence/acro-ecma-cells.md).
+- **Built-ins** are made when they are first used, and their names are part of the program (`known_names.rs`). A new runtime takes 42 KB.
+- **Collections** can look at new objects only. There is no write barrier: such a collection scans the older cells for references to newer ones.
+- **Large buffers** are separate blocks (`blocks.rs`), outside the arena that the collector compacts. Half of the new bytes count toward a collection.
+- **Accessors:** the frame of a setter or getter runs in the instruction loop of its caller. A cache site can hold an accessor.
+- **Promise jobs:** a host can schedule them itself.
+
 ## Status 2026-12-27
 
 The sections after this one describe the dates in their titles and are kept for history.
