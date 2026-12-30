@@ -3582,11 +3582,10 @@ impl Vm {
             }
             Key::Index(index) => {
                 if let Some(string) = target.as_string() {
-                    let unit = self.heap.unit_at(string, index as usize)?;
-                    return match unit {
-                        Some(unit) => self.unit_string(unit),
-                        None => Ok(Value::UNDEFINED),
-                    };
+                    // Past the end, the prototype can have the property.
+                    if let Some(unit) = self.heap.unit_at(string, index as usize)? {
+                        return self.unit_string(unit);
+                    }
                 }
                 let start = match target.as_object() {
                     Some(object) => object,

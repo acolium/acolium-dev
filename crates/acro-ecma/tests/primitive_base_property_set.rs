@@ -46,3 +46,17 @@ fn other_writes_are_refused() {
         "TypeError",
     );
 }
+
+#[test]
+fn an_index_past_the_end_of_a_string_is_read_from_the_prototype() {
+    evaluates_to(
+        "String.prototype[5] = 'x'; var i = 5; \
+         ['a'[5], 'a'[i], 'a'['5'], 'abcdef'[i], 'a'[4], '\\u4e00'[i]].join()",
+        "x,x,x,f,,x",
+    );
+    evaluates_to(
+        "var seen; Object.defineProperty(String.prototype, 7, \
+         { get() { 'use strict'; return typeof this; } }); 'ab'[7]",
+        "string",
+    );
+}
