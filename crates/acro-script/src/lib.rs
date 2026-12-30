@@ -42,6 +42,10 @@ pub const MAX_EXCEPTION_MESSAGE_BYTES: usize = 1024;
 /// Maximum UTF-8 bytes retained for a thrown error stack.
 pub const MAX_EXCEPTION_STACK_BYTES: usize = 4096;
 /// Engine and input limits for one trusted-fixture JavaScript runtime.
+///
+/// With the feature `acro-engine`, `stack_limit_bytes` bounds how deep calls nest, by 32 bytes for
+/// each call and at least 256 calls. The native stack is bounded apart from it, to 1 MiB and a
+/// reserve, so that a thread needs the 2 MiB that QuickJS-NG needs too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScriptLimits {
     memory_limit_bytes: usize,
