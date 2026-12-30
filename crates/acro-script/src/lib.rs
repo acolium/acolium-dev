@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod dom_binding;
+mod engine;
 mod timers;
 
 use dom_binding::PointerEventDispatch;
@@ -20,7 +21,7 @@ use std::{
 
 use acro_dom::{Document, NodeKind};
 use acro_foundation::NodeId;
-use rquickjs::{Context, Function, Object, Persistent, Runtime, Type, Value};
+use engine::{Context, ExceptionReader, Function, Persistent, Runtime, Type, Value};
 
 pub use timers::ScriptTimer;
 use timers::TimerRegistry;
@@ -40,21 +41,6 @@ pub const MAX_EXCEPTION_NAME_BYTES: usize = 128;
 pub const MAX_EXCEPTION_MESSAGE_BYTES: usize = 1024;
 /// Maximum UTF-8 bytes retained for a thrown error stack.
 pub const MAX_EXCEPTION_STACK_BYTES: usize = 4096;
-const MAX_EXCEPTION_PROTOTYPE_DEPTH: usize = 8;
-// Capture this intrinsic before fixture code can replace Object.getOwnPropertyDescriptor.
-const EXCEPTION_PROPERTY_DESCRIPTOR_READER: &str = r#"
-(() => {
-  const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-  const hasOwn = Object.hasOwn;
-  return (object, key) => {
-    const descriptor = getOwnPropertyDescriptor(object, key);
-    if (descriptor === undefined) return null;
-    if (!hasOwn(descriptor, 'value')) return false;
-    return { value: descriptor.value };
-  };
-})()
-"#;
-
 /// Engine and input limits for one trusted-fixture JavaScript runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScriptLimits {
@@ -460,7 +446,7 @@ struct InterruptState {
 /// a UI thread or a thread with a smaller stack.
 pub struct ScriptRuntime {
     dom_controls: dom_binding::DomBindingControls,
-    exception_property_descriptor_reader: Persistent<Function<'static>>,
+    exception_reader: ExceptionReader,
     timer_callback_apply: Persistent<Function<'static>>,
     timers: Rc<RefCell<TimerRegistry>>,
     context: Context,
@@ -490,19 +476,7 @@ impl ScriptRuntime {
         );
 
         let interrupt_state = Rc::new(Cell::new(InterruptState::default()));
-        let callback_state = Rc::clone(&interrupt_state);
-        runtime.set_interrupt_handler(Some(Box::new(move || {
-            let mut state = callback_state.get();
-            if state.remaining_checks == 0 {
-                state.tripped = true;
-                callback_state.set(state);
-                true
-            } else {
-                state.remaining_checks -= 1;
-                callback_state.set(state);
-                false
-            }
-        })));
+        engine::install_interrupts(&runtime, Rc::clone(&interrupt_state));
 
         let context = Context::full(&runtime).map_err(|_| ScriptError::RuntimeInitialization)?;
         let dom_binding =
@@ -517,11 +491,8 @@ impl ScriptRuntime {
         let timer_callback_apply = context
             .with(|ctx| timers::install(&ctx, Rc::clone(&timers)))
             .map_err(|_| ScriptError::RuntimeInitialization)?;
-        let exception_property_descriptor_reader = context
-            .with(|ctx| {
-                let reader: Function = ctx.eval(EXCEPTION_PROPERTY_DESCRIPTOR_READER)?;
-                Ok::<_, rquickjs::Error>(Persistent::save(&ctx, reader))
-            })
+        let exception_reader = context
+            .with(|ctx| ExceptionReader::install(&ctx))
             .map_err(|_| ScriptError::RuntimeInitialization)?;
         // Fixture code uses the stack limit requested for this runtime.
         runtime.set_max_stack_size(limits.stack_limit_bytes);
@@ -529,7 +500,7 @@ impl ScriptRuntime {
 
         Ok(Self {
             dom_controls,
-            exception_property_descriptor_reader,
+            exception_reader,
             timer_callback_apply,
             timers,
             context,
@@ -613,8 +584,7 @@ impl ScriptRuntime {
             tripped: false,
         });
         let interrupt_state = Rc::clone(&self.interrupt_state);
-        let exception_property_descriptor_reader =
-            self.exception_property_descriptor_reader.clone();
+        let exception_reader = self.exception_reader.clone();
         let apply_callback = self.timer_callback_apply.clone();
         let callback = due.callback;
         let mut exception_details = None;
@@ -629,12 +599,10 @@ impl ScriptRuntime {
                 Ok(()) => Ok(()),
                 Err(error) => {
                     let interrupted = interrupt_state.get().tripped;
-                    if matches!(error, rquickjs::Error::Exception) && !interrupted {
-                        let thrown = ctx.catch();
-                        exception_details = Some(capture_exception_details(
+                    if matches!(error, engine::Error::Exception) && !interrupted {
+                        exception_details = Some(engine::take_exception(
                             &ctx,
-                            thrown,
-                            &exception_property_descriptor_reader,
+                            &exception_reader,
                             &interrupt_state,
                         ));
                     }
@@ -1605,21 +1573,20 @@ impl ScriptRuntime {
         });
 
         let interrupt_state = Rc::clone(&self.interrupt_state);
-        let exception_property_descriptor_reader =
-            self.exception_property_descriptor_reader.clone();
+        let exception_reader = self.exception_reader.clone();
         let mut exception_details = None;
         let result = self.context.with(|ctx| {
             let value: Value = match ctx.eval(source) {
                 Ok(value) => value,
                 Err(error) => {
                     let interrupted = interrupt_state.get().tripped;
-                    if matches!(error, rquickjs::Error::Exception) {
-                        let thrown = ctx.catch();
-                        if !interrupted {
-                            exception_details = Some(capture_exception_details(
+                    if matches!(error, engine::Error::Exception) {
+                        if interrupted {
+                            engine::discard_exception(&ctx);
+                        } else {
+                            exception_details = Some(engine::take_exception(
                                 &ctx,
-                                thrown,
-                                &exception_property_descriptor_reader,
+                                &exception_reader,
                                 &interrupt_state,
                             ));
                         }
@@ -1682,13 +1649,12 @@ impl ScriptRuntime {
                     self.dom_binding.cancel_unfinished_clicks();
                     let interrupted = self.interrupt_state.get().tripped;
                     if interrupted {
-                        job_exception.0.with(|ctx| drop(ctx.catch()));
+                        job_exception.0.with(|ctx| engine::discard_exception(&ctx));
                     } else {
                         self.last_exception_details = Some(job_exception.0.with(|ctx| {
-                            capture_exception_details(
+                            engine::take_exception(
                                 &ctx,
-                                ctx.catch(),
-                                &self.exception_property_descriptor_reader,
+                                &self.exception_reader,
                                 &self.interrupt_state,
                             )
                         }));
@@ -1731,12 +1697,7 @@ impl ScriptRuntime {
         });
 
         self.context.with(|ctx| {
-            let promise = ctx
-                .eval_promise(source)
-                .map_err(|_| ScriptError::EvaluationFailed)?;
-            let _: Value = promise
-                .finish()
-                .map_err(|_| ScriptError::EvaluationFailed)?;
+            engine::run_async(&ctx, source).map_err(|_| ScriptError::EvaluationFailed)?;
             let value: Value = ctx
                 .eval("globalThis.__acroliumFixtureResult")
                 .map_err(|_| ScriptError::EvaluationFailed)?;
@@ -1771,160 +1732,6 @@ fn copy_primitive(value: Value<'_>, max_result_bytes: usize) -> Result<ScriptVal
     }
 }
 
-fn capture_exception_details<'js>(
-    ctx: &rquickjs::Ctx<'js>,
-    thrown: Value<'js>,
-    property_descriptor_reader: &Persistent<Function<'static>>,
-    interrupt_state: &Cell<InterruptState>,
-) -> ScriptExceptionDetails {
-    let thrown_value_kind = if thrown.is_error() {
-        ScriptThrownValueKind::Error
-    } else {
-        match thrown.type_of() {
-            Type::String => ScriptThrownValueKind::String,
-            Type::Int | Type::Float => ScriptThrownValueKind::Number,
-            Type::Bool => ScriptThrownValueKind::Boolean,
-            Type::Null => ScriptThrownValueKind::Null,
-            Type::Undefined => ScriptThrownValueKind::Undefined,
-            Type::Symbol => ScriptThrownValueKind::Symbol,
-            Type::BigInt => ScriptThrownValueKind::BigInt,
-            Type::Array
-            | Type::Constructor
-            | Type::Function
-            | Type::Object
-            | Type::Promise
-            | Type::Proxy => ScriptThrownValueKind::Object,
-            Type::Exception => ScriptThrownValueKind::Error,
-            Type::Uninitialized | Type::Module | Type::Unknown => ScriptThrownValueKind::Other,
-        }
-    };
-
-    let mut details = ScriptExceptionDetails {
-        thrown_value_kind,
-        name: None,
-        message: None,
-        stack: None,
-        name_truncated: false,
-        message_truncated: false,
-        stack_truncated: false,
-    };
-
-    if thrown_value_kind == ScriptThrownValueKind::String {
-        if let Some((message, truncated)) =
-            bounded_js_string(ctx, thrown, MAX_EXCEPTION_MESSAGE_BYTES)
-        {
-            details.message = Some(message);
-            details.message_truncated = truncated;
-        }
-    } else if thrown_value_kind == ScriptThrownValueKind::Error && !interrupt_state.get().tripped {
-        if let (Some(object), Ok(reader)) = (
-            thrown.as_object(),
-            property_descriptor_reader.clone().restore(ctx),
-        ) {
-            if let Some((name, truncated)) = read_error_string_property(
-                ctx,
-                &reader,
-                object,
-                "name",
-                MAX_EXCEPTION_NAME_BYTES,
-                interrupt_state,
-            ) {
-                details.name = Some(name);
-                details.name_truncated = truncated;
-            }
-            if let Some((message, truncated)) = read_error_string_property(
-                ctx,
-                &reader,
-                object,
-                "message",
-                MAX_EXCEPTION_MESSAGE_BYTES,
-                interrupt_state,
-            ) {
-                details.message = Some(message);
-                details.message_truncated = truncated;
-            }
-            if let Some((stack, truncated)) = read_error_string_property(
-                ctx,
-                &reader,
-                object,
-                "stack",
-                MAX_EXCEPTION_STACK_BYTES,
-                interrupt_state,
-            ) {
-                details.stack = Some(stack);
-                details.stack_truncated = truncated;
-            }
-        }
-    }
-
-    details
-}
-
-fn read_error_string_property<'js>(
-    ctx: &rquickjs::Ctx<'js>,
-    descriptor_reader: &Function<'js>,
-    object: &Object<'js>,
-    key: &str,
-    max_bytes: usize,
-    interrupt_state: &Cell<InterruptState>,
-) -> Option<(String, bool)> {
-    let mut current = object.clone();
-    for _ in 0..=MAX_EXCEPTION_PROTOTYPE_DEPTH {
-        if interrupt_state.get().tripped || current.is_proxy() {
-            return None;
-        }
-
-        let descriptor_value: Value = match descriptor_reader.call((current.clone(), key)) {
-            Ok(value) => value,
-            Err(_) => {
-                drop(ctx.catch());
-                return None;
-            }
-        };
-        if descriptor_value.type_of() == Type::Null {
-            current = current.get_prototype()?;
-            continue;
-        }
-
-        let descriptor = descriptor_value.into_object()?;
-        let value = match descriptor.get::<_, Value>("value") {
-            Ok(value) => value,
-            Err(_) => {
-                drop(ctx.catch());
-                return None;
-            }
-        };
-        return bounded_js_string(ctx, value, max_bytes);
-    }
-
-    None
-}
-
-fn bounded_js_string(
-    ctx: &rquickjs::Ctx<'_>,
-    value: Value<'_>,
-    max_bytes: usize,
-) -> Option<(String, bool)> {
-    if value.type_of() != Type::String {
-        return None;
-    }
-
-    let string = value.into_string()?;
-    let cstring = match string.to_cstring() {
-        Ok(cstring) => cstring,
-        Err(_) => {
-            drop(ctx.catch());
-            return None;
-        }
-    };
-    let text = cstring.as_str();
-    let mut end = text.len().min(max_bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    Some((text[..end].to_owned(), end < text.len()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1935,9 +1742,9 @@ mod tests {
         ScriptKeyDownDispatchOutcome, ScriptLimits, ScriptRuntime, ScriptThrownValueKind,
         ScriptValue,
     };
+    use crate::engine::Function;
     use acro_dom::{Attribute, Document, DocumentLimits, Node, NodeKind};
     use acro_foundation::NodeId;
-    use rquickjs::Function;
 
     fn document_with_status(text: &str) -> Document {
         let mut document = Document::new();
@@ -2479,7 +2286,8 @@ mod tests {
         assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
         assert_eq!(details.name(), Some("TypeError"));
         assert_eq!(details.message(), Some("sync failed"));
-        assert_eq!(details.stack(), None);
+        // The stack of QuickJS-NG is behind an accessor, and accessors are not called.
+        assert_eq!(details.stack().is_some(), cfg!(feature = "acro-engine"));
         assert!(!details.name_truncated());
         assert!(!details.message_truncated());
         assert!(!details.stack_truncated());
@@ -2728,7 +2536,8 @@ mod tests {
         assert_eq!(details.thrown_value_kind(), ScriptThrownValueKind::Error);
         assert_eq!(details.name(), Some("Error"));
         assert_eq!(details.message(), Some("job failed"));
-        assert_eq!(details.stack(), None);
+        // The stack of QuickJS-NG is behind an accessor, and accessors are not called.
+        assert_eq!(details.stack().is_some(), cfg!(feature = "acro-engine"));
         assert_eq!(
             runtime.pump_jobs(1),
             Ok(super::JobPumpResult {
@@ -2771,19 +2580,21 @@ mod tests {
             runtime.evaluate("new Uint8Array(16 * 1024 * 1024)"),
             Err(ScriptError::EvaluationFailed)
         );
-        let used = runtime.context.runtime().memory_usage().malloc_size;
+        let used = crate::engine::heap_bytes(&runtime.context);
         assert!(used >= 0);
         assert!(usize::try_from(used).expect("memory usage fits usize") <= memory_limit);
     }
 
     #[test]
     fn stack_limit_turns_recursion_overflow_into_an_engine_error() {
-        let source = "function recurse(n) { return n === 0 ? 42 : recurse(n - 1); } recurse(16);";
+        let source =
+            "function recurse(n) { return n === 0 ? 42 : recurse(n - 1) + 0; } recurse(16);";
         // Native frame size depends on the compiler and build profile, so a
-        // shallow recursion may fit in 32 KiB. 10,000 frames cannot, and the
+        // shallow recursion may fit in 32 KiB. 10,000 frames cannot, unless they
+        // are those of tail calls, and the
         // error must come from the stack limit rather than another limit.
         let deep_source =
-            "function recurse(n) { return n === 0 ? 42 : recurse(n - 1); } recurse(10000);";
+            "function recurse(n) { return n === 0 ? 42 : recurse(n - 1) + 0; } recurse(10000);";
         let mut runtime =
             ScriptRuntime::new(limits(8 * 1024 * 1024, 32 * 1024, 128, 128, 1_000_000))
                 .expect("runtime starts");

@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use rquickjs::{Coerced, Ctx, Function, Persistent, Result};
+use crate::engine::{self, Coerced, Ctx, Function, Persistent, Result};
 
 pub(crate) const MAX_ACTIVE_TIMERS: usize = 64;
 pub(crate) const MAX_TIMEOUT_DELAY_MILLIS: f64 = 2_147_483_647.0;
@@ -199,7 +199,7 @@ pub(crate) fn install<'js>(
                 let delay = delay.map_or(0.0, |value| *value);
                 let mut timers = set_timers.borrow_mut();
                 let now = timers.elapsed();
-                Ok::<u32, rquickjs::Error>(timers.schedule(&ctx, callback, delay, now))
+                Ok::<u32, engine::Error>(timers.schedule(&ctx, callback, delay, now))
             },
         )?,
     )?;
@@ -231,7 +231,7 @@ fn timer_id(value: f64) -> Option<u32> {
 mod tests {
     use std::time::Duration;
 
-    use rquickjs::{Context, Function, Runtime};
+    use crate::engine::{Context, Function, Runtime};
 
     use super::{MAX_ACTIVE_TIMERS, TimerRegistry, timeout_delay};
 

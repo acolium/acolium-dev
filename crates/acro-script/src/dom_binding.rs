@@ -13,9 +13,10 @@ use acro_dom::{
     MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind, RadioActivation, TextInputSelectionDirection,
 };
 use acro_foundation::NodeId;
-use rquickjs::{
-    Array, Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult,
-    String as JsString, Value, object::Property,
+
+use crate::engine::{
+    self, Array, Context, Ctx, Exception, Function, Object, Persistent, Property,
+    Result as JsResult, String as JsString, Value,
 };
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
@@ -10464,7 +10465,7 @@ fn make_query_selector_all_result<'js>(
     }
 }
 
-fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::Error {
+fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> engine::Error {
     let message = match error {
         DocumentBindingError::NoDocument => "no document is bound",
         DocumentBindingError::StaleHandle => {
