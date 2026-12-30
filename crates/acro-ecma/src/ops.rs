@@ -1497,6 +1497,11 @@ impl Vm {
                     return Ok(value);
                 }
             }
+        } else if target.as_string().is_some() && atom != names::LENGTH {
+            let proto = Value::object(self.realm.string_proto);
+            if let Some(value) = self.get_named_cached(proto, site) {
+                return Ok(value);
+            }
         }
         self.get_named(target, atom, site)
     }
