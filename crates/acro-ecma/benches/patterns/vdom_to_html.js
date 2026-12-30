@@ -1,0 +1,1 @@
+(()=>{ const h=(t,p,...c)=>({t,p:p||{},c}); const r=v=>typeof v==='string'?v:`<${v.t}${Object.keys(v.p).map(k=>` ${k}="${v.p[k]}"`).join('')}>${v.c.map(r).join('')}</${v.t}>`; let n=0; for(let i=0;i<8000;i++) n+=r(h('ul',{class:'l'},h('li',null,'a'),h('li',{id:i},'b'))).length; return n; })()

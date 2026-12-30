@@ -1,0 +1,1 @@
+(()=>{ class E{constructor(){this.h={}} on(t,f){(this.h[t]||(this.h[t]=[])).push(f);return this} emit(t,...a){const l=this.h[t]; if(!l) return false; for(const f of l) f(...a); return true}} const e=new E; let n=0; e.on('a',x=>n+=x).on('a',x=>n++); for(let i=0;i<80000;i++){e.emit('a',i);e.emit('b')} return n; })()

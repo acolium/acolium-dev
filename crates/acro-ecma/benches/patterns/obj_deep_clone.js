@@ -1,0 +1,1 @@
+(()=>{ const c=o=>o===null||typeof o!=='object'?o:Array.isArray(o)?o.map(c):Object.fromEntries(Object.entries(o).map(([k,v])=>[k,c(v)])); const o={a:1,b:[1,2,{c:3}],d:{e:{f:null}}}; let n=0; for(let i=0;i<8000;i++) n+=c(o).b[2].c; return n; })()

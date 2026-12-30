@@ -1,0 +1,1 @@
+(()=>{ class S{f(){return this.k}} class A extends S{k=1} class B extends S{k=2} class C extends S{k=3} class D extends S{k=4} const o=[new A,new B,new C,new D]; let n=0; for(let i=0;i<300000;i++) n+=o[i&3].f(); return n; })()

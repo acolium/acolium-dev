@@ -1,0 +1,1 @@
+(()=>{ const k=['add','sub','mul','div','none']; let n=0; for(let i=0;i<300000;i++){switch(k[i%5]){case 'add':n+=1;break;case 'sub':n+=2;break;case 'mul':n+=3;break;case 'div':n+=4;break;default:n+=5}} return n; })()
