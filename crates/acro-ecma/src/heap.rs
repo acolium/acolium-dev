@@ -659,6 +659,11 @@ impl AtomTable {
         matches!(self.kind(atom), PUBLIC_SYMBOL | DESCRIBED_SYMBOL)
     }
 
+    /// Whether `atom` names an engine-internal slot or a private member of a class.
+    pub(crate) fn is_private(&self, atom: Atom) -> bool {
+        self.kind(atom) == PRIVATE_SYMBOL
+    }
+
     /// Creates an engine-internal symbol, which no script can name.
     pub(crate) fn new_private_symbol(&mut self, available: usize) -> HeapResult<Atom> {
         self.add_symbol(None, PRIVATE_SYMBOL, available)

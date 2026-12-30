@@ -946,10 +946,8 @@ impl Vm {
         match self.promise_state(promise)? {
             FULFILLED => Ok(()),
             REJECTED => {
-                let reason = self.get_named_uncached(
-                    Value::object(promise),
-                    crate::heap::names::PROMISE_RESULT,
-                )?;
+                let reason =
+                    self.private_slot(Value::object(promise), crate::heap::names::PROMISE_RESULT)?;
                 Err(self.throw_value(reason))
             }
             _ => Err(Exn(&Failure::Internal("deferred evaluation pending"))),
@@ -1617,15 +1615,7 @@ pub(crate) fn import_defer_step(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
 /// get %AbstractModuleSource%.prototype[@@toStringTag]: the [[ModuleSourceClassName]] of a
 /// module source object, and undefined for any other value.
 pub(crate) fn module_source_class(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let Some(object) = this.as_object() else {
-        return Ok(Value::UNDEFINED);
-    };
-    let record = *vm.heap.object(object).map_err(Exn::from)?;
-    let slot = crate::heap::names::MODULE_SOURCE_CLASS;
-    if vm.heap.own_property(&record, slot).is_none() {
-        return Ok(Value::UNDEFINED);
-    }
-    vm.get_named_uncached(this, slot)
+    vm.private_slot(this, crate::heap::names::MODULE_SOURCE_CLASS)
 }
 
 /// Rejects a dynamic import's promise, its first bound value, with the loading or evaluation

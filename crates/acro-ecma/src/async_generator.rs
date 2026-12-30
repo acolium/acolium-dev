@@ -114,7 +114,7 @@ fn generator_arg(args: &[Value]) -> VmResult<ObjRef> {
 }
 
 fn queue_of(vm: &mut Vm, generator: ObjRef) -> VmResult<ObjRef> {
-    vm.get_named_uncached(Value::object(generator), names::ASYNC_GENERATOR_QUEUE)?
+    vm.private_slot(Value::object(generator), names::ASYNC_GENERATOR_QUEUE)?
         .as_object()
         .ok_or(Exn(&Failure::Internal("async generator queue")))
 }
@@ -721,7 +721,7 @@ fn from_sync_step(
     value: Option<Value>,
     promise: ObjRef,
 ) -> VmResult<()> {
-    let record = match vm.get_named_uncached(this, names::ITER_TARGET)?.as_object() {
+    let record = match vm.private_slot(this, names::ITER_TARGET)?.as_object() {
         Some(record) => *vm.heap.object(record)?,
         None => {
             return Err(vm.throw_error(ErrorKind::Type, "not an async-from-sync iterator"));

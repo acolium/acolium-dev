@@ -890,9 +890,7 @@ impl Runtime {
             _ => promise::FULFILLED,
         };
         if state == promise::REJECTED {
-            let reason = self
-                .vm
-                .get_named_uncached(promise, heap::names::PROMISE_RESULT);
+            let reason = self.vm.private_slot(promise, heap::names::PROMISE_RESULT);
             return Err(match reason {
                 Ok(reason) => self.thrown_error(reason),
                 Err(error) => self.execution_error(error),

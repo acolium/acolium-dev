@@ -505,7 +505,7 @@ impl Vm {
         }
         self.set_generator_state(coroutine, DONE)?;
         let promise = self
-            .get_named_uncached(Value::object(coroutine), names::ASYNC_PROMISE)?
+            .private_slot(Value::object(coroutine), names::ASYNC_PROMISE)?
             .as_object()
             .ok_or(Exn(&Failure::Internal("async promise")))?;
         match result {

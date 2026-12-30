@@ -183,9 +183,7 @@ impl Vm {
         } else {
             (names::PROMISE_REJECT, REJECT_REACTION)
         };
-        let reactions = self
-            .get_named_uncached(Value::object(promise), atom)?
-            .as_object();
+        let reactions = self.private_slot(Value::object(promise), atom)?.as_object();
         let count = match reactions {
             Some(reactions) => self.array_length(reactions)?,
             None => 0,
@@ -250,7 +248,7 @@ impl Vm {
                 // Both alternatives must register together: the failed then()
                 // must not leave a phantom success handler capturing objects.
                 let fulfill = self
-                    .get_named_uncached(Value::object(promise), names::PROMISE_FULFILL)?
+                    .private_slot(Value::object(promise), names::PROMISE_FULFILL)?
                     .as_object()
                     .ok_or(Exn(&Failure::Internal("promise reactions")))?;
                 self.heap.truncate_elements(fulfill, index)?;
@@ -258,7 +256,7 @@ impl Vm {
             }
             return Ok(());
         }
-        let result = self.get_named_uncached(Value::object(promise), names::PROMISE_RESULT)?;
+        let result = self.private_slot(Value::object(promise), names::PROMISE_RESULT)?;
         if state == FULFILLED {
             self.enqueue_job(FULFILL_REACTION, on_fulfilled, result, derived)
         } else {
@@ -273,10 +271,7 @@ impl Vm {
         handler: Value,
         derived: Value,
     ) -> VmResult<u32> {
-        let list = match self
-            .get_named_uncached(Value::object(promise), atom)?
-            .as_object()
-        {
+        let list = match self.private_slot(Value::object(promise), atom)?.as_object() {
             Some(list) => list,
             None => {
                 // The own writable internal slot is present from construction.

@@ -10,7 +10,7 @@ use crate::builtins::{
 use crate::heap::{ATTR_CONFIGURABLE, Atom, Kind, NO_OBJECT, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The target and handler of a proxy. A revoked proxy has no handler, so it throws on use.
 ///
@@ -47,6 +47,10 @@ fn trap(vm: &mut Vm, handler: ObjRef, name: Atom) -> VmResult<Option<Value>> {
 /// remembers the name of its string.
 fn trap_key(vm: &mut Vm, key: Key) -> VmResult<Value> {
     match key {
+        // Script would decide what an internal slot holds.
+        Key::Atom(atom) if vm.heap.atoms.is_private(atom) => {
+            Err(Exn(&Failure::Internal("a private name at a proxy")))
+        }
         Key::Atom(atom) if !vm.heap.atoms.is_symbol(atom) => vm.cached_name(atom),
         _ => key_value(vm, key),
     }

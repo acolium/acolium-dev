@@ -2662,7 +2662,7 @@ impl Vm {
             }
         }
         if let Some(reg) = home_reg {
-            let home = self.get_named_uncached(frame.callee, crate::heap::names::HOME_OBJECT)?;
+            let home = self.private_slot(frame.callee, crate::heap::names::HOME_OBJECT)?;
             if let Some(cell) = self.stack.get_mut(window + usize::from(reg)) {
                 *cell = home;
             }

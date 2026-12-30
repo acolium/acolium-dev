@@ -2125,15 +2125,15 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
     if !crate::builtins::has_own_slot(vm, this, names::REGEXP_ITERATOR_FLAGS)? {
         return Err(vm.throw_error(ErrorKind::Type, "not a RegExp string iterator"));
     }
-    let flags = vm.get_named_uncached(this, names::REGEXP_ITERATOR_FLAGS)?;
+    let flags = vm.private_slot(this, names::REGEXP_ITERATOR_FLAGS)?;
     let Some(bits) = flags.as_number().map(|number| number as u32) else {
         return Err(vm.throw_error(ErrorKind::Type, "not a RegExp string iterator"));
     };
     if bits & ITERATOR_DONE != 0 {
         return iter_result(vm, Value::UNDEFINED, true);
     }
-    let matcher = vm.get_named_uncached(this, names::ITER_TARGET)?;
-    let input_value = vm.get_named_uncached(this, names::REGEXP_ITERATOR_STRING)?;
+    let matcher = vm.private_slot(this, names::ITER_TARGET)?;
+    let input_value = vm.private_slot(this, names::REGEXP_ITERATOR_STRING)?;
     let result = regexp_exec(vm, matcher, input_value)?;
     if result == Value::NULL {
         vm.set_named_with(

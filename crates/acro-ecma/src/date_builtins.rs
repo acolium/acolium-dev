@@ -50,7 +50,7 @@ pub(crate) fn this_time(vm: &mut Vm, this: Value) -> VmResult<f64> {
         return Err(vm.throw_error(ErrorKind::Type, "this is not a Date object."));
     }
     Ok(vm
-        .get_named_uncached(this, names::DATE_VALUE)?
+        .private_slot(this, names::DATE_VALUE)?
         .as_number()
         .unwrap_or(f64::NAN))
 }

@@ -1566,6 +1566,21 @@ impl Vm {
         self.get_named_with(target, atom, Some(site))
     }
 
+    /// The value in the private slot `name` of `target` itself, or undefined if it has none. A
+    /// private slot must never be read as a property, which would also ask the prototypes, and a
+    /// proxy among them could answer.
+    pub(crate) fn private_slot(&self, target: Value, name: Atom) -> VmResult<Value> {
+        debug_assert!(self.heap.atoms.is_private(name));
+        let Some(object) = target.as_object() else {
+            return Ok(Value::UNDEFINED);
+        };
+        let record = self.heap.object(object)?;
+        match self.heap.own_property(record, name) {
+            Some((slot, _)) => Ok(self.heap.slot_value(record, slot)?),
+            None => Ok(Value::UNDEFINED),
+        }
+    }
+
     pub fn get_named_uncached(&mut self, target: Value, atom: Atom) -> VmResult<Value> {
         // An own value of a plain object needs no walk.
         if let Some(object) = target.as_object() {
@@ -1588,6 +1603,8 @@ impl Vm {
         atom: Atom,
         site: Option<&Cell<Ic>>,
     ) -> VmResult<Value> {
+        // [`Self::private_slot`] reads those.
+        debug_assert!(!self.heap.atoms.is_private(atom));
         let start = match target.as_object() {
             Some(object) => object,
             None => {

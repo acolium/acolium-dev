@@ -89,7 +89,7 @@ fn class_name(kind: f64) -> &'static str {
 /// The record of a stack of `kind` that `this` names. Any other receiver is a TypeError.
 fn stack_record(vm: &mut Vm, this: Value, method: &str, kind: f64) -> VmResult<ObjRef> {
     if this.as_object().is_some() {
-        let record = vm.get_named_uncached(this, names::DISPOSABLE_STACK)?;
+        let record = vm.private_slot(this, names::DISPOSABLE_STACK)?;
         if let Some(record) = record.as_object() {
             if number(vm, record, KIND)? == kind {
                 return Ok(record);
