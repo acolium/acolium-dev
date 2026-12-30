@@ -647,6 +647,7 @@ impl ScriptRuntime {
             }
         });
         self.last_exception_details = exception_details;
+        self.dom_binding.cancel_unfinished_clicks();
         result.map(|()| true)
     }
 
@@ -1584,6 +1585,7 @@ impl ScriptRuntime {
             tripped: false,
         });
         let _ = self.dom_controls.abort_dispatch(&self.context);
+        self.dom_binding.cancel_unfinished_clicks();
         self.interrupt_state.set(InterruptState::default());
     }
 
@@ -1633,6 +1635,7 @@ impl ScriptRuntime {
             copy_primitive(value, self.limits.max_result_bytes)
         });
         self.last_exception_details = exception_details;
+        self.dom_binding.cancel_unfinished_clicks();
         result
     }
 
@@ -1659,6 +1662,7 @@ impl ScriptRuntime {
                 Ok(true) => {
                     jobs_attempted += 1;
                     if self.interrupt_state.get().tripped {
+                        self.dom_binding.cancel_unfinished_clicks();
                         return Ok(JobPumpResult {
                             jobs_attempted,
                             has_pending_jobs: self.runtime.is_job_pending(),
@@ -1675,6 +1679,7 @@ impl ScriptRuntime {
                 }
                 Err(job_exception) => {
                     jobs_attempted += 1;
+                    self.dom_binding.cancel_unfinished_clicks();
                     let interrupted = self.interrupt_state.get().tripped;
                     if interrupted {
                         job_exception.0.with(|ctx| drop(ctx.catch()));

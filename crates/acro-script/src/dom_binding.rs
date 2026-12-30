@@ -5245,7 +5245,18 @@ const DOM_BOOTSTRAP: &str = r#"
       apply(setAdd, clickInProgress, [key]);
       try {
         if (checkableInput) {
-          bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
+          const click = bridge.beginCheckableInputClick(handle);
+          let outcome;
+          try {
+            outcome = dispatchCheckableInputActivationEvent(handle, "click");
+          } catch (error) {
+            bridge.finishCheckableInputClick(click, true);
+            throw error;
+          }
+          if (bridge.finishCheckableInputClick(click, (outcome & 2) !== 0)) {
+            dispatchCheckableInputActivationEvent(handle, "input");
+            dispatchCheckableInputActivationEvent(handle, "change");
+          }
         } else {
           const outcome = dispatchSyntheticClickForElement(handle);
           if ((outcome & 2) === 0 && activationControl !== null) {
@@ -5917,6 +5928,8 @@ struct BindingState {
     active_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
     pending_form_submissions: PendingFormSubmissions,
+    /// The clicks on checkboxes and radio buttons whose events run, from the outermost on.
+    checkable_clicks: Vec<(NodeHandle, CheckableInputActivation)>,
 }
 
 struct PendingSelectEvents {
@@ -6049,6 +6062,7 @@ impl DomBinding {
                 active_target: None,
                 pending_select_events: PendingSelectEvents::new(),
                 pending_form_submissions: PendingFormSubmissions::new(),
+                checkable_clicks: Vec::new(),
             })),
         })
     }
@@ -6324,6 +6338,11 @@ impl DomBinding {
             .borrow_mut()
             .pending_form_submissions
             .drain(enqueue)
+    }
+
+    /// Undoes the changes of clicks that script was stopped in. To call after each task.
+    pub(crate) fn cancel_unfinished_clicks(&self) {
+        cancel_checkable_input_clicks(&self.state, 0);
     }
 
     pub(crate) fn lookup_element_by_id(
@@ -7175,68 +7194,23 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "runCheckableInputClick",
+            "beginCheckableInputClick",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                begin_checkable_input_click(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "finishCheckableInputClick",
             Function::new(
                 ctx.clone(),
-                move |ctx: Ctx<'js>, token: Object<'js>, dispatch_event: Function<'js>| {
-                    let handle =
-                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    let activation = {
-                        let mut state = state.borrow_mut();
-                        let document = checked_document_mut(&mut state, handle)
-                            .map_err(|error| throw_binding_error(&ctx, error))?;
-                        let is_checkbox = document
-                            .node(handle.node_id)
-                            .and_then(|node| match node.kind() {
-                                NodeKind::Element(element) => Some(is_checkbox_input(element)),
-                                NodeKind::Document | NodeKind::Text(_) => None,
-                            })
-                            .ok_or_else(|| {
-                                throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
-                            })?;
-                        let activation = if is_checkbox {
-                            document
-                                .pre_activate_checkbox(handle.node_id)
-                                .map(|activation| {
-                                    activation.map(CheckableInputActivation::Checkbox)
-                                })
-                        } else {
-                            document
-                                .pre_activate_radio(handle.node_id)
-                                .map(|activation| activation.map(CheckableInputActivation::Radio))
-                        };
-                        activation.map_err(|error| {
-                            throw_binding_error(&ctx, DocumentBindingError::Dom(error))
-                        })?
-                    };
-                    let activation = activation.ok_or_else(|| {
-                        throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
-                    })?;
-
-                    let click_outcome = match dispatch_event.call::<_, u32>(("click",)) {
-                        Ok(outcome) => outcome,
-                        Err(error) => {
-                            let rollback =
-                                cancel_checkable_input_activation(&state, handle, activation);
-                            if let Err(rollback_error) = rollback {
-                                return Err(throw_binding_error(&ctx, rollback_error));
-                            }
-                            return Err(error);
-                        }
-                    };
-                    if click_outcome & crate::EVENT_DISPATCH_DEFAULT_PREVENTED != 0 {
-                        cancel_checkable_input_activation(&state, handle, activation)
-                            .map_err(|error| throw_binding_error(&ctx, error))?;
-                        return Ok(());
-                    }
-
-                    if checkable_input_activation_is_connected(&state, handle)
-                        .map_err(|error| throw_binding_error(&ctx, error))?
-                    {
-                        dispatch_event.call::<_, u32>(("input",))?;
-                        dispatch_event.call::<_, u32>(("change",))?;
-                    }
-                    Ok(())
+                move |ctx: Ctx<'js>, click: usize, cancel: bool| {
+                    finish_checkable_input_click(&state, click, cancel)
+                        .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
         )?;
@@ -9766,8 +9740,74 @@ enum CheckableInputActivation {
     Radio(RadioActivation),
 }
 
+/// Changes a checkbox or radio button as a click does before its event, and gives the number of
+/// the click for [`finish_checkable_input_click`].
+fn begin_checkable_input_click(
+    state: &RefCell<BindingState>,
+    handle: NodeHandle,
+) -> Result<usize, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let is_checkbox = document
+        .node(handle.node_id)
+        .and_then(|node| match node.kind() {
+            NodeKind::Element(element) => Some(is_checkbox_input(element)),
+            NodeKind::Document | NodeKind::Text(_) => None,
+        })
+        .ok_or(DocumentBindingError::WrongNodeKind)?;
+    let activation = if is_checkbox {
+        document
+            .pre_activate_checkbox(handle.node_id)
+            .map(|activation| activation.map(CheckableInputActivation::Checkbox))
+    } else {
+        document
+            .pre_activate_radio(handle.node_id)
+            .map(|activation| activation.map(CheckableInputActivation::Radio))
+    };
+    let activation = activation
+        .map_err(DocumentBindingError::Dom)?
+        .ok_or(DocumentBindingError::WrongNodeKind)?;
+    state.checkable_clicks.push((handle, activation));
+    Ok(state.checkable_clicks.len() - 1)
+}
+
+/// Ends the click with the number `click`, whose event is over, and undoes its change if `cancel`
+/// is set. Gives whether the input and change events follow.
+fn finish_checkable_input_click(
+    state: &RefCell<BindingState>,
+    click: usize,
+    cancel: bool,
+) -> Result<bool, DocumentBindingError> {
+    // Clicks in listeners of this one have ended, unless script had no stack left to say so.
+    cancel_checkable_input_clicks(state, click.saturating_add(1));
+    let ended = state.borrow_mut().checkable_clicks.pop();
+    let (handle, activation) = ended.ok_or(DocumentBindingError::InvalidNode)?;
+    if cancel {
+        cancel_checkable_input_activation(state, handle, activation)?;
+        return Ok(false);
+    }
+    checkable_input_activation_is_connected(state, handle)
+}
+
+/// Undoes the changes of the clicks from the number `first` on, which did not end.
+fn cancel_checkable_input_clicks(state: &RefCell<BindingState>, first: usize) {
+    loop {
+        let unfinished = {
+            let mut state = state.borrow_mut();
+            if state.checkable_clicks.len() <= first {
+                return;
+            }
+            state.checkable_clicks.pop()
+        };
+        if let Some((handle, activation)) = unfinished {
+            // The document can have changed so that there is nothing to undo.
+            let _ = cancel_checkable_input_activation(state, handle, activation);
+        }
+    }
+}
+
 fn cancel_checkable_input_activation(
-    state: &Rc<RefCell<BindingState>>,
+    state: &RefCell<BindingState>,
     handle: NodeHandle,
     activation: CheckableInputActivation,
 ) -> Result<(), DocumentBindingError> {
@@ -9783,7 +9823,7 @@ fn cancel_checkable_input_activation(
 }
 
 fn checkable_input_activation_is_connected(
-    state: &Rc<RefCell<BindingState>>,
+    state: &RefCell<BindingState>,
     handle: NodeHandle,
 ) -> Result<bool, DocumentBindingError> {
     let state = state.borrow();
