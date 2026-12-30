@@ -47,7 +47,7 @@ It takes 1.4 MB from an idle process, but as QuickJS-NG gains from it as well, i
 
 - `retained_nested_closures` takes some 25% longer than before, at half the time of QuickJS-NG, with a heap 20% smaller. More of its collections find enough dead to move the rest. Longer waits between them repaired it, but made other scripts slower or larger than they were.
 - `typed_array_bytes` and `typed_floats` execute 8 to 10% more instructions, as an access has to tell whether the bytes are in a block of their own. That is the price of new buffers taking a seventh of the time. They remain below QuickJS-NG.
-- `try_catch_throw` went from 0.19 to 0.29 when errors began to note their calls, and a unit of many functions takes some 2% longer to compile and up to 6% more heap for the positions of its calls. That is the price of `error.stack`.
+- `try_catch_throw` went from 0.19 to 0.29 when errors began to note their calls, and a unit of many functions takes 1 to 4% more instructions to compile and 2 to 7% more heap, for the positions of its calls. That is the price of `error.stack`.
 - `labelled_loops`, `finally_normal` and `closures` are some 5% closer to QuickJS-NG with no more instructions, and still below it.
 
 ## All cells
