@@ -5181,7 +5181,14 @@ impl Vm {
                             }
                             None => None,
                         };
-                        if let Some(value) = packed_result {
+                        let result = match (packed_result, ordinary_kind) {
+                            (Some(value), _) => Some(value),
+                            (None, Some(Kind::Native(id, realm))) => {
+                                tri!(self.call_plain_native(id, realm, window, argc))
+                            }
+                            _ => None,
+                        };
+                        if let Some(value) = result {
                             acc = value;
                         } else {
                             match tri!(self.invoke(function, window, argc, construct)) {
@@ -6229,6 +6236,43 @@ impl Vm {
             self.stack.resize(end, Value::UNDEFINED);
         }
         Ok(())
+    }
+
+    /// Calls a built-in of the current realm with few arguments, or returns `None` for
+    /// [`Self::invoke`] to make the call: in any other case, and when the memory ran out before
+    /// the built-in had an effect.
+    #[inline(never)]
+    fn call_plain_native(
+        &mut self,
+        id: u16,
+        realm: u16,
+        window: usize,
+        argc: usize,
+    ) -> VmResult<Option<Value>> {
+        const MOST: usize = 4;
+        if argc > MOST || realm != self.realm_id || crate::builtins::forwards_call(id) {
+            return Ok(None);
+        }
+        // As many arguments as there can be, which takes no loop. Those past `argc` are not used.
+        let cells = self.stack.get(window..).unwrap_or_default();
+        let at = |index: usize| cells.get(index).copied().unwrap_or(Value::UNDEFINED);
+        let this = at(0);
+        let args: [Value; MOST] = [at(1), at(2), at(3), at(4)];
+        let args = args.get(..argc).unwrap_or_default();
+        let entries = self.script_entries;
+        self.gc_inhibit += 1;
+        let result = crate::builtins::call_native(self, id, realm, this, args, Value::UNDEFINED);
+        self.gc_inhibit -= 1;
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(Exn::OUT_OF_MEMORY)
+                if self.script_entries == entries
+                    && crate::builtins::is_repeatable(self, id, this, args) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     fn invoke(
