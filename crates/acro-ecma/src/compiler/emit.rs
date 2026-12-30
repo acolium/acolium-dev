@@ -134,11 +134,14 @@ impl<'a> SeenNames<'a> {
 /// The name that `key` is, unless it can be an array index.
 fn plain_name(key: &PropKey) -> Option<&str> {
     match key {
-        PropKey::Named(name) if !name.starts_with(|first: char| first.is_ascii_digit()) => {
-            Some(name)
-        }
+        PropKey::Named(name) if !starts_with_digit(name) => Some(name),
         _ => None,
     }
+}
+
+/// Whether `name` can be an array index, by its start.
+fn starts_with_digit(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_digit())
 }
 
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
@@ -146,6 +149,27 @@ fn syntax(message: &'static str, pos: Pos) -> SourceError {
 }
 
 impl Compiler<'_> {
+    /// Calls the function that defines the fields of the class on `this`, if the class has one.
+    fn call_initializer(&mut self, pos: Pos) -> CResult<()> {
+        let callee = self.temp(pos)?;
+        self.load_name(INITIALIZER, pos)?;
+        self.emit(Instr::Star(callee));
+        // It is undefined or a function.
+        let none = self.emit(Instr::JumpIfFalse(0));
+        let window = self.temp(pos)?;
+        self.load_name(THIS, pos)?;
+        self.emit(Instr::Star(window));
+        self.emit(Instr::Call {
+            callee,
+            args: window,
+            argc: 0,
+        });
+        let end = self.pc();
+        self.patch(none, end);
+        self.release(callee);
+        Ok(())
+    }
+
     pub(super) fn script(
         &mut self,
         body: &[Stmt],
@@ -4053,12 +4077,7 @@ impl Compiler<'_> {
         self.emit(Instr::ThrowIfInitialized);
         self.emit(Instr::Ldar(result));
         self.store_name(THIS, pos, true)?;
-        let this = self.temp(pos)?;
-        self.load_name(THIS, pos)?;
-        self.emit(Instr::Star(this));
-        self.load_name(INITIALIZER, pos)?;
-        self.emit(Instr::RunInitializer { this });
-        self.release(this);
+        self.call_initializer(pos)?;
         self.emit(Instr::Ldar(result));
         self.release(mark);
         Ok(())
@@ -4535,6 +4554,25 @@ impl Compiler<'_> {
                 let this = self.temp(ORIGIN)?;
                 self.load_name(THIS, ORIGIN)?;
                 self.emit(Instr::Star(this));
+                if let FieldKey::Named(name) = key {
+                    if !starts_with_digit(name) {
+                        match value {
+                            Expr::Hole => {
+                                self.emit(Instr::LdaUndefined);
+                            }
+                            value => self.named_expr(value, name)?,
+                        }
+                        let name = self.name_slot(name, ORIGIN)?;
+                        let ic = self.ic(ORIGIN)?;
+                        self.emit(Instr::DefineNamed {
+                            obj: this,
+                            name,
+                            ic,
+                        });
+                        self.release(this);
+                        return Ok(());
+                    }
+                }
                 let key_reg = self.temp(ORIGIN)?;
                 let private = match key {
                     FieldKey::Named(name) => {
@@ -4617,12 +4655,7 @@ impl Compiler<'_> {
             }
             Expr::InitFields if self.f().fields_hoisted => {}
             Expr::InitFields => {
-                let this = self.temp(ORIGIN)?;
-                self.load_name(THIS, ORIGIN)?;
-                self.emit(Instr::Star(this));
-                self.load_name(INITIALIZER, ORIGIN)?;
-                self.emit(Instr::RunInitializer { this });
-                self.release(this);
+                self.call_initializer(ORIGIN)?;
             }
             Expr::InvokeStatic(callee) => {
                 self.expr(callee)?;

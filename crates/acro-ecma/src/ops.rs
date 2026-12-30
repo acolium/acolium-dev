@@ -2450,8 +2450,9 @@ impl Vm {
 
     /// ValidateAndApplyPropertyDescriptor for a named key on an ordinary object. Returns false
     /// when a non-configurable property refuses the change.
-    /// Defines a property of an object literal as an ordinary data property. The site keeps the
-    /// shapes before and after a new one.
+    /// Defines a property of an object literal, or a field of a class, as an ordinary data
+    /// property. The site keeps the shapes before and after a new one. A field can be defined on
+    /// any object, since a base class can return one, such as a proxy.
     pub(crate) fn define_literal(
         &mut self,
         target: Value,
@@ -2464,8 +2465,10 @@ impl Vm {
             .ok_or(Exn(&Failure::Internal("literal target")))?;
         let record = *self.heap.object(object)?;
         let entry = site.get();
+        let plain = record.kind == Kind::Ordinary;
         if entry.shape == record.shape
             && entry.holder == ADD_TRANSITION
+            && plain
             && !record.non_extensible()
             && self
                 .heap
@@ -2480,11 +2483,19 @@ impl Vm {
             configurable: Some(true),
             ..PropertyDescriptor::default()
         };
-        if !self.define_named(object, atom, desc)? {
+        let defined = if plain {
+            self.define_named(object, atom, desc)?
+        } else {
+            self.define_property(object, Key::Atom(atom), desc)?
+        };
+        if !defined {
             return Err(self.throw_error(
                 ErrorKind::Type,
                 "Cannot define a property on an object that refuses it",
             ));
+        }
+        if !plain {
+            return Ok(());
         }
         let now = self.heap.object(object)?;
         if Heap::cacheable_shape(record.shape)
