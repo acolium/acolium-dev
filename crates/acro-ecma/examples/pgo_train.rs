@@ -122,9 +122,13 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            if let Err(error) = runtime.eval(source) {
-                eprintln!("PGO training failed for {name}: {error:?}");
-                return ExitCode::FAILURE;
+            match runtime.eval(source) {
+                // A host reads the result.
+                Ok(result) => drop(std::hint::black_box(result.to_js_string())),
+                Err(error) => {
+                    eprintln!("PGO training failed for {name}: {error:?}");
+                    return ExitCode::FAILURE;
+                }
             }
             completed += 1;
         }
