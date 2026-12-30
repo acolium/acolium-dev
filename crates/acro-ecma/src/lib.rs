@@ -1469,7 +1469,7 @@ pub(crate) fn global_eval(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value
 /// script evaluation hook.
 pub(crate) fn eval_script(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
     let (body, text) = parse_source(vm, source)?;
-    run_global_script(vm, body, &text, compiler::ScriptKind::Script)
+    run_global_script(vm, body, &text, compiler::ScriptKind::Nested)
 }
 
 /// Checks that a part of a dynamic function, assembled with the other part empty, is exactly one
@@ -1495,7 +1495,7 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<
         .ok_or(Exn(&Failure::Internal("dynamic function node is shared")))?;
     function.name = None;
     function.self_binding = false;
-    run_global_script(vm, body, &text, compiler::ScriptKind::Script)
+    run_global_script(vm, body, &text, compiler::ScriptKind::Nested)
 }
 
 /// PerformEval for a direct eval (ECMA-262 19.2.1.1): the code runs in the caller's

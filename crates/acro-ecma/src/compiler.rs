@@ -5,6 +5,7 @@
 //! references `x` freely, every binding named `x` in the enclosing function is placed in an
 //! environment. This is conservative but keeps resolution exact.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::hash::BuildHasherDefault;
 use std::rc::Rc;
@@ -1360,6 +1361,8 @@ pub struct Compiler<'a> {
     spare_scopes: Vec<Scope>,
     /// The bindings of the last scope, of which there are none.
     spare_bindings: Vec<Binding>,
+    /// Whether to leave these and `fns` in [`SPARE_BUFFERS`].
+    leaves_buffers: bool,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
     /// The jumps out of each optional chain being compiled, to the end of the chain.
@@ -1371,6 +1374,25 @@ pub struct Compiler<'a> {
     free_cache: NameCache,
     stack: StackGuard,
 }
+
+/// The empty buffers that the code of an `eval` or a `new Function` leaves to the next unit of its
+/// thread, if they are small. The records of functions are large, and to allocate them anew takes
+/// long. A script leaves none, as others may never follow.
+#[derive(Default)]
+struct SpareBuffers {
+    fns: Vec<FnState>,
+    instrs: Vec<Instr>,
+    scopes: Vec<Scope>,
+    bindings: Vec<Binding>,
+}
+
+thread_local! {
+    static SPARE_BUFFERS: Cell<SpareBuffers> = Cell::default();
+}
+
+/// The most room that the buffers for functions and for instructions, scopes or bindings keep.
+const SPARE_FNS: usize = 4;
+const SPARE_ENTRIES: usize = 64;
 
 /// The most instructions of a function that leaves its buffer to the next one.
 const SPARE_INSTRS: usize = 1024;
@@ -1417,6 +1439,8 @@ pub enum ScriptKind {
     Script,
     /// A script that the host runs as strict code, whatever directives it has.
     StrictScript,
+    /// A script that runs inside another one, such as that of `new Function`.
+    Nested,
     /// Indirect eval code, whose global bindings are configurable.
     Eval,
 }
@@ -1453,7 +1477,10 @@ pub fn compile_script(
         available_bytes,
         cancellation,
         global_names,
-        |compiler| compiler.script(body, kind),
+        |compiler| {
+            compiler.leaves_buffers = matches!(kind, ScriptKind::Nested | ScriptKind::Eval);
+            compiler.script(body, kind)
+        },
     )
 }
 
@@ -1471,7 +1498,10 @@ pub(crate) fn compile_direct_eval(
         available_bytes,
         cancellation,
         global_names,
-        |compiler| compiler.direct_eval_code(body, scope),
+        |compiler| {
+            compiler.leaves_buffers = true;
+            compiler.direct_eval_code(body, scope)
+        },
     )
 }
 
@@ -1500,6 +1530,9 @@ fn compile_templates(
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
 ) -> Result<Templates, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
+    let mut spare = SPARE_BUFFERS.take();
+    // Most code nests functions no deeper.
+    spare.fns.reserve_exact(2);
     let mut compiler = Compiler {
         atoms,
         global_names,
@@ -1510,11 +1543,11 @@ fn compile_templates(
         poll_countdown: POLL_INTERVAL,
         interrupted: None,
         templates: vec![None],
-        // Most code nests functions no deeper; the records are large.
-        fns: Vec::with_capacity(2),
-        spare_instrs: Vec::new(),
-        spare_scopes: Vec::new(),
-        spare_bindings: Vec::new(),
+        fns: spare.fns,
+        spare_instrs: spare.instrs,
+        spare_scopes: spare.scopes,
+        spare_bindings: spare.bindings,
+        leaves_buffers: false,
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
         pending_eval: None,
@@ -1532,6 +1565,21 @@ fn compile_templates(
         Err(error) => return Err(CompileError::Source(error)),
     };
     compiler.templates[0] = Some(Box::new(script));
+    fn keep<T>(mut buffer: Vec<T>, most: usize) -> Vec<T> {
+        buffer.clear();
+        if buffer.capacity() > most {
+            return Vec::new();
+        }
+        buffer
+    }
+    if compiler.leaves_buffers {
+        SPARE_BUFFERS.set(SpareBuffers {
+            fns: keep(compiler.fns, SPARE_FNS),
+            instrs: keep(compiler.spare_instrs, SPARE_ENTRIES),
+            scopes: keep(compiler.spare_scopes, SPARE_ENTRIES),
+            bindings: keep(compiler.spare_bindings, SPARE_ENTRIES),
+        });
+    }
     compiler
         .templates
         .into_iter()
