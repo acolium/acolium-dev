@@ -36,20 +36,66 @@ Level with QuickJS-NG, as a ratio from 0.97 to 1.03 is no certain win: `map_chur
 
 **Where the code lies.** The time of loops depends on where the linker places `Vm::dispatch`. With the same instruction counts, `matrix` was at 0.50, 0.57 and now 0.51 in three builds, and `try_finally` at 0.68, 0.80 and 0.69. Stable Rust cannot set the place of a function, so a time ratio of such a cell is known to within some 15% between builds, although it repeats within 2% in one build. The gains of `matrix`, `try_finally`, `finally_normal` and `labelled_loops` since `511da92` are of this kind, not of the engine's work.
 
-**Memory of the process.** Small programs take about 5.9 MB where QuickJS-NG takes 3.9 MB. Private memory is 1.0 MB against 0.7. The rest of the difference is pages of the program file, which are clean, shared between processes and can be dropped by the system.
+**Memory of the process.** 90 of 106 cells are not below 1.00, see the next section.
 
-An earlier version of this document said that only a much smaller engine would help. That was wrong. An idle run executes 204 KB of functions, but they lay in 31 different blocks of 64 KB, and the kernel maps a whole block when one place in it is touched. `scripts/acro-ecma-layout.sh` puts the functions that ordinary scripts run next to each other when it links. It learns them from workloads that are not among these cells. The code itself is the same, and the step is optional, as it needs valgrind and LLD.
+## Memory of the process for small programs
 
-| | Default | acro-ecma ordered, QuickJS-NG not | Both ordered |
+acro-ecma takes more resident memory than QuickJS-NG in small programs. That is an unmet part of the goal, and the [decision](../architecture/07-acro-ecma-engine.md#process-memory-of-small-programs) is to accept it for now. MB and KB are units of 1,024 here, except for sizes of files.
+
+### Measured
+
+**Peak of an idle process**, which creates a runtime and evaluates an empty script once. The first row is from the tables of this document (each value the median of fifteen, and nearly the same in every table). The second is a later measurement of the same programs on the same machine, twice fifteen.
+
+| MB | acro-ecma | ordered | without `Intl` and `Temporal` | QuickJS-NG | ordered |
+|---|---:|---:|---:|---:|---:|
+| Tables | 5.1 | 4.0 | 4.4 | 3.5 | 3.1 |
+| Later | 4.4 | 3.5 | 4.0 | 3.5 | 3.0 |
+
+"Ordered" is linked with `scripts/acro-ecma-layout.sh`, and QuickJS-NG in the same way with an order of its own. The build without `Intl` and `Temporal` is from `b36f22d`, when the full one took 5.0. All programs with acro-ecma read some 0.5 MB lower in the later measurement, and QuickJS-NG did not. The cause is not known, so only values of one row can be compared.
+
+**Where the resident memory is**, in KB, in the state of the second row. The process was held after its one run (medians of fifteen):
+
+| | acro-ecma | QuickJS-NG | Difference |
 |---|---:|---:|---:|
-| Idle process, MB: acro-ecma | 5.9 | 4.8 | 4.8 |
-| Idle process, MB: QuickJS-NG | 3.9 | 3.9 | 3.5 |
-| Mean ratio of 106 cells, memory | 1.33 | 1.19 | 1.18 |
-| Mean ratio of 106 cells, time | 0.64 | 0.65 | 0.62 |
+| Code of the program | 1,656 | 908 | +748 |
+| Constants and other data of the program file | 748 | 244 | +504 |
+| Heap and other anonymous memory | 80 | 228 | −148 |
+| Libraries of the system | 2,076 | 2,108 | −32 |
+| Stack | 40 | 32 | +8 |
+| All | 4,596 | 3,564 | +1,032 |
+| Of these, private and written to | 264 | 364 | −100 |
 
-The middle column was measured with an earlier order, without the functions that start the program. So the step narrows the gap, but does not close it: ordered alike, QuickJS-NG stays smaller in 89 of 106 cells. What is left is about 0.95 MB of code pages and 0.95 MB of constant tables, which are read at some 40 places in 13 blocks. Grouping the large tables did not change that, and neither did more code generation units (16, 64 and 256).
+- **It is not the JavaScript heap,** which peaks at 39 KB in the idle cell, against 179 KB.
+- **It is not private memory,** of which acro-ecma has less.
+- **It is pages of the program file.** An idle run executes 204 KB of functions, but they lie in 31 different blocks of 64 KB. Constants are read in some 40 pages, in 13 blocks.
+- **The program is larger:** 9.9 million bytes against 1.6. The constants are 6.3 MB against 0.1, and the code is 2.8 MB against 1.1. Without `Intl` and `Temporal` the file has 3.1 million bytes, 0.5 MB of constants and 2.2 MB of code, so the rest of the engine has about twice the code of QuickJS-NG.
+- **QuickJS-NG has Unicode data too,** in compact tables (`libunicode-table.h` in `vendor/rquickjs`), for `\p{…}`, case and normalization. What it lacks is `Intl`, `Temporal` and their locale, calendar and time zone data.
 
-**Without `Intl` and `Temporal`**, measured at `b36f22d` with a build that was not kept, in which nothing reaches their code. The program is 3.1 MB instead of 9.9, and the mean ratio of the peak memory of the process goes from 1.34 to 1.16, with 17 cells below 1.00 instead of 16. An idle process takes 4.4 MB instead of 5.0 (QuickJS-NG: 3.5). The mean time stays at 0.65. So most of the program file is their data, but leaving it out does not put small programs below QuickJS-NG: the engine itself has 2.2 MB of code against 1.1.
+### Inferred
+
+- The kernel maps the pages around each place that is touched, in blocks of up to 64 KB. Scattered functions and constants therefore keep much more of the file resident than they use. That the same functions take 1.0 MB less code when they lie together supports this.
+- A larger program gives them more room to scatter. How much of the gap comes from the size alone was not measured.
+- File pages are clean. Processes that run the same program can share them, and the system can drop and read them again. For several processes, or when memory is short, the gap should count for less than its size says. That was not measured.
+
+### What was tried
+
+| | Mean ratio of 106 cells | Cells below 1.00 | Idle, from the tables |
+|---|---:|---:|---|
+| Default | 1.33 | 16 | 5.1 MB against 3.5 |
+| Ordered, against QuickJS-NG as it is | 1.19 | 17 | 4.1 MB against 3.5 |
+| Both ordered | 1.18 | 17 | 4.0 MB against 3.1 |
+| Without `Intl` and `Temporal`, at `b36f22d` (1.34 with them) | 1.16 | 17 | 4.4 MB against 3.5 |
+
+- **Ordering** puts the functions that ordinary scripts run next to each other. It learns them from workloads that are not among these cells, and does not change the code. It needs valgrind and LLD, so it is optional. The second row had an earlier order, without the functions that start the program. In the later measurement an ordered idle process is level with QuickJS-NG as it is (3.5 MB each), but not with an ordered one.
+- **Leaving out `Intl` and `Temporal`** was a build for this measurement and was not kept. The mean time did not change.
+- **Both together were not measured.** Their gains may overlap, so they must not be added up.
+- Grouping the large constant tables changed nothing, and neither did more code generation units (16, 64 and 256).
+
+### Corrections
+
+- An idle process was given as 5.9 MB against 3.9, or 4.8 against 3.5 when ordered, and its private memory as 1.0 MB against 0.7. **Those values are not of an idle process.** They were read while the measuring program created runtimes in a loop and stored a time for each, which takes more memory for the faster engine. Read after one run, acro-ecma has less private memory than QuickJS-NG. The 106 cells run each script once and are not affected.
+- An earlier version said that only a much smaller engine would help. Ordering shows that this is wrong.
+- An earlier version said that QuickJS-NG lacks Unicode data. It does not.
 
 ## Compiling: what was found, and what was changed
 
