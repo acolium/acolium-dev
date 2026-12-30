@@ -4024,8 +4024,7 @@ impl Compiler<'_> {
         self.load_name(NEW_TARGET, pos)?;
         self.emit(Instr::Star(new_target));
         if call.args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
-            let refs: Vec<&Expr> = call.args.iter().collect();
-            let array = self.spread_array(&refs)?;
+            let array = self.spread_array(Args::of(&call.args))?;
             self.note(pos);
             self.emit(Instr::SuperNewArray {
                 callee: function,
@@ -4079,6 +4078,27 @@ fn expected_length(function: &FunctionNode) -> u16 {
         .position(Option::is_some)
         .unwrap_or(function.params.len());
     u16::try_from(count).unwrap_or(u16::MAX)
+}
+
+/// The arguments of a call. A tagged template passes its template object before the rest.
+#[derive(Clone, Copy)]
+struct Args<'a> {
+    first: Option<&'a Expr>,
+    rest: &'a [Expr],
+}
+
+impl<'a> Args<'a> {
+    fn of(rest: &'a [Expr]) -> Self {
+        Self { first: None, rest }
+    }
+
+    fn len(self) -> usize {
+        usize::from(self.first.is_some()) + self.rest.len()
+    }
+
+    fn iter(self) -> impl Iterator<Item = &'a Expr> {
+        self.first.into_iter().chain(self.rest)
+    }
 }
 
 /// Whether evaluating `expr` can assign the binding `name` of the current function. Nested
@@ -4289,8 +4309,7 @@ impl Compiler<'_> {
                 if items.len() > LARGE_ARRAY_LITERAL
                     || items.iter().any(|item| matches!(item, Expr::Spread(_))) =>
             {
-                let refs: Vec<&Expr> = items.iter().collect();
-                let array = self.spread_array(&refs)?;
+                let array = self.spread_array(Args::of(items))?;
                 self.emit(Instr::Ldar(array));
                 self.release(array);
             }
@@ -4719,15 +4738,13 @@ impl Compiler<'_> {
                 self.release(specifier);
             }
             Expr::Call(call) => {
-                let args: Vec<&Expr> = call.args.iter().collect();
                 self.pending_eval = call.eval;
-                let result = self.call(&call.callee, &args, call.pos, false);
+                let result = self.call(&call.callee, Args::of(&call.args), call.pos, false);
                 self.pending_eval = None;
                 result?;
             }
             Expr::OptCall(call) => {
-                let args: Vec<&Expr> = call.args.iter().collect();
-                self.call_with(&call.callee, &args, call.pos, false, true)?;
+                self.call_with(&call.callee, Args::of(&call.args), call.pos, false, true)?;
             }
             Expr::OptMember(member) => {
                 let (object, name) = &**member;
@@ -4771,8 +4788,7 @@ impl Compiler<'_> {
                 }
             }
             Expr::New(call) => {
-                let args: Vec<&Expr> = call.args.iter().collect();
-                self.call(&call.callee, &args, call.pos, true)?;
+                self.call(&call.callee, Args::of(&call.args), call.pos, true)?;
             }
             Expr::TaggedTemplate(template) => self.tagged_template(template)?,
             Expr::TemplateObject(index) => {
@@ -5493,12 +5509,12 @@ impl Compiler<'_> {
     }
 
     /// Builds an array from items that may spread: the array stays in the returned register.
-    fn spread_array(&mut self, items: &[&Expr]) -> CResult<Reg> {
+    fn spread_array(&mut self, items: Args) -> CResult<Reg> {
         let array = self.temp(ORIGIN)?;
         // A default derived constructor passes its rest array on as is: its `super(...args)`
         // does not iterate, so a patched `Array.prototype[Symbol.iterator]` is not observed
         // (ECMA-262 15.7.14 step 10.a).
-        if let [Expr::Spread(value)] = items {
+        if let [Expr::Spread(value)] = items.rest {
             if let Expr::Ident(name, pos) = &**value {
                 if &**name == super::FORWARDED_ARGUMENTS {
                     self.load_name(name, *pos)?;
@@ -5512,7 +5528,7 @@ impl Compiler<'_> {
             count: 0,
         });
         self.emit(Instr::Star(array));
-        for item in items {
+        for item in items.iter() {
             match item {
                 Expr::Spread(value) => {
                     self.expr(value)?;
@@ -5542,13 +5558,14 @@ impl Compiler<'_> {
             raw: template.raw.clone(),
         });
         let object = Expr::TemplateObject(u32::try_from(index).map_err(|_| too_large(ORIGIN))?);
-        let mut args: Vec<&Expr> = Vec::with_capacity(template.substitutions.len() + 1);
-        args.push(&object);
-        args.extend(template.substitutions.iter());
-        self.call(&template.tag, &args, template.pos, false)
+        let args = Args {
+            first: Some(&object),
+            rest: &template.substitutions,
+        };
+        self.call(&template.tag, args, template.pos, false)
     }
 
-    fn call(&mut self, callee: &Expr, args: &[&Expr], pos: Pos, construct: bool) -> CResult<()> {
+    fn call(&mut self, callee: &Expr, args: Args, pos: Pos, construct: bool) -> CResult<()> {
         self.call_with(callee, args, pos, construct, false)
     }
 
@@ -5569,7 +5586,7 @@ impl Compiler<'_> {
     fn call_with(
         &mut self,
         callee: &Expr,
-        args: &[&Expr],
+        args: Args,
         pos: Pos,
         construct: bool,
         optional: bool,
@@ -5736,11 +5753,10 @@ impl Compiler<'_> {
             _ => {
                 // The window's `this` slot is written by the interpreter for plain calls and
                 // replaced by the new object for `new`, so it is not initialised here.
-                let arg_refs: Vec<&Expr> = args.to_vec();
                 let direct = match callee {
                     Expr::Ident(name, pos) => match self.resolve(name, *pos)? {
                         Resolved::Reg(reg, false)
-                            if !arg_refs.iter().any(|arg| assigns_name(arg, name)) =>
+                            if !args.iter().any(|arg| assigns_name(arg, name)) =>
                         {
                             Some(reg)
                         }
@@ -5761,8 +5777,7 @@ impl Compiler<'_> {
             self.short_circuit_if_nullish();
         }
         if args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
-            let refs: Vec<&Expr> = args.to_vec();
-            let array = self.spread_array(&refs)?;
+            let array = self.spread_array(args)?;
             self.note(pos);
             if construct {
                 self.emit(Instr::NewArray {

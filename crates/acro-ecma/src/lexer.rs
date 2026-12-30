@@ -164,10 +164,14 @@ pub struct Lexer<'a> {
 struct RecentNames(Vec<Option<Rc<str>>>);
 
 impl RecentNames {
-    /// `length` is that of the source: a short one has few names.
+    /// `length` is that of the source: a short one has few names, a long one many.
     fn get(&mut self, word: &str, length: usize) -> Rc<str> {
         if self.0.is_empty() {
-            let places = if length < 256 { 8 } else { 64 };
+            let places = match length {
+                0..256 => 8,
+                256..16_384 => 64,
+                _ => 512,
+            };
             self.0 = vec![None; places];
         }
         let mix = |hash: u32, &byte: &u8| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);

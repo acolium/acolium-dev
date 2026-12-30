@@ -500,7 +500,7 @@ impl Expr {
     }
 
     /// Moves every compound direct sub-expression into `out`, leaving `Null` in its place.
-    fn take_children(&mut self, out: &mut Vec<Expr>) {
+    fn take_children(&mut self, out: &mut Pending) {
         let mut take = |expr: &mut Expr| {
             if !expr.is_leaf() {
                 out.push(core::mem::replace(expr, Expr::Bool(false)));
@@ -602,6 +602,28 @@ impl Expr {
     }
 }
 
+/// Expressions to drop. The first has a place of its own, because most nodes have at most one
+/// compound child, which then needs no list.
+#[derive(Default)]
+struct Pending {
+    next: Option<Expr>,
+    rest: Vec<Expr>,
+}
+
+impl Pending {
+    fn push(&mut self, expr: Expr) {
+        if self.next.is_none() {
+            self.next = Some(expr);
+        } else {
+            self.rest.push(expr);
+        }
+    }
+
+    fn pop(&mut self) -> Option<Expr> {
+        self.next.take().or_else(|| self.rest.pop())
+    }
+}
+
 /// The parser builds left-associative chains such as `1+1+…+1` iteratively, so expression
 /// depth is bounded only by source size. The derived recursive drop would then overflow the
 /// native stack; this drop uses an explicit worklist instead.
@@ -610,7 +632,7 @@ impl Drop for Expr {
         if self.is_leaf() {
             return;
         }
-        let mut pending = Vec::new();
+        let mut pending = Pending::default();
         self.take_children(&mut pending);
         while let Some(mut expr) = pending.pop() {
             expr.take_children(&mut pending);

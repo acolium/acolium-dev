@@ -288,7 +288,7 @@ impl BoundScope {
     }
 }
 
-struct FreeNames<'c> {
+struct FreeNames<'c, 'a> {
     cache: &'c mut NameCache,
     scopes: Vec<BoundScope>,
     free: NameSet,
@@ -296,9 +296,11 @@ struct FreeNames<'c> {
     skip_nested: bool,
     /// Whether there are nested functions.
     nests: bool,
+    /// The list that `expr` works through, kept from one expression to the next.
+    pending: Vec<&'a Expr>,
 }
 
-impl FreeNames<'_> {
+impl<'a> FreeNames<'_, 'a> {
     fn bound(&self, name: &str) -> bool {
         self.scopes.iter().rev().any(|scope| scope.contains(name))
     }
@@ -325,7 +327,7 @@ impl FreeNames<'_> {
         }
     }
 
-    fn stmts(&mut self, stmts: &[Stmt]) {
+    fn stmts(&mut self, stmts: &'a [Stmt]) {
         self.scopes.push(BoundScope::new(lexical_names(stmts)));
         for stmt in stmts {
             self.stmt(stmt);
@@ -333,7 +335,7 @@ impl FreeNames<'_> {
         self.scopes.pop();
     }
 
-    fn stmt(&mut self, stmt: &Stmt) {
+    fn stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::Decl(_, declarators) => {
                 for declarator in declarators {
@@ -488,9 +490,8 @@ impl FreeNames<'_> {
     }
 
     /// Iterative: expression depth is bounded only by source size (left-associative chains).
-    fn expr(&mut self, root: &Expr) {
-        // Many expressions are a name or a literal, for which no list is made.
-        let mut pending = Vec::new();
+    fn expr(&mut self, root: &'a Expr) {
+        let mut pending = core::mem::take(&mut self.pending);
         let mut next = Some(root);
         while let Some(expr) = next {
             match expr {
@@ -574,6 +575,7 @@ impl FreeNames<'_> {
             }
             next = pending.pop();
         }
+        self.pending = pending;
     }
 }
 
@@ -713,14 +715,16 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
     if !function.is_arrow {
         scope.retain(|name| !matches!(&**name, ARGUMENTS | HOME | FUNCTION | NEW_TARGET));
     }
+    let body = function.body.borrow();
     let mut analyzer = FreeNames {
         cache: &mut *cache,
         scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
         skip_nested: false,
         nests: false,
+        pending: Vec::new(),
     };
-    for stmt in function.body.borrow().iter() {
+    for stmt in body.iter() {
         analyzer.stmt(stmt);
     }
     // Parameter defaults run before the body and can refer to the same bindings.
@@ -762,14 +766,16 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
     if !may_call_eval(cache, function) {
         return false;
     }
+    let body = function.body.borrow();
     let mut analyzer = FreeNames {
         cache,
         scopes: vec![BoundScope::new(function_scope_names(function, true))],
         free: NameSet::default(),
         skip_nested: true,
         nests: false,
+        pending: Vec::new(),
     };
-    for stmt in function.body.borrow().iter() {
+    for stmt in body.iter() {
         analyzer.stmt(stmt);
     }
     for default in function.defaults.iter().flatten() {
@@ -786,6 +792,7 @@ fn body_may_call_eval(cache: &mut NameCache, body: &[Stmt]) -> bool {
         free: NameSet::default(),
         skip_nested: false,
         nests: false,
+        pending: Vec::new(),
     };
     for stmt in body {
         analyzer.stmt(stmt);
@@ -795,16 +802,17 @@ fn body_may_call_eval(cache: &mut NameCache, body: &[Stmt]) -> bool {
 
 /// Names that nested functions of `body` reference freely.
 fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>]) -> NameSet {
-    struct Collector<'c> {
+    struct Collector<'c, 'a> {
         cache: &'c mut NameCache,
         out: NameSet,
+        pending: Vec<&'a Expr>,
     }
-    impl Collector<'_> {
+    impl<'a> Collector<'_, 'a> {
         fn function(&mut self, function: &FunctionNode) {
             let free = free_names(self.cache, function);
             self.out.extend(free.iter().cloned());
         }
-        fn stmt(&mut self, stmt: &Stmt) {
+        fn stmt(&mut self, stmt: &'a Stmt) {
             match stmt {
                 Stmt::Decl(_, declarators) => {
                     for d in declarators {
@@ -916,9 +924,8 @@ fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>
                 _ => {}
             }
         }
-        fn expr(&mut self, root: &Expr) {
-            // Many expressions are a name or a literal, for which no list is made.
-            let mut pending = Vec::new();
+        fn expr(&mut self, root: &'a Expr) {
+            let mut pending = core::mem::take(&mut self.pending);
             let mut next = Some(root);
             while let Some(expr) = next {
                 match expr {
@@ -929,11 +936,13 @@ fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>
                 }
                 next = pending.pop();
             }
+            self.pending = pending;
         }
     }
     let mut collector = Collector {
         cache,
         out: NameSet::default(),
+        pending: Vec::new(),
     };
     for stmt in body {
         collector.stmt(stmt);
