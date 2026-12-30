@@ -1489,11 +1489,64 @@ impl Vm {
             }
         }
         let atom = code.names.get(usize::from(name)).copied();
-        self.get_named(
-            target,
-            atom.ok_or(Exn(&Failure::Internal("bad name")))?,
-            site,
-        )
+        let atom = atom.ok_or(Exn(&Failure::Internal("bad name")))?;
+        if let Some(start) = target.as_object() {
+            let receiver = *self.heap.object(start)?;
+            if let Some(end) = self.known_end(start, &receiver, atom) {
+                if let Some(value) = self.value_at_end(target, &receiver, atom, end, Some(site))? {
+                    return Ok(value);
+                }
+            }
+        }
+        self.get_named(target, atom, site)
+    }
+
+    /// The value of the property `atom` that `end` tells of, or `None` if the lookup has to be made
+    /// after all. With a site, this is for the running instruction, as in [`Vm::invoke_getter`].
+    fn value_at_end(
+        &mut self,
+        target: Value,
+        receiver: &Object,
+        atom: Atom,
+        end: End,
+        site: Option<&Cell<Ic>>,
+    ) -> VmResult<Option<Value>> {
+        let End::At {
+            holder,
+            slot,
+            accessor,
+            level,
+        } = end
+        else {
+            return Ok(Some(Value::UNDEFINED));
+        };
+        if accessor && holder == self.realm.function_proto {
+            return Ok(None);
+        }
+        let record = *self.heap.object(holder)?;
+        let value = self.own_value(holder, &record, slot, atom)?;
+        if accessor {
+            return match (self.accessor_functions(value)?.0, site) {
+                (Some(getter), Some(_)) => self.invoke_getter(getter, target),
+                (Some(getter), None) => self.call_value(getter, target, &[]),
+                (None, _) => Ok(Value::UNDEFINED),
+            }
+            .map(Some);
+        }
+        if let (Some(site), 0 | 1) = (site, level) {
+            let (holder, holder_shape) = if level == 0 {
+                (NO_OBJECT, u32::MAX)
+            } else {
+                (holder.0, record.shape)
+            };
+            site.set(Ic {
+                shape: receiver.shape,
+                slot,
+                holder,
+                holder_shape,
+            });
+        }
+        Ok(Some(value))
     }
 
     /// A named store that [`Self::set_own_cached`] did not make.
@@ -1770,26 +1823,13 @@ impl Vm {
         let receiver = *self.heap.object(start)?;
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
-            // With a site, the property is hardly ever one of the object itself.
-            if depth == usize::from(site.is_none()) {
-                match self.known_end(start, &receiver, atom) {
-                    Some(End::Absent) => return Ok(Value::UNDEFINED),
-                    Some(End::At {
-                        holder,
-                        slot,
-                        accessor,
-                    }) if !accessor || holder != self.realm.function_proto => {
-                        let record = *self.heap.object(holder)?;
-                        let value = self.own_value(holder, &record, slot, atom)?;
-                        if !accessor {
-                            return Ok(value);
-                        }
-                        return match self.accessor_functions(value)?.0 {
-                            Some(getter) => self.call_value(getter, target, &[]),
-                            None => Ok(Value::UNDEFINED),
-                        };
+            // The caller has asked for those with a site. The others are often properties of the
+            // object itself, but for this one.
+            if site.is_none() && depth == usize::from(atom != names::HAS_INSTANCE) {
+                if let Some(end) = self.known_end(start, &receiver, atom) {
+                    if let Some(value) = self.value_at_end(target, &receiver, atom, end, None)? {
+                        return Ok(value);
                     }
-                    _ => {}
                 }
             }
             let record = *self.heap.object(current)?;
@@ -1810,8 +1850,8 @@ impl Vm {
                 .filter(|_| !virtual_length)
             {
                 let value = self.own_value(current, &record, slot, atom)?;
-                // The site has a place for those nearer.
-                if depth > 1 {
+                // A site has a place for one of those that are nearer.
+                if depth > 1 || site.map_or(depth == 1, |site| site.get().shape != u32::MAX) {
                     self.remember_end(start, atom, depth + 1, Some((slot, attrs)));
                 }
                 if attrs & ATTR_ACCESSOR != 0 {

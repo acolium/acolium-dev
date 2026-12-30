@@ -6054,7 +6054,7 @@ impl Vm {
     /// Holes are passed as undefined, as in the prior array_values path.
     /// Calls a getter for the running instruction. A script's getter only gets its frame here, and
     /// the result is [`Exn::ENTERED`].
-    fn invoke_getter(&mut self, getter: Value, this: Value) -> VmResult<Value> {
+    pub(crate) fn invoke_getter(&mut self, getter: Value, this: Value) -> VmResult<Value> {
         self.invoke_accessor(getter, this, None)
     }
 

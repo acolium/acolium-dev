@@ -52,12 +52,15 @@ pub(crate) enum End {
         holder: ObjRef,
         slot: u32,
         accessor: bool,
+        /// How many prototypes up the holder is.
+        level: usize,
     },
 }
 
+/// The first place of two for an entry.
 #[inline]
 fn place(shape: u32, atom: Atom) -> usize {
-    crate::string::hash_ids(u64::from(shape) << 32 | u64::from(atom.0)) as usize % ENTRIES
+    crate::string::hash_ids(u64::from(shape) << 32 | u64::from(atom.0)) as usize % ENTRIES & !1
 }
 
 #[inline]
@@ -69,8 +72,13 @@ impl Vm {
     /// Where the lookup of `atom` ends that starts at `start`, if an entry proves it.
     #[inline]
     pub(crate) fn known_end(&self, start: ObjRef, record: &Object, atom: Atom) -> Option<End> {
-        let entry = self.chain_lookups.get(place(record.shape, atom))?;
-        if entry.atom != atom || entry.shapes[0] != record.shape || has_own_rules(record) {
+        let place = place(record.shape, atom);
+        let is_here = |entry: &&Entry| entry.atom == atom && entry.shapes[0] == record.shape;
+        let entry = match self.chain_lookups.get(place).filter(is_here) {
+            Some(entry) => entry,
+            None => self.chain_lookups.get(place + 1).filter(is_here)?,
+        };
+        if has_own_rules(record) {
             return None;
         }
         let (mut holder, mut record) = (start, record);
@@ -86,6 +94,7 @@ impl Vm {
                 holder,
                 slot: entry.slot,
                 accessor: entry.accessor,
+                level: usize::from(entry.levels) - 1,
             })
         } else {
             record.proto().is_null().then_some(End::Absent)
@@ -143,6 +152,9 @@ impl Vm {
             }
             self.chain_lookups.resize(ENTRIES, EMPTY);
         }
-        self.chain_lookups[place(entry.shapes[0], atom)] = entry;
+        // The older one of two entries that belong here goes.
+        let place = place(entry.shapes[0], atom);
+        self.chain_lookups[place + 1] = self.chain_lookups[place];
+        self.chain_lookups[place] = entry;
     }
 }
