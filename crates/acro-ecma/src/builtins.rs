@@ -7482,25 +7482,25 @@ pub(crate) fn to_property_descriptor(
     attributes: Value,
 ) -> VmResult<PropertyDescriptor> {
     let mut desc = PropertyDescriptor::default();
-    if let Some(value) = descriptor_field(vm, attributes, "enumerable")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::ENUMERABLE)? {
         desc.enumerable = Some(vm.to_boolean(value)?);
     }
-    if let Some(value) = descriptor_field(vm, attributes, "configurable")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::CONFIGURABLE)? {
         desc.configurable = Some(vm.to_boolean(value)?);
     }
-    if let Some(value) = descriptor_field(vm, attributes, "value")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::VALUE)? {
         desc.value = Some(value);
     }
-    if let Some(value) = descriptor_field(vm, attributes, "writable")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::WRITABLE)? {
         desc.writable = Some(vm.to_boolean(value)?);
     }
-    if let Some(value) = descriptor_field(vm, attributes, "get")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::GET)? {
         if !value.is_undefined() && !vm.is_callable(value) {
             return Err(vm.throw_error(ErrorKind::Type, "Getter must be a function"));
         }
         desc.get = Some(value);
     }
-    if let Some(value) = descriptor_field(vm, attributes, "set")? {
+    if let Some(value) = descriptor_field(vm, attributes, names::SET)? {
         if !value.is_undefined() && !vm.is_callable(value) {
             return Err(vm.throw_error(ErrorKind::Type, "Setter must be a function"));
         }
@@ -7516,12 +7516,15 @@ pub(crate) fn to_property_descriptor(
 }
 
 /// Reads one descriptor field when the object has it, including through its prototype chain.
-fn descriptor_field(vm: &mut Vm, attributes: Value, name: &'static str) -> VmResult<Option<Value>> {
-    let key = vm.intern_value(name)?;
-    if vm.has_property_op(key, attributes)?.as_bool() != Some(true) {
+fn descriptor_field(vm: &mut Vm, attributes: Value, name: Atom) -> VmResult<Option<Value>> {
+    let Some(object) = attributes.as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "Property description must be an object"));
+    };
+    let key = Key::Atom(name);
+    if !vm.has_in_chain(object, key)? {
         return Ok(None);
     }
-    vm.get_keyed(attributes, key).map(Some)
+    vm.get_by_key(attributes, key).map(Some)
 }
 
 fn push_key_text(vm: &mut Vm, array: ObjRef, count: &mut u32, text: &str) -> VmResult<()> {

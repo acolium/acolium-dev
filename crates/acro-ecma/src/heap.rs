@@ -119,7 +119,7 @@ pub mod names {
     /// The `[[ModuleSourceClassName]]` slot of a module source object.
     pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
     /// More names, which are created last.
-    pub const LAST: [&str; 25] = [
+    pub const LAST: [&str; 28] = [
         "NaN",
         "Infinity",
         "exec",
@@ -145,6 +145,9 @@ pub mod names {
         "apply",
         "construct",
         "callee",
+        "enumerable",
+        "configurable",
+        "writable",
     ];
     /// The two identifiers that are canonical numeric strings, which a typed array never has as
     /// properties.
@@ -178,6 +181,10 @@ pub mod names {
     pub const CONSTRUCT: Atom = Atom(71);
     /// The function that an arguments object is of.
     pub const CALLEE: Atom = Atom(72);
+    /// The names of a property descriptor that no other list has.
+    pub const ENUMERABLE: Atom = Atom(73);
+    pub const CONFIGURABLE: Atom = Atom(74);
+    pub const WRITABLE: Atom = Atom(75);
 }
 
 /// The failure of an operation of the heap: `OutOfMemory`, `StringTooLong` or `Internal`.
