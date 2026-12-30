@@ -65,13 +65,81 @@ const EOF_TOKEN: Token = Token {
     escaped: false,
 };
 
+/// Tokens read but not yet consumed. The current token and the one after it, which is all that
+/// most of the grammar looks at, have places of their own.
+struct Ahead {
+    /// `Eof` when there are no tokens.
+    current: Token,
+    /// `Eof` when there are fewer than two tokens.
+    next: Token,
+    /// The tokens after those two.
+    later: VecDeque<Token>,
+    len: usize,
+}
+
+impl Ahead {
+    const fn new() -> Self {
+        Self {
+            current: EOF_TOKEN,
+            next: EOF_TOKEN,
+            later: VecDeque::new(),
+            len: 0,
+        }
+    }
+
+    fn get(&self, offset: usize) -> Option<&Token> {
+        match offset {
+            _ if offset >= self.len => None,
+            0 => Some(&self.current),
+            1 => Some(&self.next),
+            _ => self.later.get(offset - 2),
+        }
+    }
+
+    fn push(&mut self, token: Token) {
+        match self.len {
+            0 => self.current = token,
+            1 => self.next = token,
+            _ => self.later.push_back(token),
+        }
+        self.len += 1;
+    }
+
+    /// Takes the current token. There must be one after it.
+    fn pop(&mut self) -> Token {
+        self.len -= 1;
+        let later = if self.len > 1 {
+            self.later.pop_front()
+        } else {
+            None
+        };
+        let next = core::mem::replace(&mut self.next, later.unwrap_or(EOF_TOKEN));
+        core::mem::replace(&mut self.current, next)
+    }
+
+    fn truncate(&mut self, len: usize) {
+        if len < 1 {
+            self.current = EOF_TOKEN;
+        }
+        if len < 2 {
+            self.next = EOF_TOKEN;
+        }
+        self.later.truncate(len.saturating_sub(2));
+        self.len = self.len.min(len);
+    }
+
+    fn clear(&mut self) {
+        self.truncate(0);
+    }
+}
+
 /// Recursive-descent parser over a token stream lexed on demand, so the tokens of the whole
 /// source are never held at once.
 pub struct Parser<'a> {
     lexer: Lexer<'a>,
-    /// Tokens read but not yet consumed; the front is the current token. Holds at least the
+    /// Tokens read but not yet consumed. Holds at least the
     /// current token and one lookahead until the stream ends, and ends in `Eof` once it has.
-    ahead: VecDeque<Token>,
+    ahead: Ahead,
     /// Whether the lexer has produced `Eof` or failed.
     exhausted: bool,
     /// The lexer's error, reported in place of any parse error, exactly as when the whole
@@ -538,7 +606,7 @@ impl<'a> Parser<'a> {
     pub fn with_lone_surrogates(source: &'a str, lone: &'a [(u32, u16)]) -> Self {
         let mut parser = Self {
             lexer: Lexer::with_lone_surrogates(source, lone),
-            ahead: VecDeque::new(),
+            ahead: Ahead::new(),
             exhausted: false,
             lex_error: None,
             depth: 0,
@@ -663,7 +731,7 @@ impl<'a> Parser<'a> {
     /// Lexes until the token at `offset` past the current one is buffered or the stream ends.
     /// A lexer error ends the stream with `Eof` and is recorded for `parse_script`.
     fn fill(&mut self, offset: usize) {
-        while self.ahead.len() <= offset && !self.exhausted {
+        while self.ahead.len <= offset && !self.exhausted {
             let token = match self.lexer.next_token() {
                 Ok(token) => token,
                 Err(error) => {
@@ -679,24 +747,20 @@ impl<'a> Parser<'a> {
                     eof
                 }
             };
-            self.exhausted = token.tok == Tok::Eof;
-            self.ahead.push_back(token);
+            self.exhausted = matches!(token.tok, Tok::Eof);
+            self.ahead.push(token);
         }
     }
 
     fn current(&self) -> &Token {
-        self.ahead.front().unwrap_or(&EOF_TOKEN)
+        &self.ahead.current
     }
 
     /// The token `offset` past the current one, or `Eof` past the end. Offsets 0 and 1 are
     /// always buffered; farther lookahead must call `fill` first.
     fn peek_tok(&self, offset: usize) -> &Tok {
-        &self
-            .ahead
-            .get(offset)
-            .or_else(|| self.ahead.back())
-            .unwrap_or(&EOF_TOKEN)
-            .tok
+        // Past its end the stream stays at its last token, which is `Eof`.
+        self.ahead.get(offset).map_or(&Tok::Eof, |token| &token.tok)
     }
 
     fn pos(&self) -> Pos {
@@ -818,14 +882,12 @@ impl<'a> Parser<'a> {
 
     fn advance(&mut self) -> Token {
         // The final `Eof` stays current, as the parser may test for it repeatedly.
-        let token = if self.ahead.len() > 1 {
-            self.ahead.pop_front()
-        } else {
-            self.ahead.front().cloned()
-        };
+        if self.ahead.len < 2 {
+            return self.ahead.current.clone();
+        }
+        let token = self.ahead.pop();
         self.fill(1);
-        let token = token.unwrap_or(EOF_TOKEN);
-        if token.tok != Tok::Eof {
+        if !matches!(token.tok, Tok::Eof) {
             self.prev_start = token.start;
             self.prev_end = token.end;
         }
