@@ -3602,9 +3602,19 @@ impl Compiler<'_> {
         self.emit(Instr::Ldar(kind));
         let normal = self.emit(Instr::JumpIfFalse(0));
         for (index, escape) in context.escapes.into_iter().enumerate() {
-            self.emit(Instr::LdaSmi((index + 2) as i32));
-            self.emit(Instr::StrictEq(kind));
-            let skip = self.emit(Instr::JumpIfFalse(0));
+            // The accumulator still has the kind where the test before this one jumps to.
+            let skip = match i16::try_from(index + 2) {
+                Ok(value) => self.emit(Instr::JumpUnlessCompareSmi {
+                    op: Compare::StrictEq,
+                    value,
+                    target: 0,
+                }),
+                Err(_) => {
+                    self.emit(Instr::LdaSmi((index + 2) as i32));
+                    self.emit(Instr::StrictEq(kind));
+                    self.emit(Instr::JumpIfFalse(0))
+                }
+            };
             match escape {
                 Escape::Jump {
                     label,
