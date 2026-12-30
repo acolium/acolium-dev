@@ -502,12 +502,12 @@ impl FreeNames<'_> {
                     self.free.insert(Rc::from(BOUND_EVAL_CALL));
                     expr.push_children(&mut pending);
                 }
-                Expr::This(_) => self.reference(&Rc::from(THIS)),
-                Expr::NewTarget(_) => self.reference(&Rc::from(NEW_TARGET)),
+                Expr::This(_) => self.reference(&implicit(THIS)),
+                Expr::NewTarget(_) => self.reference(&implicit(NEW_TARGET)),
                 Expr::SuperCall(_) => {
-                    self.reference(&Rc::from(FUNCTION));
-                    self.reference(&Rc::from(NEW_TARGET));
-                    self.reference(&Rc::from(THIS));
+                    self.reference(&implicit(FUNCTION));
+                    self.reference(&implicit(NEW_TARGET));
+                    self.reference(&implicit(THIS));
                     self.reference(&Rc::from(INITIALIZER));
                     expr.push_children(&mut pending);
                 }
@@ -520,11 +520,11 @@ impl FreeNames<'_> {
                     if let FieldKey::Computed(name) | FieldKey::Private(name) = &field.0 {
                         self.reference(name);
                     }
-                    self.reference(&Rc::from(THIS));
+                    self.reference(&implicit(THIS));
                     expr.push_children(&mut pending);
                 }
                 Expr::InitFields => {
-                    self.reference(&Rc::from(THIS));
+                    self.reference(&implicit(THIS));
                     self.reference(&Rc::from(INITIALIZER));
                 }
                 Expr::DestructuringAssign { pattern, .. } => {
@@ -537,22 +537,37 @@ impl FreeNames<'_> {
                     expr.push_children(&mut pending);
                 }
                 Expr::InvokeStatic(_) => {
-                    self.reference(&Rc::from(THIS));
-                    self.reference(&Rc::from(HOME));
+                    self.reference(&implicit(THIS));
+                    self.reference(&implicit(HOME));
                     expr.push_children(&mut pending);
                 }
                 Expr::InitPrivate(element) => {
                     self.reference(&element.1);
                     self.reference(&element.2);
-                    self.reference(&Rc::from(THIS));
+                    self.reference(&implicit(THIS));
                 }
                 Expr::SuperMember(..) => {
-                    self.reference(&Rc::from(HOME));
-                    self.reference(&Rc::from(THIS));
+                    self.reference(&implicit(HOME));
+                    self.reference(&implicit(THIS));
                     expr.push_children(&mut pending);
                 }
                 Expr::Function(function) | Expr::Accessor { function, .. } => {
                     self.function(function)
+                }
+                // Few operands are more than a name or a literal, for which no list is needed.
+                Expr::Binary(_, left, right)
+                    if left.is_name_or_literal() || right.is_name_or_literal() =>
+                {
+                    let (leaf, rest) = if right.is_name_or_literal() {
+                        (right, left)
+                    } else {
+                        (left, right)
+                    };
+                    if let Expr::Ident(name, _) = &**leaf {
+                        self.reference(name);
+                    }
+                    next = Some(rest);
+                    continue;
                 }
                 _ => expr.push_children(&mut pending),
             }
@@ -572,6 +587,21 @@ thread_local! {
         Rc::from(FUNCTION),
         Rc::from(NEW_TARGET),
     ];
+}
+
+/// One of these names.
+fn implicit(name: &str) -> Name {
+    let known = |names: &[Name; 5]| names.iter().find(|known| ***known == *name).cloned();
+    IMPLICIT_NAMES.with(known).unwrap_or_else(|| Rc::from(name))
+}
+
+/// The code units of a name.
+fn units(name: &str) -> Rc<[u16]> {
+    if name.is_ascii() {
+        // This makes one allocation, as the length is known.
+        return name.bytes().map(u16::from).collect();
+    }
+    name.encode_utf16().collect::<Vec<u16>>().into()
 }
 
 fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
@@ -1326,6 +1356,10 @@ pub struct Compiler<'a> {
     fns: Vec<FnState>,
     /// The buffer of the last function's instructions, for the next one.
     spare_instrs: Vec<Instr>,
+    /// The list of scopes of the last function, which is empty.
+    spare_scopes: Vec<Scope>,
+    /// The bindings of the last scope, of which there are none.
+    spare_bindings: Vec<Binding>,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
     /// The jumps out of each optional chain being compiled, to the end of the chain.
@@ -1479,6 +1513,8 @@ fn compile_templates(
         // Most code nests functions no deeper; the records are large.
         fns: Vec::with_capacity(2),
         spare_instrs: Vec::new(),
+        spare_scopes: Vec::new(),
+        spare_bindings: Vec::new(),
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
         pending_eval: None,
@@ -1605,6 +1641,8 @@ impl Compiler<'_> {
             let exact = Box::from(state.instrs.as_slice());
             state.instrs.clear();
             self.spare_instrs = state.instrs;
+            state.scopes.clear();
+            self.spare_scopes = state.scopes;
             exact
         } else {
             state.instrs.into()
@@ -1881,6 +1919,7 @@ impl Compiler<'_> {
     fn open_scope(&mut self, bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
         let reg_start = self.f().next_reg;
         let mut scope = Scope::new(reg_start);
+        scope.bindings = core::mem::take(&mut self.spare_bindings);
         let level = self.current_level() + 1;
         let mut copies: Vec<(Source, u16)> = Vec::new();
         for decl in bindings {
@@ -1990,6 +2029,10 @@ impl Compiler<'_> {
             self.f().open_envs -= 1;
         }
         self.release(scope.reg_start);
+        if scope.bindings.len() <= SCOPE_INDEX_THRESHOLD {
+            self.spare_bindings = scope.bindings;
+            self.spare_bindings.clear();
+        }
     }
 
     fn resolve(&mut self, name: &str, pos: Pos) -> CResult<Resolved> {

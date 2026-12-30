@@ -149,7 +149,7 @@ impl Compiler<'_> {
         // Strict eval code declares its `var`s and functions in an environment of its own.
         let local = strict && kind == super::ScriptKind::Eval;
         let mut decls = vec![Decl::new(
-            Rc::from(THIS),
+            super::implicit(THIS),
             BindingKind::Var,
             ORIGIN,
             Source::Reg(0),
@@ -500,7 +500,7 @@ impl Compiler<'_> {
             if let Stmt::Function(function) = stmt {
                 if function.name.as_deref() == Some(crate::ast::DEFAULT_EXPORT) {
                     // An anonymous default export is named `default` (ECMA-262 15.2.4).
-                    let units: Rc<[u16]> = "default".encode_utf16().collect::<Vec<u16>>().into();
+                    let units: Rc<[u16]> = super::units("default");
                     self.function_closure_named(function, false, false, Some(units))?;
                 } else {
                     self.closure(function)?;
@@ -617,7 +617,7 @@ impl Compiler<'_> {
             Some((start, count))
         };
         let class_name: Rc<[u16]> = match (&class.name, &name) {
-            (Some(own), _) => own.encode_utf16().collect::<Vec<u16>>().into(),
+            (Some(own), _) => super::units(own),
             (None, Some(given)) => Rc::clone(given),
             (None, None) => Rc::from(Vec::new()),
         };
@@ -762,7 +762,7 @@ impl Compiler<'_> {
         }
         self.function_closure_named(&constructor_function, true, derived, name)?;
         self.emit(Instr::Star(constructor));
-        let prototype_units: Rc<[u16]> = "prototype".encode_utf16().collect::<Vec<u16>>().into();
+        let prototype_units: Rc<[u16]> = super::units("prototype");
         let constant = self.string_constant(&prototype_units, ORIGIN)?;
         self.emit(Instr::LdaConst(constant));
         self.emit(Instr::GetKeyed(constructor));
@@ -861,7 +861,7 @@ impl Compiler<'_> {
             let key_reg = self.temp(ORIGIN)?;
             match &member.key {
                 PropKey::Named(name) => {
-                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let units = super::units(name);
                     let constant = self.string_constant(&units, ORIGIN)?;
                     self.emit(Instr::LdaConst(constant));
                 }
@@ -1120,14 +1120,14 @@ impl Compiler<'_> {
                 PropKey::Private(name) => {
                     self.load_name(name, ORIGIN)?;
                     self.emit(Instr::Star(window + 4));
-                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let units = super::units(name);
                     let constant = self.string_constant(&units, ORIGIN)?;
                     self.emit(Instr::LdaConst(constant));
                     self.emit(Instr::Star(window + 5));
                     Some(Rc::clone(name))
                 }
                 PropKey::Named(name) => {
-                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let units = super::units(name);
                     let constant = self.string_constant(&units, ORIGIN)?;
                     self.emit(Instr::LdaConst(constant));
                     self.emit(Instr::Star(window + 4));
@@ -1453,6 +1453,7 @@ impl Compiler<'_> {
         }
         let mut state = Self::new_fn(captured, base_level, params, is_strict);
         state.instrs = std::mem::take(&mut self.spare_instrs);
+        state.scopes = std::mem::take(&mut self.spare_scopes);
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
@@ -1479,7 +1480,12 @@ impl Compiler<'_> {
             } else {
                 BindingKind::Var
             };
-            let mut this_decl = Decl::new(Rc::from(THIS), this_kind, function.pos, Source::Reg(0));
+            let mut this_decl = Decl::new(
+                super::implicit(THIS),
+                this_kind,
+                function.pos,
+                Source::Reg(0),
+            );
             // `super(...)` binds `this` after the constructor starts, so every read checks it.
             this_decl.unordered = derived;
             decls.push(this_decl);
@@ -1487,7 +1493,7 @@ impl Compiler<'_> {
                 let home = self.temp(function.pos)?;
                 self.f().home_reg = Some(home);
                 decls.push(Decl::new(
-                    Rc::from(HOME),
+                    super::implicit(HOME),
                     BindingKind::Var,
                     function.pos,
                     Source::Reg(home),
@@ -1495,7 +1501,7 @@ impl Compiler<'_> {
             }
             if needs_function {
                 decls.push(Decl::new(
-                    Rc::from(FUNCTION),
+                    super::implicit(FUNCTION),
                     BindingKind::Var,
                     function.pos,
                     Source::Callee,
@@ -1505,7 +1511,7 @@ impl Compiler<'_> {
                 let new_target = self.temp(function.pos)?;
                 self.f().new_target_reg = Some(new_target);
                 decls.push(Decl::new(
-                    Rc::from(NEW_TARGET),
+                    super::implicit(NEW_TARGET),
                     BindingKind::Var,
                     function.pos,
                     Source::Reg(new_target),
@@ -1517,7 +1523,7 @@ impl Compiler<'_> {
             let arguments = self.temp(function.pos)?;
             self.f().arguments_reg = Some(arguments);
             decls.push(Decl::new(
-                Rc::from(ARGUMENTS),
+                super::implicit(ARGUMENTS),
                 BindingKind::Var,
                 function.pos,
                 Source::Reg(arguments),
@@ -1825,11 +1831,9 @@ impl Compiler<'_> {
                 .any(|(name, _)| name.starts_with("%p"));
         template.is_method = function.is_method;
         template.source = function.source.map(|span| (span.start, span.end));
-        template.name = function
-            .name
-            .as_deref()
-            .map_or_else(Vec::new, |name| name.encode_utf16().collect::<Vec<u16>>())
-            .into();
+        if let Some(name) = &function.name {
+            template.name = super::units(name);
+        }
         if let Some(slot) = self.templates.get_mut(index) {
             *slot = Some(Box::new(template));
         }
@@ -2187,7 +2191,7 @@ impl Compiler<'_> {
                 for (key, target) in properties {
                     match key {
                         PropKey::Named(name) => {
-                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let units = super::units(name);
                             if rest.is_some() {
                                 let constant = self.string_constant(&units, pos)?;
                                 self.emit(Instr::LdaConst(constant));
@@ -2525,11 +2529,11 @@ impl Compiler<'_> {
         };
         match value {
             Expr::Function(function) if function.name.is_none() => {
-                let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                let units = super::units(name);
                 self.function_closure_named(function, false, false, Some(units))
             }
             Expr::Class(class) if class.name.is_none() => {
-                let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                let units = super::units(name);
                 self.class_named(class, Some(units))
             }
             _ => self.expr(value),
@@ -3904,7 +3908,7 @@ impl Compiler<'_> {
         // `@@unscopables` (ECMA-262 9.1.1.2.5). A strict write to a name that has since been
         // removed is a ReferenceError, since the binding no longer exists.
         let key = self.temp(pos)?;
-        let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+        let units = super::units(name);
         let constant = self.string_constant(&units, pos)?;
         self.emit(Instr::LdaConst(constant));
         self.emit(Instr::Star(key));
@@ -4288,8 +4292,7 @@ impl Compiler<'_> {
                                 return Err(syntax("spread is not an accessor key", ORIGIN));
                             }
                             PropKey::Named(name) => {
-                                let units: Rc<[u16]> =
-                                    name.encode_utf16().collect::<Vec<u16>>().into();
+                                let units = super::units(name);
                                 let constant = self.string_constant(&units, ORIGIN)?;
                                 self.emit(Instr::LdaConst(constant));
                             }
@@ -4345,7 +4348,7 @@ impl Compiler<'_> {
                             return Err(syntax("spread is not a method key", ORIGIN));
                         }
                         PropKey::Named(name) => {
-                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let units = super::units(name);
                             let constant = self.string_constant(&units, ORIGIN)?;
                             self.emit(Instr::LdaConst(constant));
                         }
@@ -4487,7 +4490,7 @@ impl Compiler<'_> {
                 let key_reg = self.temp(ORIGIN)?;
                 let private = match key {
                     FieldKey::Named(name) => {
-                        let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                        let units = super::units(name);
                         let constant = self.string_constant(&units, ORIGIN)?;
                         self.emit(Instr::LdaConst(constant));
                         false
@@ -4754,6 +4757,11 @@ impl Compiler<'_> {
     /// depth is bounded only by source size. Evaluation order and register use match the
     /// nested emission this replaces.
     fn binary_chain(&mut self, root: &Expr) -> CResult<()> {
+        if let Expr::Binary(op, left, right) = root {
+            if !matches!(**left, Expr::Binary(..)) {
+                return self.binary(*op, left, right);
+            }
+        }
         let mut spine: Vec<(BinOp, &Expr)> = Vec::new();
         let mut leaf = root;
         while let Expr::Binary(op, left, right) = leaf {
@@ -4861,7 +4869,7 @@ impl Compiler<'_> {
                     match key {
                         Ok(key) => self.expr(key)?,
                         Err(name) => {
-                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let units = super::units(name);
                             self.string(&units, ORIGIN)?;
                         }
                     }
@@ -4884,7 +4892,7 @@ impl Compiler<'_> {
                     let target = self.temp(ORIGIN)?;
                     self.expr(object)?;
                     self.emit(Instr::Star(target));
-                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let units = super::units(name);
                     self.string(&units, ORIGIN)?;
                     self.emit(Instr::DeleteKeyed(target));
                     self.release(mark);
@@ -4925,7 +4933,7 @@ impl Compiler<'_> {
                             let slot = self.name_slot(name, *pos)?;
                             self.emit(Instr::WithHas { object, name: slot });
                             let miss = self.emit(Instr::JumpIfFalse(0));
-                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let units = super::units(name);
                             let constant = self.string_constant(&units, *pos)?;
                             self.emit(Instr::LdaConst(constant));
                             self.emit(Instr::DeleteKeyed(object));

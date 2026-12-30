@@ -388,6 +388,11 @@ pub struct SuperCall {
 }
 
 impl Expr {
+    /// Whether this is a name or a literal without parts, which refers to nothing else.
+    pub(crate) fn is_name_or_literal(&self) -> bool {
+        matches!(self, Self::Ident(..) | Self::Number(_) | Self::Str(..))
+    }
+
     /// Appends the direct sub-expressions of `self`. Function bodies are not included:
     /// callers that need them walk the function separately, and function nesting is bounded
     /// by the parser.
