@@ -3,7 +3,7 @@
 //! are decomposed and composed by arithmetic. A lone surrogate is a code point of its own, which
 //! has no decomposition and so passes through unchanged.
 
-use crate::normalization_data::{self, COMBINING_CLASSES, COMPOSITIONS};
+use crate::tables::normalization_data::{self, COMBINING_CLASSES, COMPOSITIONS};
 
 /// Single-level decompositions without pointers, which would be written when the program is
 /// loaded: the characters in order, and the end of each one's mapping in `parts`.

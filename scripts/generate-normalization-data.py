@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates crates/acro-ecma/src/normalization_data.rs from a Python Unicode database.
+"""Generates crates/acro-ecma/src/tables/normalization_data.rs from a Python Unicode database.
 
 The tables are the single-level canonical and compatibility decompositions, the non-zero
 canonical combining classes, and the primary composites. A primary composite is a canonical pair
@@ -27,7 +27,7 @@ except ImportError:
 
     SOURCE = "Python unicodedata"
 
-OUTPUT = "crates/acro-ecma/src/normalization_data.rs"
+OUTPUT = "crates/acro-ecma/src/tables/normalization_data.rs"
 HANGUL_SYLLABLES = range(0xAC00, 0xAC00 + 11172)
 
 
@@ -88,14 +88,14 @@ def main():
         "];",
         "",
         "/// Non-zero canonical combining classes, sorted by code point.",
-        "pub(crate) static COMBINING_CLASSES: &[(u32, u8)] = &[",
+        "pub(crate) static COMBINING_CLASSES: [(u32, u8); %d] = [" % len(classes),
     ]
     lines += ["    (0x%04X, %d)," % (cp, value) for cp, value in sorted(classes)]
     lines += [
         "];",
         "",
         "/// Primary composites as (first, second, composite), sorted by the first two.",
-        "pub(crate) static COMPOSITIONS: &[(u32, u32, u32)] = &[",
+        "pub(crate) static COMPOSITIONS: [(u32, u32, u32); %d] = [" % len(compositions),
     ]
     lines += ["    (0x%04X, 0x%04X, 0x%04X)," % entry for entry in compositions]
     lines += ["];", ""]

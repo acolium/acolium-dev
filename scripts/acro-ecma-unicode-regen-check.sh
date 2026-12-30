@@ -19,9 +19,9 @@ OUT=target/unicode-regen
 PACKAGE="${1:-}"
 PYTHON="${PYTHON:-python3}"
 
-files=("$SRC/unicode_property_data.rs" "$SRC/unicode_case_data.rs" "$SRC/normalization_data.rs")
+files=("$SRC/tables/unicode_property_data.rs" "$SRC/tables/unicode_case_data.rs" "$SRC/tables/normalization_data.rs")
 if [[ -n "$PACKAGE" ]]; then
-  files+=("$SRC/unicode_sequence_data.rs" "$SRC/intl/segment_data.rs")
+  files+=("$SRC/tables/unicode_sequence_data.rs" "$SRC/intl/segment_data.rs")
 fi
 if ! git diff --quiet -- "${files[@]}"; then
   printf 'Generated Unicode files have local changes; commit or stash them first.\n' >&2
@@ -37,9 +37,9 @@ python_unicode="$("$PYTHON" -c 'try:
 except ImportError:
     import unicodedata
 print(unicodedata.unidata_version)')"
-property_version="$(header_version "$SRC/unicode_property_data.rs")"
-case_version="$(header_version "$SRC/unicode_case_data.rs")"
-normalization_version="$(header_version "$SRC/normalization_data.rs")"
+property_version="$(header_version "$SRC/tables/unicode_property_data.rs")"
+case_version="$(header_version "$SRC/tables/unicode_case_data.rs")"
+normalization_version="$(header_version "$SRC/tables/normalization_data.rs")"
 printf 'Node.js Unicode %s (tables %s); Python Unicode %s (tables %s)\n' \
   "$node_unicode" "$property_version" "$python_unicode" "$normalization_version"
 if [[ "$node_unicode" != "$property_version" || "$node_unicode" != "$case_version" \

@@ -1,7 +1,7 @@
 //! Lookups over the generated Unicode property tables in `unicode_property_data`, which
 //! scripts/generate-unicode-properties.js rewrites in full.
 
-use crate::unicode_property_data::{self as data, Property};
+use crate::tables::unicode_property_data::{self as data, Property};
 
 /// The properties of a generated table without pointers, which would be written when the program
 /// is loaded.

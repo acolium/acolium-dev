@@ -5938,7 +5938,7 @@ pub(crate) const COMPATIBILITY_DECOMPOSITIONS: &[(u32, &[u32])] = &[
 ];
 
 /// Non-zero canonical combining classes, sorted by code point.
-pub(crate) static COMBINING_CLASSES: &[(u32, u8)] = &[
+pub(crate) static COMBINING_CLASSES: [(u32, u8); 968] = [
     (0x0300, 230),
     (0x0301, 230),
     (0x0302, 230),
@@ -6910,7 +6910,7 @@ pub(crate) static COMBINING_CLASSES: &[(u32, u8)] = &[
 ];
 
 /// Primary composites as (first, second, composite), sorted by the first two.
-pub(crate) static COMPOSITIONS: &[(u32, u32, u32)] = &[
+pub(crate) static COMPOSITIONS: [(u32, u32, u32); 961] = [
     (0x003C, 0x0338, 0x226E),
     (0x003D, 0x0338, 0x2260),
     (0x003E, 0x0338, 0x226F),

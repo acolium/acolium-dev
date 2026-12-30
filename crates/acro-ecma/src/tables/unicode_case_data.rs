@@ -6,7 +6,7 @@
 //! that map to themselves are absent.
 
 /// Full upper case mappings, in code point order.
-pub(crate) static UPPERCASE: &[(u32, [u32; 3])] = &[
+pub(crate) static UPPERCASE: [(u32, [u32; 3]); 1580] = [
     (0x0061, [0x0041, 0x0000, 0x0000]),
     (0x0062, [0x0042, 0x0000, 0x0000]),
     (0x0063, [0x0043, 0x0000, 0x0000]),
@@ -1590,7 +1590,7 @@ pub(crate) static UPPERCASE: &[(u32, [u32; 3])] = &[
 ];
 
 /// Full lower case mappings without Final_Sigma, in code point order.
-pub(crate) static LOWERCASE: &[(u32, [u32; 3])] = &[
+pub(crate) static LOWERCASE: [(u32, [u32; 3]); 1488] = [
     (0x0041, [0x0061, 0x0000, 0x0000]),
     (0x0042, [0x0062, 0x0000, 0x0000]),
     (0x0043, [0x0063, 0x0000, 0x0000]),

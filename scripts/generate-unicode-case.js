@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates crates/acro-ecma/src/unicode_case_data.rs: the full, context-free upper and lower case
+// Generates crates/acro-ecma/src/tables/unicode_case_data.rs: the full, context-free upper and lower case
 // mappings of every code point (UnicodeData.txt and the unconditional part of SpecialCasing.txt),
 // from this Node.js build's Unicode data. It must be the Unicode version of the property tables
 // (scripts/generate-unicode-properties.js), so that casing, case folding and \p{...} agree.
@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const outputPath = path.join(root, 'crates/acro-ecma/src/unicode_case_data.rs');
+const outputPath = path.join(root, 'crates/acro-ecma/src/tables/unicode_case_data.rs');
 const MAX_CODE_POINT = 0x10ffff;
 const MAX_MAPPING = 3;
 
@@ -47,7 +47,7 @@ function hex(codePoint) {
 }
 
 function render(name, description, entries) {
-  const out = [`/// ${description}`, `pub(crate) static ${name}: &[(u32, [u32; ${MAX_MAPPING}])] = &[`];
+  const out = [`/// ${description}`, `pub(crate) static ${name}: [(u32, [u32; ${MAX_MAPPING}]); ${entries.length}] = [`];
   for (const [codePoint, mapped] of entries) {
     const padded = [...mapped, ...Array(MAX_MAPPING - mapped.length).fill(0)];
     out.push(`    (${hex(codePoint)}, [${padded.map(hex).join(', ')}]),`);

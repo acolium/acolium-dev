@@ -1,7 +1,7 @@
 //! Unicode case conversion over the generated tables in `unicode_case_data`, so that casing
 //! follows the engine's pinned Unicode version rather than the compiler's.
 
-use crate::unicode_case_data::{LOWERCASE, UPPERCASE};
+use crate::tables::unicode_case_data::{LOWERCASE, UPPERCASE};
 
 const CAPITAL_SIGMA: u32 = 0x03A3;
 const FINAL_SIGMA: u32 = 0x03C2;
@@ -19,13 +19,13 @@ fn mapping(table: &'static [(u32, [u32; 3])], value: u32) -> Option<&'static [u3
 
 /// The full upper case mapping of `value`, or `None` when it maps to itself.
 pub(crate) fn upper(value: u32) -> Option<&'static [u32]> {
-    mapping(UPPERCASE, value)
+    mapping(&UPPERCASE, value)
 }
 
 /// The full lower case mapping of `value` outside the Final_Sigma context, or `None` when it
 /// maps to itself.
 pub(crate) fn lower(value: u32) -> Option<&'static [u32]> {
-    mapping(LOWERCASE, value)
+    mapping(&LOWERCASE, value)
 }
 
 /// The single code point that `value` maps to in `table`, when its mapping has one.
@@ -38,17 +38,17 @@ fn single(table: &'static [(u32, [u32; 3])], value: u32) -> u32 {
 
 /// The upper case of `value` when it is a single code point, else `value`.
 pub(crate) fn single_upper(value: u32) -> u32 {
-    single(UPPERCASE, value)
+    single(&UPPERCASE, value)
 }
 
 /// The lower case of `value` when it is a single code point, else `value`.
 pub(crate) fn single_lower(value: u32) -> u32 {
-    single(LOWERCASE, value)
+    single(&LOWERCASE, value)
 }
 
 /// The characters that the upper or the lower case mapping changes.
 pub(crate) fn changing() -> impl Iterator<Item = u32> {
-    LOWERCASE.iter().chain(UPPERCASE).map(|entry| entry.0)
+    LOWERCASE.iter().chain(&UPPERCASE).map(|entry| entry.0)
 }
 
 /// The code points of a UTF-16 string, with each lone surrogate kept as its code unit.

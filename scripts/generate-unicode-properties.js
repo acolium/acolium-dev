@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates crates/acro-ecma/src/unicode_property_data.rs: the code points of every General_Category
+// Generates crates/acro-ecma/src/tables/unicode_property_data.rs: the code points of every General_Category
 // value, Script and Script_Extensions value, and binary property that a `\p{...}` escape names.
 //
 // The membership comes from this Node.js build's Unicode data, which must be the Unicode version of
@@ -17,7 +17,7 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const definitionsPath = path.join(root, 'vendor/rquickjs/sys/quickjs/unicode_gen_def.h');
-const outputPath = path.join(root, 'crates/acro-ecma/src/unicode_property_data.rs');
+const outputPath = path.join(root, 'crates/acro-ecma/src/tables/unicode_property_data.rs');
 const SECTIONS = ['UNICODE_GENERAL_CATEGORY', 'UNICODE_SCRIPT', 'UNICODE_PROP_LIST'];
 const MAX_CODE_POINT = 0x10ffff;
 const EXCLUDED_VALUES = ['Katakana_Or_Hiragana'];

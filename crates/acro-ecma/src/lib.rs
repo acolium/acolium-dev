@@ -44,7 +44,6 @@ mod legacy_function;
 mod lexer;
 mod module;
 mod normalization;
-mod normalization_data;
 mod ops;
 #[cfg(feature = "temporal")]
 mod packed;
@@ -62,6 +61,7 @@ mod shared_memory;
 mod stack_trace;
 mod string;
 mod switch_table;
+mod tables;
 #[cfg(feature = "temporal")]
 mod temporal;
 #[cfg(not(feature = "temporal"))]
@@ -74,10 +74,7 @@ mod typed_array_methods;
 mod typed_runs;
 mod uint8_coding;
 mod unicode_case;
-mod unicode_case_data;
 mod unicode_property;
-mod unicode_property_data;
-mod unicode_sequence_data;
 mod uri;
 mod value;
 mod vm;

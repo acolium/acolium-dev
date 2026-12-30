@@ -1721,7 +1721,7 @@ fn is_id_part(code: u32) -> bool {
 /// The class of the property of strings called `name`, or `None` when no such property has that
 /// name: its strings of one code point as characters, and its longer strings longest first.
 fn sequence_class(name: &str) -> Option<ClassV> {
-    use crate::unicode_sequence_data::SEQUENCE_PROPERTIES;
+    use crate::tables::unicode_sequence_data::SEQUENCE_PROPERTIES;
     let rgi = name == "RGI_Emoji";
     let mut tables = SEQUENCE_PROPERTIES
         .iter()

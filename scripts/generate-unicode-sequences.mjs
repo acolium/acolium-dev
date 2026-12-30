@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates crates/acro-ecma/src/unicode_sequence_data.rs: the strings of the Unicode properties of
+// Generates crates/acro-ecma/src/tables/unicode_sequence_data.rs: the strings of the Unicode properties of
 // strings that a `\p{...}` escape of a `v`-flag regular expression may name (ECMA-262 table
 // "Binary Unicode property aliases for properties of strings").
 //
@@ -32,7 +32,7 @@ if (!packageDir) {
   process.exit(1);
 }
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const outputPath = path.join(root, 'crates/acro-ecma/src/unicode_sequence_data.rs');
+const outputPath = path.join(root, 'crates/acro-ecma/src/tables/unicode_sequence_data.rs');
 
 async function strings(name) {
   const file = path.resolve(packageDir, 'Sequence_Property', name, 'index.mjs');
@@ -71,14 +71,14 @@ pub(crate) struct SequenceProperty {
 }
 
 /// The stored properties. \`RGI_Emoji\` is the union of all of them.
-pub(crate) const SEQUENCE_PROPERTIES: &[SequenceProperty] = &[
+pub(crate) static SEQUENCE_PROPERTIES: [SequenceProperty; ${tables.length}] = [
 `;
 for (const { name } of tables) {
-  out += `    SequenceProperty {\n        name: "${name}",\n        strings: ${name.toUpperCase()},\n    },\n`;
+  out += `    SequenceProperty {\n        name: "${name}",\n        strings: &${name.toUpperCase()},\n    },\n`;
 }
 out += '];\n';
 for (const { name, count, words } of tables) {
-  out += `\n/// ${count} strings.\nconst ${name.toUpperCase()}: &[u32] = &[\n`;
+  out += `\n/// ${count} strings.\nstatic ${name.toUpperCase()}: [u32; ${words.length}] = [\n`;
   for (let index = 0; index < words.length; index += 12) {
     const row = words.slice(index, index + 12).map((word) => `0x${word.toString(16).toUpperCase()}`);
     out += `    ${row.join(', ')},\n`;
