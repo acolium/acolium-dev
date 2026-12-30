@@ -223,6 +223,9 @@ pub struct Frame {
     pub code: u32,
     pub pc: u32,
     pub base: u32,
+    /// Where the registers of this frame and of all frames below it end. That can be above its own:
+    /// the arguments of a call are in registers of the caller, which can have more of them.
+    pub end: u32,
     pub env: u32,
     pub callee: Value,
     /// The object allocated by `new`, returned unless the constructor returns an object.
@@ -2578,7 +2581,7 @@ impl Vm {
     #[inline(always)]
     fn push_simple_frame(
         &mut self,
-        frame: Frame,
+        mut frame: Frame,
         argc: usize,
         frame_size: usize,
         param_count: usize,
@@ -2607,6 +2610,7 @@ impl Vm {
                 *receiver = Value::object(global);
             }
         }
+        frame.end = self.registers_end(needed);
         self.frames.push(frame);
         Ok(())
     }
@@ -2634,7 +2638,7 @@ impl Vm {
         )
     }
 
-    fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
+    fn push_frame(&mut self, mut frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
         let (
             frame_size,
@@ -2752,8 +2756,16 @@ impl Vm {
                 *cell = this;
             }
         }
+        frame.end = self.registers_end(needed);
         self.frames.push(frame);
         Ok(())
+    }
+
+    /// [`Frame::end`] of a new frame whose own registers end at `own`.
+    #[inline(always)]
+    pub(crate) fn registers_end(&self, own: usize) -> u32 {
+        let below = self.frames.last().map_or(0, |frame| frame.end);
+        below.max(own as u32)
     }
 
     fn new_frame(code: u32, window: usize, env: u32, callee: Value, entry: bool) -> Frame {
@@ -2761,6 +2773,7 @@ impl Vm {
             code,
             pc: 0,
             base: window as u32,
+            end: 0,
             env,
             callee,
             construct: Value::UNDEFINED,
@@ -3837,18 +3850,9 @@ impl Vm {
     }
 
     /// End of the highest register any active frame can read; everything above is dead.
+    #[inline]
     fn live_stack_end(&self) -> usize {
-        self.frames
-            .iter()
-            .map(|frame| {
-                let size = self
-                    .codes
-                    .get(frame.code as usize)
-                    .map_or(1, |code| usize::from(code.frame_size).max(1));
-                frame.base as usize + size
-            })
-            .max()
-            .unwrap_or(0)
+        self.frames.last().map_or(0, |frame| frame.end as usize)
     }
 
     // ------------------------------------------------------------------ dispatch
@@ -6065,12 +6069,8 @@ impl Vm {
         this: Value,
         argument: Option<Value>,
     ) -> VmResult<Value> {
-        let window = self.frames.last().and_then(|frame| {
-            let code = self.codes.get(frame.code as usize)?;
-            Some(frame.base as usize + usize::from(code.frame_size).max(1))
-        });
-        let window = window.ok_or(Exn(&Failure::Internal("getter without frame")))?;
-        // Nothing above the registers of the last frame is in use.
+        // Nothing above the registers of the frames is in use.
+        let window = self.live_stack_end();
         self.stack.truncate(window);
         self.reserve_stack_additional(window + 2 - self.stack.len())?;
         self.stack.resize(window, Value::UNDEFINED);
@@ -6139,7 +6139,12 @@ impl Vm {
         Ok(Some(self.heap.slot_value(proto, entry.slot)?))
     }
 
+    /// Puts `this` and the elements of `array` above the registers of the running frame, as the
+    /// arguments of a call.
     fn push_array_window(&mut self, array: Value, this: Option<Value>) -> VmResult<(usize, usize)> {
+        // What functions that have returned left there is of no use. A window above it would
+        // make the stack longer with each call.
+        self.stack.truncate(self.live_stack_end());
         let object = array
             .as_object()
             .ok_or(Exn(&Failure::Internal("argument array")))?;

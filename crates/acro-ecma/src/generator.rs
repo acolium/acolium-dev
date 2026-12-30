@@ -409,10 +409,11 @@ impl Vm {
         if self.stack.len() < needed {
             self.stack.resize(needed, Value::HOLE);
         }
-        self.frames.push(Frame {
+        let frame = Frame {
             code,
             pc,
             base: window as u32,
+            end: self.registers_end(needed),
             env,
             callee,
             construct: Value::UNDEFINED,
@@ -420,7 +421,8 @@ impl Vm {
             entry: true,
             setter: false,
             generator: Value::object(generator),
-        });
+        };
+        self.frames.push(frame);
         Ok(())
     }
 }
