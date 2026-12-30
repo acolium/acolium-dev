@@ -33,7 +33,7 @@ impl Compiler<'_> {
         &mut self,
         module: &Module,
         layout: &mut Vec<(Name, ModuleBinding)>,
-    ) -> CResult<CodeTemplate> {
+    ) -> CResult<Box<CodeTemplate>> {
         let body = &module.body;
         // At the top level of a module, function declarations are lexical (ECMA-262 16.2.1.1):
         // no lexically declared name may repeat or be a `var` name too.
@@ -54,7 +54,7 @@ impl Compiler<'_> {
         if let Some((_, pos)) = vars.iter().find(|(name, _)| seen.contains(name)) {
             return Err(Self::redeclaration(*pos));
         }
-        let mut state = Self::new_fn(NameSet::default(), 0, 2, true);
+        let mut state = self.new_fn(NameSet::default(), 0, 2, true);
         state.captures_all = true;
         self.fns.push(state);
         let mut decls = vec![
@@ -98,7 +98,7 @@ impl Compiler<'_> {
         let index = self.templates.len();
         self.templates.push(None);
         let evaluate = self.module_body(module)?;
-        self.templates[index] = Some(Box::new(evaluate));
+        self.templates[index] = Some(evaluate);
         let state = self.f();
         let child = u16::try_from(state.children.len()).map_err(|_| super::too_large(ORIGIN))?;
         state.children.push(index);
@@ -108,11 +108,11 @@ impl Compiler<'_> {
     }
 
     /// The function that evaluates the module body in the module environment.
-    fn module_body(&mut self, module: &Module) -> CResult<CodeTemplate> {
+    fn module_body(&mut self, module: &Module) -> CResult<Box<CodeTemplate>> {
         let body = &module.body;
         let captured = captured_names(&mut self.free_cache, body, &[]);
         let level = self.current_level();
-        let mut state = Self::new_fn(captured, level, 0, true);
+        let mut state = self.new_fn(captured, level, 0, true);
         state.captures_all = body_may_call_eval(&mut self.free_cache, body);
         state.needs_parent_env = true;
         self.fns.push(state);

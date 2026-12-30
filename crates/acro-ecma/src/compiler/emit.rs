@@ -150,11 +150,10 @@ impl Compiler<'_> {
         &mut self,
         body: &[Stmt],
         kind: super::ScriptKind,
-    ) -> CResult<CodeTemplate> {
+    ) -> CResult<Box<CodeTemplate>> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
         let strict = kind == super::ScriptKind::StrictScript || super::has_use_strict(body);
-        let mut state = Self::new_fn(captured, 0, 0, strict);
-        self.reuse_buffers(&mut state);
+        let mut state = self.new_fn(captured, 0, 0, strict);
         state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
@@ -267,8 +266,8 @@ impl Compiler<'_> {
         &mut self,
         body: &[Stmt],
         scope: &super::EvalScope,
-    ) -> CResult<CodeTemplate> {
-        let mut outer = Self::new_fn(super::NameSet::default(), 0, 0, scope.strict);
+    ) -> CResult<Box<CodeTemplate>> {
+        let mut outer = self.new_fn(super::NameSet::default(), 0, 0, scope.strict);
         outer
             .scopes
             .extend(scope.scopes.iter().map(super::Scope::shared));
@@ -283,7 +282,7 @@ impl Compiler<'_> {
         self.with_count = scope.hidden_names;
         let strict = scope.strict || super::has_use_strict(body);
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let mut state = Self::new_fn(captured, scope.level, 0, strict);
+        let mut state = self.new_fn(captured, scope.level, 0, strict);
         state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         state.needs_parent_env = true;
         self.fns.push(state);
@@ -530,9 +529,9 @@ impl Compiler<'_> {
         &mut self,
         function: &FunctionNode,
         name: &str,
-    ) -> CResult<CodeTemplate> {
-        self.fns
-            .push(Self::new_fn(super::NameSet::default(), 0, 0, false));
+    ) -> CResult<Box<CodeTemplate>> {
+        let outer = self.new_fn(super::NameSet::default(), 0, 0, false);
+        self.fns.push(outer);
         // The function takes the place that is kept for the code of the unit.
         self.templates.clear();
         let index = self.function_template(function, false, None)?;
@@ -540,7 +539,7 @@ impl Compiler<'_> {
         let template = self.templates.get_mut(index).and_then(Option::take);
         let mut template = template.ok_or_else(|| syntax("internal compiler error", ORIGIN))?;
         template.name = super::units(name);
-        Ok(*template)
+        Ok(template)
     }
 
     /// Emits the closure of `function`, whose `name` is `name` when it is given.
@@ -1476,8 +1475,7 @@ impl Compiler<'_> {
         if mapped {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
         }
-        let mut state = Self::new_fn(captured, base_level, params, is_strict);
-        self.reuse_buffers(&mut state);
+        let mut state = self.new_fn(captured, base_level, params, is_strict);
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
@@ -1494,7 +1492,7 @@ impl Compiler<'_> {
         }
         self.f().async_generator = function.is_async && function.is_generator;
         self.f().tail_calls = is_strict && !function.is_async && !function.is_generator && !derived;
-        let mut decls = Vec::new();
+        let mut decls = core::mem::take(&mut self.spare_decls);
         if !function.is_arrow {
             let (needs_home, needs_function, needs_new_target) =
                 needs_implicit_bindings(&mut self.free_cache, function);
@@ -1859,7 +1857,7 @@ impl Compiler<'_> {
             template.name = super::units(name);
         }
         if let Some(slot) = self.templates.get_mut(index) {
-            *slot = Some(Box::new(template));
+            *slot = Some(template);
         }
         Ok(index)
     }

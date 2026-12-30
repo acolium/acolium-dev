@@ -250,10 +250,15 @@ fn annex_b_stmt(stmt: &Stmt, lexical: &mut Vec<Name>, out: &mut Vec<Rc<FunctionN
 
 pub(crate) fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     let mut out = Vec::new();
+    add_lexical_names(stmts, &mut out);
+    out
+}
+
+fn add_lexical_names(stmts: &[Stmt], out: &mut Vec<Name>) {
     for stmt in stmts {
         match stmt {
             Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) => {
-                declarators.iter().for_each(|d| d.names(&mut out));
+                declarators.iter().for_each(|d| d.names(out));
             }
             Stmt::Function(function) => {
                 if let Some(name) = &function.name {
@@ -263,7 +268,6 @@ pub(crate) fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
             _ => {}
         }
     }
-    out
 }
 
 /// Temporary binding lookup for free-name analysis. Most lexical blocks have only a few
@@ -607,16 +611,16 @@ fn units(name: &str) -> Rc<[u16]> {
     name.encode_utf16().collect::<Vec<u16>>().into()
 }
 
-/// The names that `function` binds. Those that are only there if it needs them are left out
-/// without `with_implicit`.
-fn function_scope_names(function: &FunctionNode, with_implicit: bool) -> Vec<Name> {
+/// Fills `names` with the names that `function` binds. Those that are only there if it needs them
+/// are left out without `with_implicit`.
+fn function_scope_names(function: &FunctionNode, with_implicit: bool, names: &mut Vec<Name>) {
     // Room for the parameters, the implicit names and that of the function.
-    let mut names: Vec<Name> = Vec::with_capacity(function.params.len() + 6);
+    names.reserve(function.params.len() + 6);
     names.extend(function.params.iter().map(|(n, _)| Rc::clone(n)));
     let mut vars = Vec::new();
     collect_var_names(&function.body.borrow(), &mut vars);
     names.extend(vars.into_iter().map(|(name, _)| name));
-    names.extend(lexical_names(&function.body.borrow()));
+    add_lexical_names(&function.body.borrow(), names);
     if !function.is_arrow {
         let count = if with_implicit { 5 } else { 1 };
         IMPLICIT_NAMES.with(|implicit| names.extend_from_slice(&implicit[..count]));
@@ -626,7 +630,6 @@ fn function_scope_names(function: &FunctionNode, with_implicit: bool) -> Vec<Nam
             names.push(Rc::clone(name));
         }
     }
-    names
 }
 
 /// Whether a non-arrow function refers to its implicit `arguments` object. A parameter, function
@@ -634,6 +637,11 @@ fn function_scope_names(function: &FunctionNode, with_implicit: bool) -> Vec<Nam
 /// that name does not, and starts with the object as its value (ECMA-262 10.2.11 steps 15-18).
 fn needs_arguments_object(cache: &mut NameCache, function: &FunctionNode) -> bool {
     if function.is_arrow {
+        return false;
+    }
+    // A direct eval may name the arguments object.
+    let names = function_names(cache, function);
+    if !(names.arguments || names.free.contains(EVAL) || names.free.contains(BOUND_EVAL_CALL)) {
         return false;
     }
     let mut declared: Vec<Name> = function
@@ -651,12 +659,7 @@ fn needs_arguments_object(cache: &mut NameCache, function: &FunctionNode) -> boo
     if !emit::has_separate_body_scope(function) {
         declared.extend(lexical_names(&function.body.borrow()));
     }
-    if declared.iter().any(|name| &**name == ARGUMENTS) {
-        return false;
-    }
-    let names = function_names(cache, function);
-    // A direct eval may name the arguments object.
-    names.arguments || names.free.contains(EVAL) || names.free.contains(BOUND_EVAL_CALL)
+    !declared.iter().any(|name| &**name == ARGUMENTS)
 }
 
 /// Which hidden bindings a non-arrow function references, directly or from nested arrows: those
@@ -698,6 +701,8 @@ struct NameCache {
     functions: FastMap<usize, FunctionNames>,
     /// What the many functions without free names share.
     none: Rc<NameSet>,
+    /// Empty lists of functions that are analyzed, for the next ones: as many as were nested.
+    spare: Vec<(Vec<BoundScope>, Vec<Name>)>,
 }
 
 /// Names a function references that are not bound inside it.
@@ -711,14 +716,16 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         return names.clone();
     }
     // Without the implicit bindings in scope, the walk finds the references to them.
-    let mut scope = function_scope_names(function, false);
+    let (mut scopes, mut scope) = cache.spare.pop().unwrap_or_default();
+    function_scope_names(function, false, &mut scope);
     if !function.is_arrow {
         scope.retain(|name| !matches!(&**name, ARGUMENTS | HOME | FUNCTION | NEW_TARGET));
     }
     let body = function.body.borrow();
+    scopes.push(BoundScope::new(scope));
     let mut analyzer = FreeNames {
         cache: &mut *cache,
-        scopes: vec![BoundScope::new(scope)],
+        scopes,
         free: NameSet::default(),
         skip_nested: false,
         nests: false,
@@ -733,6 +740,11 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
     }
     let nests = analyzer.nests;
     let mut free = analyzer.free;
+    let mut scopes = analyzer.scopes;
+    if let Some(mut scope) = scopes.pop() {
+        scope.names.clear();
+        cache.spare.push((scopes, scope.names));
+    }
     let mut implicit = |name: &str| !function.is_arrow && !free.is_empty() && free.remove(name);
     let names = FunctionNames {
         arguments: implicit(ARGUMENTS),
@@ -766,10 +778,12 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
     if !may_call_eval(cache, function) {
         return false;
     }
+    let mut names = Vec::new();
+    function_scope_names(function, true, &mut names);
     let body = function.body.borrow();
     let mut analyzer = FreeNames {
         cache,
-        scopes: vec![BoundScope::new(function_scope_names(function, true))],
+        scopes: vec![BoundScope::new(names)],
         free: NameSet::default(),
         skip_nested: true,
         nests: false,
@@ -1179,6 +1193,7 @@ impl OwnName {
     }
 }
 
+#[derive(Default)]
 struct FnState {
     /// Whether code reads `this`, or an environment holds it.
     reads_this: bool,
@@ -1262,6 +1277,124 @@ struct FnState {
     fields_hoisted: bool,
     /// How many `try` blocks with a `catch` enclose the code being compiled.
     try_depth: u32,
+}
+
+impl FnState {
+    /// Makes the state of a compiled function that of a new one, with its buffers. It names every
+    /// field, so that a new one is not forgotten.
+    fn reset(&mut self) {
+        let Self {
+            reads_this,
+            needs_parent_env,
+            arguments_reg,
+            own_name,
+            reads_own_arguments,
+            rest_reg,
+            home_reg,
+            new_target_reg,
+            derived,
+            derived_return,
+            derived_return_jumps,
+            async_generator,
+            templates,
+            instrs,
+            notes,
+            constants,
+            number_constants,
+            string_constants,
+            names,
+            name_index,
+            children,
+            handlers,
+            ic_count,
+            next_reg,
+            max_reg,
+            scopes,
+            captured,
+            captures_all,
+            base_level,
+            open_envs,
+            jumps,
+            pending_labels,
+            completion,
+            globals,
+            is_strict,
+            finallies,
+            using_scopes,
+            var_scope,
+            annex_b_scopes,
+            eval_var_scopes,
+            eval_vars,
+            eval_scopes,
+            strict_ranges,
+            switches,
+            in_parameters,
+            tail_calls,
+            fields_hoisted,
+            try_depth,
+        } = self;
+        derived_return_jumps.clear();
+        templates.clear();
+        instrs.clear();
+        notes.clear();
+        constants.clear();
+        number_constants.clear();
+        string_constants.clear();
+        names.clear();
+        name_index.clear();
+        children.clear();
+        handlers.clear();
+        scopes.clear();
+        captured.clear();
+        jumps.clear();
+        pending_labels.clear();
+        globals.clear();
+        finallies.clear();
+        using_scopes.clear();
+        eval_scopes.clear();
+        strict_ranges.clear();
+        switches.clear();
+        *arguments_reg = None;
+        *own_name = None;
+        *rest_reg = None;
+        *home_reg = None;
+        *new_target_reg = None;
+        *derived_return = None;
+        *completion = None;
+        *var_scope = None;
+        *eval_var_scopes = None;
+        *eval_vars = None;
+        *in_parameters = None;
+        *reads_this = false;
+        *needs_parent_env = false;
+        *reads_own_arguments = false;
+        *derived = false;
+        *async_generator = false;
+        *captures_all = false;
+        *is_strict = false;
+        *tail_calls = false;
+        *fields_hoisted = false;
+        *ic_count = 0;
+        *next_reg = 0;
+        *max_reg = 0;
+        *base_level = 0;
+        *open_envs = 0;
+        *annex_b_scopes = 0;
+        *try_depth = 0;
+    }
+
+    fn is_small(&self) -> bool {
+        let capacities = [
+            self.instrs.capacity(),
+            self.scopes.capacity(),
+            self.notes.capacity(),
+            self.names.capacity(),
+            self.name_index.capacity(),
+            self.constants.capacity(),
+            self.children.capacity(),
+        ];
+        capacities.iter().all(|&capacity| capacity <= SPARE_ENTRIES)
+    }
 }
 
 /// What the code of a direct eval sees: the bindings in scope at the call, recorded when the
@@ -1411,15 +1544,23 @@ pub struct Compiler<'a> {
     /// Each in a box, so that a unit of many functions needs no large blocks and gives the memory
     /// of each function back when it is installed.
     templates: Vec<Option<Box<CodeTemplate>>>,
-    fns: Vec<FnState>,
-    /// Empty buffers of functions that are compiled, for the next ones: as many as were nested.
-    spare: Vec<FnBuffers>,
+    /// The states of the functions being compiled, outermost first. A state is large, so each is in
+    /// a box that does not move.
+    #[allow(clippy::vec_box)]
+    fns: Vec<Box<FnState>>,
+    /// The states of functions that are compiled, for the next ones: as many as were nested.
+    #[allow(clippy::vec_box)]
+    spare: Vec<Box<FnState>>,
     /// A buffer for the table of positions of a function.
     table_buffer: Vec<u8>,
     lines: crate::positions::Lines,
     /// The bindings of the last scope, of which there are none.
     spare_bindings: Vec<Binding>,
-    /// Whether to leave these and `fns` in [`SPARE_BUFFERS`].
+    /// The list of declarations of the last function, of which there are none.
+    spare_decls: Vec<Decl>,
+    /// The name of the functions without one.
+    no_name: Rc<[u16]>,
+    /// Whether to leave the buffers in [`SPARE_BUFFERS`].
     leaves_buffers: bool,
     /// The `with` statements around the code being compiled, outermost first.
     with_scopes: Vec<WithScope>,
@@ -1433,47 +1574,16 @@ pub struct Compiler<'a> {
     stack: StackGuard,
 }
 
-/// The buffers of a function that is compiled whose contents are copied out of them.
-#[derive(Default)]
-struct FnBuffers {
-    instrs: Vec<Instr>,
-    scopes: Vec<Scope>,
-    notes: Vec<(u32, u32)>,
-    names: Vec<Atom>,
-    children: Vec<usize>,
-}
-
 /// The empty buffers that the code of an `eval` or a `new Function` leaves to the next unit of its
 /// thread, if they are small. The records of functions are large, and to allocate them anew takes
 /// long. A script leaves none, as others may never follow.
 #[derive(Default)]
 struct SpareBuffers {
-    fns: Vec<FnState>,
-    functions: Vec<FnBuffers>,
+    #[allow(clippy::vec_box)]
+    functions: Vec<Box<FnState>>,
     lines: Vec<u32>,
     table: Vec<u8>,
     bindings: Vec<Binding>,
-}
-
-impl FnBuffers {
-    fn clear(&mut self) {
-        self.instrs.clear();
-        self.scopes.clear();
-        self.notes.clear();
-        self.names.clear();
-        self.children.clear();
-    }
-
-    fn is_small(&self) -> bool {
-        let capacities = [
-            self.instrs.capacity(),
-            self.scopes.capacity(),
-            self.notes.capacity(),
-            self.names.capacity(),
-            self.children.capacity(),
-        ];
-        capacities.iter().all(|&capacity| capacity <= SPARE_ENTRIES)
-    }
 }
 
 thread_local! {
@@ -1632,7 +1742,7 @@ fn compile_unit(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     source: &str,
-    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
+    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<Box<CodeTemplate>>,
 ) -> Result<Templates, CompileError> {
     let known = atoms.begin_unit();
     let result = compile_templates(
@@ -1656,12 +1766,10 @@ fn compile_templates(
     cancellation: Cancellation,
     global_names: &GlobalNames,
     source: &str,
-    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
+    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<Box<CodeTemplate>>,
 ) -> Result<Templates, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
-    let mut spare = SPARE_BUFFERS.take();
-    // Most code nests functions no deeper.
-    spare.fns.reserve_exact(2);
+    let spare = SPARE_BUFFERS.take();
     let mut compiler = Compiler {
         atoms,
         global_names,
@@ -1672,11 +1780,13 @@ fn compile_templates(
         poll_countdown: POLL_INTERVAL,
         interrupted: None,
         templates: vec![None],
-        fns: spare.fns,
+        fns: Vec::new(),
         spare: spare.functions,
         table_buffer: spare.table,
         lines: crate::positions::Lines::new(source, spare.lines),
         spare_bindings: spare.bindings,
+        spare_decls: Vec::new(),
+        no_name: Rc::from([]),
         leaves_buffers: false,
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
@@ -1694,7 +1804,7 @@ fn compile_templates(
         Err(_) if compiler.out_of_memory => return Err(CompileError::OutOfMemory),
         Err(error) => return Err(CompileError::Source(error)),
     };
-    compiler.templates[0] = Some(Box::new(script));
+    compiler.templates[0] = Some(script);
     fn keep<T>(mut buffer: Vec<T>, most: usize) -> Vec<T> {
         buffer.clear();
         if buffer.capacity() > most {
@@ -1704,10 +1814,9 @@ fn compile_templates(
     }
     if compiler.leaves_buffers {
         SPARE_BUFFERS.set(SpareBuffers {
-            fns: keep(compiler.fns, SPARE_FNS),
             functions: {
                 compiler.spare.truncate(SPARE_FNS);
-                compiler.spare.retain(FnBuffers::is_small);
+                compiler.spare.retain(|state| state.is_small());
                 compiler.spare
             },
             lines: keep(compiler.lines.0, SPARE_ENTRIES),
@@ -1737,60 +1846,23 @@ impl Compiler<'_> {
         self.fns.last_mut().expect("compiler function state")
     }
 
-    fn new_fn(captured: NameSet, base_level: u32, params: u16, is_strict: bool) -> FnState {
+    /// The state of a new function, which takes the buffers of one that is compiled.
+    fn new_fn(
+        &mut self,
+        captured: NameSet,
+        base_level: u32,
+        params: u16,
+        is_strict: bool,
+    ) -> Box<FnState> {
+        let mut state = self.spare.pop().unwrap_or_default();
         // Every function frame has a `this` slot before its parameters. Callers check that
         // `params` leaves space for it before constructing this state.
-        let first_local = params + 1;
-        FnState {
-            needs_parent_env: false,
-            reads_this: false,
-            arguments_reg: None,
-            own_name: None,
-            reads_own_arguments: false,
-            rest_reg: None,
-            home_reg: None,
-            new_target_reg: None,
-            derived: false,
-            derived_return: None,
-            derived_return_jumps: Vec::new(),
-            async_generator: false,
-            templates: Vec::new(),
-            instrs: Vec::new(),
-            notes: Vec::new(),
-            constants: Vec::new(),
-            number_constants: FastMap::default(),
-            string_constants: FastMap::default(),
-            names: Vec::new(),
-            name_index: FastMap::default(),
-            children: Vec::new(),
-            handlers: Vec::new(),
-            ic_count: 0,
-            next_reg: first_local,
-            max_reg: first_local,
-            scopes: Vec::new(),
-            captured,
-            captures_all: false,
-            base_level,
-            open_envs: 0,
-            jumps: Vec::new(),
-            pending_labels: Vec::new(),
-            completion: None,
-            globals: Vec::new(),
-            is_strict,
-            finallies: Vec::new(),
-            using_scopes: Vec::new(),
-            var_scope: None,
-            annex_b_scopes: 0,
-            eval_var_scopes: None,
-            eval_vars: None,
-            eval_scopes: Vec::new(),
-            strict_ranges: Vec::new(),
-            switches: Vec::new(),
-            in_parameters: None,
-            tail_calls: false,
-            try_depth: 0,
-            fields_hoisted: false,
-        }
+        state.next_reg = params + 1;
+        state.max_reg = params + 1;
+        state.captured = captured;
+        state.base_level = base_level;
+        state.is_strict = is_strict;
+        state
     }
 
     fn finish_fn(
@@ -1799,7 +1871,7 @@ impl Compiler<'_> {
         is_arrow: bool,
         is_generator: bool,
         is_async: bool,
-    ) -> CodeTemplate {
+    ) -> Box<CodeTemplate> {
         let mut state = self.fns.pop().expect("compiler function state");
         crate::bytecode::fuse_load_store(&mut state.instrs);
         if state.reads_own_arguments && state.arguments_reg.is_none() {
@@ -1815,9 +1887,9 @@ impl Compiler<'_> {
             && state.switches.is_empty();
         let extra = (!plain).then(|| {
             Box::new(crate::bytecode::CodeExtra {
-                eval_scopes: state.eval_scopes.into(),
-                strict_ranges: state.strict_ranges.into(),
-                switches: state.switches.into(),
+                eval_scopes: core::mem::take(&mut state.eval_scopes).into(),
+                strict_ranges: core::mem::take(&mut state.strict_ranges).into(),
+                switches: core::mem::take(&mut state.switches).into(),
             })
         });
         let positions =
@@ -1831,30 +1903,19 @@ impl Compiler<'_> {
         };
         let names = Box::from(state.names.as_slice());
         let children = Box::from(state.children.as_slice());
-        if !is_long {
-            let mut buffers = FnBuffers {
-                instrs: state.instrs,
-                scopes: state.scopes,
-                notes: state.notes,
-                names: state.names,
-                children: state.children,
-            };
-            buffers.clear();
-            self.spare.push(buffers);
-        }
-        CodeTemplate {
+        let template = Box::new(CodeTemplate {
             instrs,
-            constants: state.constants.into(),
+            constants: state.constants.drain(..).collect(),
             names,
             children,
-            handlers: state.handlers.into(),
+            handlers: Box::from(state.handlers.as_slice()),
             frame_size: state.max_reg,
             param_count,
             arguments_reg: state.arguments_reg,
             rest_reg: state.rest_reg,
             home_reg: state.home_reg,
             new_target_reg: state.new_target_reg,
-            templates: state.templates.into(),
+            templates: core::mem::take(&mut state.templates).into(),
             ic_count: state.ic_count,
             is_arrow,
             is_method: false,
@@ -1867,28 +1928,25 @@ impl Compiler<'_> {
             needs_parent_env: state.needs_parent_env,
             reads_this: state.reads_this,
             length: 0,
-            name: std::rc::Rc::from(Vec::new()),
+            name: Rc::clone(&self.no_name),
             declared: (!state.globals.is_empty()).then(|| {
                 Box::new(crate::bytecode::GlobalDeclarations {
-                    globals: state.globals,
+                    globals: core::mem::take(&mut state.globals),
                     ..Default::default()
                 })
             }),
             extra,
             source: None,
             positions,
+        });
+        if !is_long {
+            if let Some(scope) = state.scopes.pop() {
+                self.recycle(scope);
+            }
+            state.reset();
+            self.spare.push(state);
         }
-    }
-
-    /// Gives a new function the buffers of one that is compiled.
-    fn reuse_buffers(&mut self, state: &mut FnState) {
-        if let Some(buffers) = self.spare.pop() {
-            state.instrs = buffers.instrs;
-            state.scopes = buffers.scopes;
-            state.notes = buffers.notes;
-            state.names = buffers.names;
-            state.children = buffers.children;
-        }
+        template
     }
 
     /// Notes that the instructions from here on come from `pos`.
@@ -2130,13 +2188,13 @@ impl Compiler<'_> {
     }
 
     /// Opens a scope declaring `bindings`, placing captured names in a new environment.
-    fn open_scope(&mut self, bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
+    fn open_scope(&mut self, mut bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
         let reg_start = self.f().next_reg;
         let mut scope = Scope::new(reg_start);
         scope.bindings.own = core::mem::take(&mut self.spare_bindings);
         let level = self.current_level() + 1;
         let mut copies: Vec<(Source, u16)> = Vec::new();
-        for decl in bindings {
+        for decl in bindings.drain(..) {
             self.poll(decl.pos)?;
             if let Some(existing) = scope.find(&decl.name) {
                 let var_like = |kind| {
@@ -2179,6 +2237,9 @@ impl Compiler<'_> {
                     decl.initialized_at
                 },
             });
+        }
+        if bindings.capacity() <= SPARE_ENTRIES {
+            self.spare_decls = bindings;
         }
         if scope.env_size > 0 {
             self.emit(Instr::PushEnv(scope.env_size));
@@ -2243,6 +2304,11 @@ impl Compiler<'_> {
             self.f().open_envs -= 1;
         }
         self.release(scope.reg_start);
+        self.recycle(scope);
+    }
+
+    /// Leaves the list of a closed scope to the next one.
+    fn recycle(&mut self, scope: Scope) {
         let mut bindings = scope.bindings.own;
         if bindings.len() <= SCOPE_INDEX_THRESHOLD {
             bindings.clear();
