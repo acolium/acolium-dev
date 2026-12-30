@@ -186,22 +186,31 @@ pub fn utc_string(time: f64) -> String {
 #[must_use]
 pub fn iso_string(time: f64) -> String {
     let f = fields(time);
-    let year = if (0.0..=9999.0).contains(&f.year) {
-        format!("{:04}", f.year as i64)
-    } else if f.year < 0.0 {
-        format!("-{:06}", -f.year as i64)
+    let mut text = String::with_capacity("+275760-09-13T00:00:00.000Z".len());
+    let year_digits = if (0.0..=9999.0).contains(&f.year) {
+        4
     } else {
-        format!("+{:06}", f.year as i64)
+        text.push(if f.year < 0.0 { '-' } else { '+' });
+        6
     };
-    format!(
-        "{year}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        f.month as i64 + 1,
-        f.date as i64,
-        f.hours as i64,
-        f.minutes as i64,
-        f.seconds as i64,
-        f.milliseconds as i64
-    )
+    push_digits(&mut text, f.year.abs(), year_digits, '-');
+    push_digits(&mut text, f.month + 1.0, 2, '-');
+    push_digits(&mut text, f.date, 2, 'T');
+    push_digits(&mut text, f.hours, 2, ':');
+    push_digits(&mut text, f.minutes, 2, ':');
+    push_digits(&mut text, f.seconds, 2, '.');
+    push_digits(&mut text, f.milliseconds, 3, 'Z');
+    text
+}
+
+/// Adds the last `count` digits of a whole number, and `end` after them.
+fn push_digits(text: &mut String, number: f64, count: u32, end: char) {
+    let number = number as u32;
+    for place in (0..count).rev() {
+        let digit = number / 10_u32.pow(place) % 10;
+        text.push(char::from(b'0' + digit as u8));
+    }
+    text.push(end);
 }
 
 /// Date.parse: the ISO format, or the strings Date.prototype.toString and toUTCString produce.

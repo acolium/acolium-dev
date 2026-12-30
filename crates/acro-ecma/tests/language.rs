@@ -2705,6 +2705,12 @@ fn date_objects_and_their_methods() {
         "1999-12-31T23:00:00.000Z"
     );
     assert_eq!(
+        text(
+            "[8.64e15, -8.64e15, Date.UTC(-1, 0), Date.UTC(10000, 11, 31), -62167219200000].map((time) => new Date(time).toISOString()).join()"
+        ),
+        "+275760-09-13T00:00:00.000Z,-271821-04-20T00:00:00.000Z,-000001-01-01T00:00:00.000Z,+010000-12-31T00:00:00.000Z,0000-01-01T00:00:00.000Z"
+    );
+    assert_eq!(
         text("new Date(-1).toISOString()"),
         "1969-12-31T23:59:59.999Z"
     );
