@@ -2,7 +2,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use acro_ecma::{Completion, HostError, HostHandle, HostValue, Limits, Runtime};
+use acro_ecma::{Completion, EvalError, HostError, HostHandle, HostValue, Limits, Runtime};
 
 #[test]
 fn script_calls_host_functions_with_converted_arguments() {
@@ -185,4 +185,52 @@ fn released_and_foreign_handles_never_reach_other_values() {
     assert_eq!(a.call_handle(new, &[]), Ok(Completion::Number(22.0)));
     a.release_handle(new);
     assert!(a.call_handle(new, &[]).is_err());
+}
+
+#[test]
+fn a_shared_function_can_be_called_while_it_runs() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let counted = Rc::clone(&calls);
+    let function = runtime
+        .keep_shared_host_function(move |call| {
+            counted.set(counted.get() + 1);
+            Ok(HostValue::Number(call.number(0)? + 1.0))
+        })
+        .expect("keeps");
+    let global = runtime.keep_global().expect("keeps");
+    runtime
+        .set_property(global, "next", &HostValue::Handle(function))
+        .expect("sets");
+    let result = runtime.eval("next({ valueOf() { return next(40); } })");
+    assert_eq!(result, Ok(Completion::Number(42.0)));
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn a_host_function_throws_a_plain_error() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime
+        .define_host_function("fail", |_| Err(HostError::error("no")))
+        .expect("defines");
+    let result = runtime.eval(
+        "try { fail(); } catch (error) { `${error}|${Object.getPrototypeOf(error) === Error.prototype}|${Error.isError(error)}`; }",
+    );
+    assert_eq!(result, Ok(Completion::String("Error: no|true|true".into())));
+}
+
+#[test]
+fn a_tick_budget_can_be_set_for_each_entry() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let turns = "let sum = 0; for (let i = 0; i < 10000; i++) sum += i; sum";
+    runtime.set_tick_budget(100);
+    assert!(matches!(
+        runtime.eval(&format!("{{ {turns} }}")),
+        Err(EvalError::Interrupted(_))
+    ));
+    runtime.set_tick_budget(1 << 20);
+    assert_eq!(
+        runtime.eval(&format!("{{ {turns} }}")),
+        Ok(Completion::Number(49_995_000.0))
+    );
 }

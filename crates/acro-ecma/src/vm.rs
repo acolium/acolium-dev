@@ -424,6 +424,7 @@ impl Realm {
 
 #[derive(Clone, Copy, Debug)]
 pub enum ErrorKind {
+    Error,
     Type,
     Range,
     Reference,
@@ -512,7 +513,7 @@ pub struct Vm {
     /// The shared data blocks this runtime's SharedArrayBuffers use, each with the bytes it
     /// charged to the heap; `Kind::ArrayBuffer::block` indexes it.
     /// The bodies of host functions, by the index their function objects carry.
-    pub(crate) host_functions: Vec<Rc<std::cell::RefCell<crate::host::HostFunction>>>,
+    pub(crate) host_functions: Vec<crate::host::HostBody>,
     /// The values the host keeps (`HostHandle`); collector roots.
     pub(crate) host_handles: Vec<Option<Value>>,
     /// The use of each `host_handles` slot, which a release advances; `u32::MAX` retires it.
@@ -2353,6 +2354,7 @@ impl Vm {
     #[inline(never)]
     pub fn throw_error(&mut self, kind: ErrorKind, message: &str) -> Exn {
         let proto = match kind {
+            ErrorKind::Error => self.realm.error_proto,
             ErrorKind::Type => self.realm.type_error_proto,
             ErrorKind::Range => self.realm.range_error_proto,
             ErrorKind::Reference => self.realm.reference_error_proto,

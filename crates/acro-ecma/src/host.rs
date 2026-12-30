@@ -61,21 +61,27 @@ pub(crate) fn new_runtime_id() -> u32 {
 }
 
 /// Why a host function did not return a value: a script exception that one of the
-/// [`HostCall`] methods raised, which goes on unwinding, or a TypeError the host raises.
+/// [`HostCall`] methods raised, which goes on unwinding, or an error the host raises.
 #[derive(Debug)]
 pub struct HostError(HostErrorKind);
 
 #[derive(Debug)]
 enum HostErrorKind {
     Engine(Exn),
-    TypeError(String),
+    Thrown(ErrorKind, String),
 }
 
 impl HostError {
     /// A TypeError with `message`, thrown to the caller.
     #[must_use]
     pub fn type_error(message: &str) -> Self {
-        Self(HostErrorKind::TypeError(message.to_owned()))
+        Self(HostErrorKind::Thrown(ErrorKind::Type, message.to_owned()))
+    }
+
+    /// An Error with `message`, thrown to the caller.
+    #[must_use]
+    pub fn error(message: &str) -> Self {
+        Self(HostErrorKind::Thrown(ErrorKind::Error, message.to_owned()))
     }
 }
 
@@ -87,6 +93,28 @@ impl From<Exn> for HostError {
 
 /// The body of a host function.
 pub type HostFunction = Box<dyn FnMut(&mut HostCall<'_>) -> Result<HostValue, HostError>>;
+
+/// A host function that can be called again while it runs, by script that it calls.
+pub(crate) type SharedHostFunction = Rc<dyn Fn(&mut HostCall<'_>) -> Result<HostValue, HostError>>;
+
+/// How the engine holds a host function.
+#[derive(Clone)]
+pub(crate) enum HostBody {
+    Exclusive(Rc<RefCell<HostFunction>>),
+    Shared(SharedHostFunction),
+}
+
+impl HostBody {
+    pub(crate) fn exclusive(function: HostFunction) -> Self {
+        Self::Exclusive(Rc::new(RefCell::new(function)))
+    }
+
+    pub(crate) fn shared(
+        function: impl Fn(&mut HostCall<'_>) -> Result<HostValue, HostError> + 'static,
+    ) -> Self {
+        Self::Shared(Rc::new(function))
+    }
+}
 
 /// One call of a host function: its arguments, and what the host may do with them.
 pub struct HostCall<'a> {
@@ -197,19 +225,19 @@ impl Vm {
         name: &str,
         function: HostFunction,
     ) -> VmResult<()> {
-        let value = self.new_host_function(function)?;
+        let value = self.new_host_function(HostBody::exclusive(function))?;
         self.define_host_property(self.realm.global, name, value, false)
     }
 
     /// A function that calls `function`, which stays until the runtime ends.
-    pub(crate) fn new_host_function(&mut self, function: HostFunction) -> VmResult<Value> {
+    pub(crate) fn new_host_function(&mut self, function: HostBody) -> VmResult<Value> {
         let index = u32::try_from(self.host_functions.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_functions
             .try_reserve(1)
             .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let bound = [Value::number(f64::from(index))];
         let value = self.bound_native(Native::HostFunction, Value::UNDEFINED, &bound)?;
-        self.host_functions.push(Rc::new(RefCell::new(function)));
+        self.host_functions.push(function);
         Ok(value)
     }
 
@@ -451,20 +479,20 @@ pub(crate) fn call(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         .get(index)
         .cloned()
         .ok_or(Exn(&Failure::Internal("unknown host function")))?;
-    let Ok(mut body) = function.try_borrow_mut() else {
-        return Err(vm.throw_error(ErrorKind::Type, "host function called re-entrantly"));
-    };
     let mut call = HostCall {
         vm,
         args: args.get(1..).unwrap_or_default(),
     };
-    let result = body(&mut call);
-    drop(body);
+    let result = match &function {
+        HostBody::Shared(body) => body(&mut call),
+        HostBody::Exclusive(body) => match body.try_borrow_mut() {
+            Ok(mut body) => body(&mut call),
+            Err(_) => Err(HostError::type_error("host function called re-entrantly")),
+        },
+    };
     match result {
         Ok(value) => vm.host_value_to_script(&value),
         Err(HostError(HostErrorKind::Engine(error))) => Err(error),
-        Err(HostError(HostErrorKind::TypeError(message))) => {
-            Err(vm.throw_error(ErrorKind::Type, &message))
-        }
+        Err(HostError(HostErrorKind::Thrown(kind, message))) => Err(vm.throw_error(kind, &message)),
     }
 }

@@ -401,6 +401,12 @@ impl Runtime {
         self.vm.deadline = deadline;
     }
 
+    /// Allows `ticks` for each evaluation, call or job from now on, instead of
+    /// [`Limits::tick_budget`].
+    pub fn set_tick_budget(&mut self, ticks: u64) {
+        self.vm.limits.tick_budget = ticks;
+    }
+
     #[must_use]
     pub fn heap_stats(&self) -> HeapStats {
         self.vm.heap.stats()
@@ -758,7 +764,19 @@ impl Runtime {
         &mut self,
         function: impl FnMut(&mut HostCall<'_>) -> Result<HostValue, HostError> + 'static,
     ) -> Result<HostHandle, EvalError> {
-        let result = self.vm.new_host_function(Box::new(function));
+        let body = host::HostBody::exclusive(Box::new(function));
+        let result = self.vm.new_host_function(body);
+        self.kept(result)
+    }
+
+    /// As [`Runtime::keep_host_function`], for a function that can be called again while it runs:
+    /// the conversion of an argument can run script that does so.
+    pub fn keep_shared_host_function(
+        &mut self,
+        function: impl Fn(&mut HostCall<'_>) -> Result<HostValue, HostError> + 'static,
+    ) -> Result<HostHandle, EvalError> {
+        let body = host::HostBody::shared(function);
+        let result = self.vm.new_host_function(body);
         self.kept(result)
     }
 
