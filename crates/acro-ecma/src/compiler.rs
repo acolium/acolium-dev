@@ -1569,6 +1569,30 @@ pub fn compile_script(
     )
 }
 
+/// Compiles `function` alone, as a function of the global environment that is named `name`.
+/// Template 0 is the function.
+pub(crate) fn compile_function(
+    function: &FunctionNode,
+    name: &str,
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+    cancellation: Cancellation,
+    global_names: &GlobalNames,
+    source: &str,
+) -> Result<Templates, CompileError> {
+    compile_unit(
+        atoms,
+        available_bytes,
+        cancellation,
+        global_names,
+        source,
+        |compiler| {
+            compiler.leaves_buffers = true;
+            compiler.global_function(function, name)
+        },
+    )
+}
+
 /// Compiles the code of a direct eval, which runs in the scope that `scope` records.
 pub(crate) fn compile_direct_eval(
     body: &[Stmt],

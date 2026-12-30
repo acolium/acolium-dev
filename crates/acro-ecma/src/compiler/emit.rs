@@ -515,6 +515,24 @@ impl Compiler<'_> {
         self.function_closure_named(function, is_class_constructor, derived, None)
     }
 
+    /// The code of a function that nothing but the global environment is around.
+    pub(super) fn global_function(
+        &mut self,
+        function: &FunctionNode,
+        name: &str,
+    ) -> CResult<CodeTemplate> {
+        self.fns
+            .push(Self::new_fn(super::NameSet::default(), 0, 0, false));
+        // The function takes the place that is kept for the code of the unit.
+        self.templates.clear();
+        let index = self.function_template(function, false, None)?;
+        self.fns.pop();
+        let template = self.templates.get_mut(index).and_then(Option::take);
+        let mut template = template.ok_or_else(|| syntax("internal compiler error", ORIGIN))?;
+        template.name = super::units(name);
+        Ok(*template)
+    }
+
     /// Emits the closure of `function`, whose `name` is `name` when it is given.
     fn function_closure_named(
         &mut self,

@@ -3429,6 +3429,75 @@ impl Vm {
         Ok(value)
     }
 
+    /// A closure of the code at `code_index` in the environment `env`, or in the current one.
+    #[inline(never)]
+    pub(crate) fn make_closure(&mut self, code_index: u32, env: Option<u32>) -> VmResult<Value> {
+        let code = self
+            .codes
+            .get(code_index as usize)
+            .ok_or(Exn(&Failure::Internal("bad child code")))?;
+        let proto = if code.is_generator && code.is_async {
+            self.realm.async_generator_function_proto
+        } else if code.is_generator {
+            self.realm.generator_function_proto
+        } else if code.is_async {
+            self.realm.async_function_proto
+        } else {
+            self.realm.function_proto
+        };
+        let proto = Value::object(proto);
+        let length = Value::number(f64::from(code.length));
+        // Most callbacks in compiled UI bundles do not read any enclosing binding. Retaining
+        // their creation environment pins objects used by unrelated sibling closures. The
+        // compiler has conservatively marked transitive outer references, including through
+        // nested functions/with.
+        let env = match env {
+            Some(env) => env,
+            None if code.needs_parent_env => self.current_env(),
+            None => NO_OBJECT,
+        };
+        // The name is a rooted value of the code after its first closure.
+        let cached = *self
+            .name_values
+            .get(code_index as usize)
+            .ok_or(Exn(&Failure::Internal("missing code name cache")))?;
+        let name = if !cached.is_undefined() {
+            cached
+        } else {
+            let name = Rc::clone(&code.name);
+            let name = if name.is_empty() {
+                self.intern_value("")?
+            } else {
+                self.alloc_string_value(JsStr::from_units(&name))?
+            };
+            self.name_values[code_index as usize] = name;
+            name
+        };
+        // All ordinary script functions have own configurable length/name properties. Reuse
+        // the first closure's immutable shape after initialization, avoiding two
+        // shape-transition lookups on every subsequent closure.
+        if let Some(shape) = self.closure_shape {
+            let closure = self
+                .heap
+                .alloc_closure_with_shape(proto, code_index, env, shape, length, name)?;
+            return Ok(Value::object(closure));
+        }
+        let kind = Kind::Closure {
+            code: code_index,
+            env,
+        };
+        let closure = self.heap.alloc_object(proto, kind)?;
+        for (key, value) in [
+            (crate::heap::names::LENGTH, length),
+            (crate::heap::names::NAME, name),
+        ] {
+            self.heap
+                .add_property_with(closure, key, value, crate::heap::ATTR_CONFIGURABLE)?;
+        }
+        self.closure_shape = Some(self.heap.object(closure)?.shape);
+        Ok(Value::object(closure))
+    }
+
     /// Runs a fresh top-level script frame.
     pub fn run_script(&mut self, code_index: u32) -> VmResult<Value> {
         let window = self.stack.len();
@@ -5067,120 +5136,13 @@ impl Vm {
                 Instr::Closure(child) => {
                     save_pc!();
                     safepoint!();
-                    let code_ref = tri!(
+                    let child = tri!(
                         code.children
                             .get(usize::from(child))
                             .copied()
                             .ok_or(Exn(&Failure::Internal("bad child")))
                     );
-                    // Resolve the immutable child metadata once. The old path
-                    // looked up the Code for its environment flag, prototype
-                    // kind, and length separately on every closure creation.
-                    let cached = *tri!(
-                        self.name_values
-                            .get(code_ref as usize)
-                            .ok_or(Exn(&Failure::Internal("missing code name cache")))
-                    );
-                    let (needs_parent_env, proto, length, name_on_miss) = tri!(
-                        self.codes
-                            .get(code_ref as usize)
-                            .map(|child_code| {
-                                let proto = if child_code.is_generator && child_code.is_async {
-                                    self.realm.async_generator_function_proto
-                                } else if child_code.is_generator {
-                                    self.realm.generator_function_proto
-                                } else if child_code.is_async {
-                                    self.realm.async_function_proto
-                                } else {
-                                    self.realm.function_proto
-                                };
-                                (
-                                    child_code.needs_parent_env,
-                                    Value::object(proto),
-                                    Value::number(f64::from(child_code.length)),
-                                    cached.is_undefined().then(|| Rc::clone(&child_code.name)),
-                                )
-                            })
-                            .ok_or(Exn(&Failure::Internal("bad child code")))
-                    );
-                    // Most callbacks in compiled UI bundles do not read any
-                    // enclosing binding. Retaining their creation environment
-                    // pins objects used by unrelated sibling closures. The
-                    // compiler has conservatively marked transitive outer
-                    // references, including through nested functions/with.
-                    let env = if needs_parent_env {
-                        self.current_env()
-                    } else {
-                        NO_OBJECT
-                    };
-                    // All ordinary script functions have own configurable length/name
-                    // properties. Reuse the first closure's immutable shape after
-                    // initialization, avoiding two shape-transition lookups on every
-                    // subsequent closure (especially short-lived callbacks).
-                    // Anonymous callbacks reuse a rooted empty string; nonempty names
-                    // are independent primitive string values. Clone the compiled
-                    // name only when the per-code rooted value is not cached.
-                    let name_value = if let Some(name) = name_on_miss {
-                        let value = if name.is_empty() {
-                            tri!(self.intern_value(""))
-                        } else {
-                            tri!(self.alloc_string_value(JsStr::from_units(&name)))
-                        };
-                        self.name_values[code_ref as usize] = value;
-                        value
-                    } else {
-                        cached
-                    };
-                    let closure = if let Some(shape) = self.closure_shape {
-                        // The factory knows this is a new root-shape closure and
-                        // installs its two descriptor cells directly. This
-                        // avoids a second object lookup and layout recheck on
-                        // every retained callback, while preserving charged,
-                        // fallible allocation and independent property values.
-                        tri!(
-                            self.heap
-                                .alloc_closure_with_shape(
-                                    proto, code_ref, env, shape, length, name_value
-                                )
-                                .map_err(Exn::from)
-                        )
-                    } else {
-                        let closure = tri!(
-                            self.heap
-                                .alloc_object(
-                                    proto,
-                                    Kind::Closure {
-                                        code: code_ref,
-                                        env
-                                    }
-                                )
-                                .map_err(Exn::from)
-                        );
-                        tri!(
-                            self.heap
-                                .add_property_with(
-                                    closure,
-                                    crate::heap::names::LENGTH,
-                                    length,
-                                    crate::heap::ATTR_CONFIGURABLE,
-                                )
-                                .map_err(Exn::from)
-                        );
-                        tri!(
-                            self.heap
-                                .add_property_with(
-                                    closure,
-                                    crate::heap::names::NAME,
-                                    name_value,
-                                    crate::heap::ATTR_CONFIGURABLE,
-                                )
-                                .map_err(Exn::from)
-                        );
-                        self.closure_shape =
-                            Some(tri!(self.heap.object(closure).map_err(Exn::from)).shape);
-                        closure
-                    };
-                    acc = Value::object(closure);
+                    acc = tri!(self.make_closure(child, None));
                 }
                 Instr::AsyncGeneratorStart => {
                     save_pc!();

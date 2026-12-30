@@ -1503,7 +1503,32 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: SourceText) -> VmResult<Valu
         .ok_or(Exn(&Failure::Internal("dynamic function node is shared")))?;
     function.name = None;
     function.self_binding = false;
-    run_global_script(vm, body, &text, compiler::ScriptKind::Nested)
+    let available = vm.heap.available_bytes();
+    let cancellation = vm.cancellation();
+    let compiled = compiler::compile_function(
+        function,
+        "anonymous",
+        &mut vm.heap.atoms,
+        available,
+        cancellation,
+        &vm.global_names,
+        &text,
+    );
+    let templates = compiled.map_err(|error| compile_failure(vm, error, &text))?;
+    drop(body);
+    let text = function_source(&templates, &text);
+    let file = std::rc::Rc::clone(&vm.files.input);
+    let code = register(vm, templates, text, &file).map_err(Exn::from)?;
+    vm.make_closure(code, Some(heap::NO_OBJECT))
+}
+
+/// What a unit that did not compile throws, or how it ends the script.
+fn compile_failure(vm: &mut Vm, error: compiler::CompileError, source: &str) -> Exn {
+    match error {
+        compiler::CompileError::Source(error) => vm.source_failure(error, source),
+        compiler::CompileError::OutOfMemory => Exn::OUT_OF_MEMORY,
+        compiler::CompileError::Interrupted(reason) => Exn::interrupted(reason),
+    }
 }
 
 /// PerformEval for a direct eval (ECMA-262 19.2.1.1): the code runs in the caller's
@@ -1531,7 +1556,7 @@ pub(crate) fn direct_eval(
     };
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
-    let mut templates = match compiler::compile_direct_eval(
+    let compiled = compiler::compile_direct_eval(
         &body,
         &mut vm.heap.atoms,
         available,
@@ -1539,16 +1564,8 @@ pub(crate) fn direct_eval(
         scope,
         &vm.global_names,
         &source,
-    ) {
-        Ok(templates) => templates,
-        Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.source_failure(error, &source));
-        }
-        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
-        Err(compiler::CompileError::Interrupted(reason)) => {
-            return Err(Exn::interrupted(reason));
-        }
-    };
+    );
+    let mut templates = compiled.map_err(|error| compile_failure(vm, error, &source))?;
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, &source);
@@ -1593,7 +1610,7 @@ fn run_global_script(
 ) -> VmResult<Value> {
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
-    let mut templates = match compiler::compile_script(
+    let compiled = compiler::compile_script(
         &body,
         &mut vm.heap.atoms,
         available,
@@ -1601,16 +1618,8 @@ fn run_global_script(
         kind,
         &vm.global_names,
         text,
-    ) {
-        Ok(templates) => templates,
-        Err(compiler::CompileError::Source(error)) => {
-            return Err(vm.source_failure(error, text));
-        }
-        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OUT_OF_MEMORY),
-        Err(compiler::CompileError::Interrupted(reason)) => {
-            return Err(Exn::interrupted(reason));
-        }
-    };
+    );
+    let mut templates = compiled.map_err(|error| compile_failure(vm, error, text))?;
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, text);

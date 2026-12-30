@@ -5799,24 +5799,7 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
         crate::check_dynamic_function(vm, assemble(&parts, None))?;
         crate::check_dynamic_function(vm, assemble(&[], body.as_ref()))?;
     }
-    let function = crate::dynamic_function(vm, assemble(&parts, body.as_ref()))?;
-    if let Some(object) = function.as_object() {
-        // A function made by a dynamic constructor is named "anonymous", whatever its keyword.
-        let anonymous = vm.intern_value("anonymous")?;
-        let key = Key::Atom(names::NAME);
-        vm.define_property(
-            object,
-            key,
-            PropertyDescriptor {
-                value: Some(anonymous),
-                writable: Some(false),
-                enumerable: Some(false),
-                configurable: Some(true),
-                ..PropertyDescriptor::default()
-            },
-        )?;
-    }
-    Ok(function)
+    crate::dynamic_function(vm, assemble(&parts, body.as_ref()))
 }
 
 /// Whether `value` is a non-strict function, the only kind whose `caller` and `arguments` can be
