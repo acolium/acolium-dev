@@ -76,12 +76,14 @@ fn plain_place(
     else {
         return None;
     };
-    let (offset, length) = (offset.as_number()? as usize, length.as_number()? as usize);
+    // The conversion to `i64` is the cheap one. Below, a negative index is a large one.
+    let whole = |value: Value| Some(value.as_number()? as i64 as usize);
+    let (offset, length) = (whole(offset)?, whole(length)?);
     let number = index.as_number()?;
-    let index = number as usize;
+    let index = whole(index)?;
     let bytes = ObjRef(block);
     // The bounds of the view hold even if the buffer has shrunk past them.
-    let plain = index as f64 == number
+    let plain = index as i64 as f64 == number
         && index.checked_add(size)? <= length
         && offset + length <= vm.heap.bytes_len(bytes).ok()? as usize
         && !(write && immutable);
@@ -261,13 +263,31 @@ pub(crate) fn byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
     ))
 }
 
+/// Whether the last argument of an access asks for little-endian bytes. It is mostly a boolean or
+/// left out.
+#[inline]
+fn little_endian(vm: &Vm, value: Value) -> VmResult<bool> {
+    match value {
+        Value::TRUE => Ok(true),
+        Value::FALSE | Value::UNDEFINED => Ok(false),
+        _ => vm.to_boolean(value),
+    }
+}
+
+/// The first `size` bytes in the other order, and zeros. `size` is 1, 2, 4 or 8.
+#[inline]
+fn reversed(raw: [u8; 8], size: usize) -> [u8; 8] {
+    let bits = u64::from_be_bytes(raw) >> (64 - 8 * size);
+    bits.to_le_bytes()
+}
+
 /// DataView.prototype.getInt8 and its siblings: reads one element at `index`.
 pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
     let size = element.size();
     if let Some((bytes, at)) = plain_place(vm, this, arg(args, 0), size, false) {
         let mut raw = vm.heap.read_bytes(bytes, at, size)?;
-        if !vm.to_boolean(arg(args, 1))? {
-            raw[..size].reverse();
+        if !little_endian(vm, arg(args, 1))? {
+            raw = reversed(raw, size);
         }
         return decode(vm, element, raw);
     }
@@ -302,8 +322,8 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
     if let (Some(number), false) = (arg(args, 1).as_number(), element.is_bigint()) {
         if let Some((bytes, at)) = plain_place(vm, this, arg(args, 0), size, true) {
             let mut raw = encode_number(element, number);
-            if !vm.to_boolean(arg(args, 2))? {
-                raw[..size].reverse();
+            if !little_endian(vm, arg(args, 2))? {
+                raw = reversed(raw, size);
             }
             vm.heap.write_bytes(bytes, at, size, raw)?;
             return Ok(Value::UNDEFINED);

@@ -4616,7 +4616,8 @@ impl Heap {
         let (at, skipped) = (start / 8, start % 8);
         let mask = byte_mask(count);
         let bits = u64::from_le_bytes(raw) & mask;
-        if let Kind::Block { block, .. } = self.object(bytes)?.kind {
+        let object = *self.object(bytes)?;
+        if let Kind::Block { block, .. } = object.kind {
             if let Some(word) = self.blocks.word_mut(block, at) {
                 *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
             }
@@ -4628,7 +4629,12 @@ impl Heap {
             }
             return Ok(());
         }
-        let words = self.byte_words_mut(bytes)?;
+        if !matches!(object.kind, Kind::Bytes(_)) {
+            return Err(Fault(&Failure::Internal("not a byte store")));
+        }
+        let start = object.elems as usize;
+        let run = self.words.get_mut(start..start + object.elem_len as usize);
+        let words = run.unwrap_or_default();
         if let Some(word) = words.get_mut(at) {
             *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
         }
