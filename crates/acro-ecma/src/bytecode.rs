@@ -538,6 +538,11 @@ pub enum Instr {
         obj: Reg,
         key: Reg,
     },
+    /// As `DefineMethod` for the name `name`, which is not an array index.
+    DefineNamedMethod {
+        obj: Reg,
+        name: u16,
+    },
     /// Defines the accumulator as an own enumerable data property of the key in `key`, on `obj`,
     /// whatever an inherited property of that key is: an object literal's property.
     DefineField {

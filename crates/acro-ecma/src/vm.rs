@@ -3429,6 +3429,29 @@ impl Vm {
         Ok(value)
     }
 
+    /// Defines the method of a class.
+    #[inline(never)]
+    fn define_method(&mut self, target: Value, key: Key, method: Value) -> VmResult<()> {
+        let target = target
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("method target")))?;
+        let desc = PropertyDescriptor {
+            value: Some(method),
+            writable: Some(true),
+            enumerable: Some(false),
+            configurable: Some(true),
+            ..PropertyDescriptor::default()
+        };
+        if self.define_property(target, key, desc)? {
+            return Ok(());
+        }
+        // DefinePropertyOrThrow: a static `prototype` method fails here.
+        Err(self.throw_error(
+            ErrorKind::Type,
+            "Cannot redefine a non-configurable property",
+        ))
+    }
+
     /// A closure of the code at `code_index` in the environment `env`, or in the current one.
     #[inline(never)]
     pub(crate) fn make_closure(&mut self, code_index: u32, env: Option<u32>) -> VmResult<Value> {
@@ -5566,27 +5589,16 @@ impl Vm {
                 Instr::DefineMethod { obj, key } => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    let target = tri!(
-                        target
-                            .as_object()
-                            .ok_or(Exn(&Failure::Internal("method target")))
-                    );
-                    let key_value = tri!(self.reg(base, key));
-                    let key = tri!(self.property_key(key_value, true));
-                    let desc = PropertyDescriptor {
-                        value: Some(acc),
-                        writable: Some(true),
-                        enumerable: Some(false),
-                        configurable: Some(true),
-                        ..PropertyDescriptor::default()
-                    };
-                    // DefinePropertyOrThrow: a static `prototype` method fails here.
-                    if !tri!(self.define_property(target, key, desc)) {
-                        tri!(Err(self.throw_error(
-                            ErrorKind::Type,
-                            "Cannot redefine a non-configurable property",
-                        )));
-                    }
+                    let key = tri!(self.reg(base, key));
+                    let key = tri!(self.property_key(key, true));
+                    tri!(self.define_method(target, key, acc));
+                }
+                Instr::DefineNamedMethod { obj, name } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let atom = code.names.get(usize::from(name)).copied();
+                    let atom = tri!(atom.ok_or(Exn(&Failure::Internal("bad name"))));
+                    tri!(self.define_method(target, Key::Atom(atom), acc));
                 }
                 Instr::DefineNamed { obj, name, ic } => {
                     save_pc!();

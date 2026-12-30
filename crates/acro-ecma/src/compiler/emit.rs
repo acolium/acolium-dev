@@ -131,6 +131,16 @@ impl<'a> SeenNames<'a> {
     }
 }
 
+/// The name that `key` is, unless it can be an array index.
+fn plain_name(key: &PropKey) -> Option<&str> {
+    match key {
+        PropKey::Named(name) if !name.starts_with(|first: char| first.is_ascii_digit()) => {
+            Some(name)
+        }
+        _ => None,
+    }
+}
+
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
     SourceError::at(SourceErrorKind::Syntax, message, pos.offset)
 }
@@ -859,6 +869,20 @@ impl Compiler<'_> {
             } else {
                 prototype
             };
+            if let (ClassMemberKind::Method, Some(name)) = (member.kind, plain_name(&member.key)) {
+                self.expr(&member.value)?;
+                let method = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(method));
+                self.emit(Instr::SetHome {
+                    func: method,
+                    home: target,
+                });
+                self.emit(Instr::Ldar(method));
+                let name = self.name_slot(name, ORIGIN)?;
+                self.emit(Instr::DefineNamedMethod { obj: target, name });
+                self.release(method);
+                continue;
+            }
             let key_reg = self.temp(ORIGIN)?;
             match &member.key {
                 PropKey::Named(name) => {
@@ -4335,22 +4359,19 @@ impl Compiler<'_> {
                     }
                     // A literal's data property is defined, not assigned, so an inherited setter
                     // or read-only property of the same key does not affect it.
-                    if let PropKey::Named(name) = key {
-                        let first = name.as_bytes().first();
-                        if !first.is_some_and(u8::is_ascii_digit) {
-                            self.named_expr(value, name)?;
-                            if matches!(value, Expr::Function(function) if function.is_method) {
-                                self.set_method_home(object)?;
-                            }
-                            let name = self.name_slot(name, ORIGIN)?;
-                            let ic = self.ic(ORIGIN)?;
-                            self.emit(Instr::DefineNamed {
-                                obj: object,
-                                name,
-                                ic,
-                            });
-                            continue;
+                    if let Some(name) = plain_name(key) {
+                        self.named_expr(value, name)?;
+                        if matches!(value, Expr::Function(function) if function.is_method) {
+                            self.set_method_home(object)?;
                         }
+                        let name = self.name_slot(name, ORIGIN)?;
+                        let ic = self.ic(ORIGIN)?;
+                        self.emit(Instr::DefineNamed {
+                            obj: object,
+                            name,
+                            ic,
+                        });
+                        continue;
                     }
                     let key_reg = self.temp(ORIGIN)?;
                     match key {
