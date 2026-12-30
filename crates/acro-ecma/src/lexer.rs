@@ -1,7 +1,11 @@
 //! Tokenizer for the supported ECMAScript subset.
 
+use crate::bigint::{BigNum, unmetered};
 use crate::error::{SourceError, SourceErrorKind};
 use std::rc::Rc;
+
+/// A BigInt literal with more digits than this is converted when it is evaluated.
+const LONG_BIGINT_LITERAL: usize = 1024;
 
 /// A chunk of a tagged template: its cooked units, which are `None` for an invalid escape, its raw
 /// units, and whether it ends the template.
@@ -717,7 +721,8 @@ impl<'a> Lexer<'a> {
     }
 
     /// A BigInt literal whose digits are `digits` in `radix`, after the `n` that ends it. The token
-    /// carries the decimal digits.
+    /// carries the decimal digits, or, for a very long one in another radix, whose conversion takes
+    /// long, `0x`, `0o` or `0b` and its digits.
     fn bigint_token(&mut self, digits: &str, radix: u32) -> Result<Tok, SourceError> {
         self.position += 1;
         if self.peek_char().is_some_and(is_id_start)
@@ -728,9 +733,30 @@ impl<'a> Lexer<'a> {
                 "identifier starts immediately after numeric literal",
             ));
         }
-        let value = crate::bigint::BigNum::parse_digits(digits, radix)
+        if digits.is_empty() {
+            return Err(self.error(SourceErrorKind::Syntax, "missing digits"));
+        }
+        if radix == 10 {
+            let digits = digits.trim_start_matches('0');
+            let digits = if digits.is_empty() { "0" } else { digits };
+            return Ok(Tok::BigInt(digits.into()));
+        }
+        if digits.len() > LONG_BIGINT_LITERAL {
+            let prefix = match radix {
+                16 => "0x",
+                8 => "0o",
+                _ => "0b",
+            };
+            return Ok(Tok::BigInt((prefix.to_string() + digits).into()));
+        }
+        let value = BigNum::parse_digits(digits, radix, &mut unmetered)
+            .ok()
+            .flatten()
             .ok_or_else(|| self.error(SourceErrorKind::Syntax, "missing digits"))?;
-        Ok(Tok::BigInt(value.to_string_radix(10).into_boxed_str()))
+        let text = value
+            .to_string_radix(10, &mut unmetered)
+            .unwrap_or_default();
+        Ok(Tok::BigInt(text.into_boxed_str()))
     }
 
     /// Scans a decimal integer of at most 15 digits that nothing else follows. Otherwise the

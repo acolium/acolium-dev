@@ -250,6 +250,7 @@ impl Vm {
         if source.len() > self.limits.source_bytes {
             return Err(self.throw_error(ErrorKind::Range, "module source too large"));
         }
+        self.need(source.len().saturating_mul(crate::SOURCE_WORK))?;
         let parsed = crate::parser::Parser::new(source)
             .with_stack(self.stack_guard())
             .parse_module();
@@ -441,7 +442,7 @@ impl Vm {
     /// object inherits from a prototype of its class, which inherits from
     /// %AbstractModuleSource%.prototype.
     pub(crate) fn register_module_source(&mut self, key: &str, class_name: &str) -> VmResult<()> {
-        let name = self.alloc_string_value(JsStr::from_str_lossless(class_name))?;
+        let name = self.text_value(class_name)?;
         self.native_roots.push(name);
         // The object's class, as WebAssembly.Module is, has a prototype of its own.
         let class_proto = self.heap.alloc_object(
@@ -1678,8 +1679,9 @@ fn namespace_export(vm: &mut Vm, payload: u32, key: Key) -> VmResult<Option<Opti
             vm.heap
                 .atoms
                 .name(atom)
-                .cloned()
                 .ok_or(Exn(&Failure::Internal("atom text")))?
+                .try_clone()
+                .ok_or(Exn::OUT_OF_MEMORY)?
         }
         Key::Index(index) => JsStr::from_str_lossless(&index.to_string()),
         Key::Absent => return Ok(Some(None)),
@@ -1815,13 +1817,14 @@ pub(crate) fn own_keys(vm: &mut Vm, object: ObjRef, payload: u32) -> VmResult<Ve
         vm.ensure_deferred_evaluation(module)?;
     }
     let then = JsStr::from_str_lossless("then");
-    let names: Vec<JsStr> = vm
-        .module(module)?
-        .namespace_exports
+    let exports = &vm.module(module)?.namespace_exports;
+    let names = exports
         .iter()
-        .map(|(name, _)| name.clone())
+        .map(|(name, _)| name)
         .filter(|name| !deferred || name.cmp_units(&then) != std::cmp::Ordering::Equal)
-        .collect();
+        .map(JsStr::try_clone)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Exn::OUT_OF_MEMORY)?;
     let mut keys = Vec::with_capacity(names.len() + 1);
     for name in names {
         let value = vm.alloc_string_value(name)?;

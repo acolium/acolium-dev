@@ -123,6 +123,7 @@ impl View {
     pub(crate) fn store_run(&self, vm: &mut Vm, to: usize, values: &[Value]) -> VmResult<()> {
         let stored = self.store_numbers(vm, to, values)?;
         for (index, &value) in values.iter().enumerate().skip(stored) {
+            vm.tick()?;
             let converted = convert(vm, self.element, value)?;
             self.store(vm, to + index, &converted)?;
         }

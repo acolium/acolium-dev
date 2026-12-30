@@ -373,7 +373,9 @@ pub(super) fn numeric_of(number: f64) -> Numeric {
 pub(super) fn to_numeric(vm: &mut Vm, value: Value) -> VmResult<Numeric> {
     let primitive = vm.convert_to_primitive(value, "number")?;
     if primitive.is_bigint() {
-        let text = vm.read_bigint(primitive)?.to_string_radix(10);
+        let text = vm
+            .read_bigint(primitive)?
+            .to_string_radix(10, &mut vm.meter())?;
         return Ok(Decimal::parse(&text).map_or(Numeric::NaN, Numeric::Finite));
     }
     let number = vm.coerce_number(primitive)?;
@@ -384,10 +386,13 @@ pub(super) fn to_numeric(vm: &mut Vm, value: Value) -> VmResult<Numeric> {
         let trimmed = trimmed.trim_matches(|c: char| {
             u16::try_from(u32::from(c)).is_ok_and(crate::string::is_js_whitespace)
         });
-        let exact = Decimal::parse(trimmed).or_else(|| {
-            let integer = crate::bigint::parse_bigint_text(&text)?;
-            Decimal::parse(&integer.to_string_radix(10))
-        });
+        let mut exact = Decimal::parse(trimmed);
+        if exact.is_none() {
+            let integer = crate::bigint::parse_bigint_text(&text, &mut vm.meter())?;
+            if let Some(integer) = integer {
+                exact = Decimal::parse(&integer.to_string_radix(10, &mut vm.meter())?);
+            }
+        }
         if let Some(exact) = exact {
             return Ok(Numeric::Finite(exact));
         }

@@ -586,6 +586,7 @@ fn search(
         }
     }
     for index in start..length {
+        vm.tick()?;
         let value = view.get(vm, index)?;
         // Integer-indexed arrays never contain undefined elements. A resized
         // or detached buffer makes these indices absent; indexOf skips them,
@@ -648,6 +649,7 @@ pub(crate) fn last_index_of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResul
         }
     }
     loop {
+        vm.tick()?;
         let value = view.get(vm, index)?;
         if !value.is_undefined() && vm.strict_equals(value, needle)? {
             return Ok(Value::number(index as f64));
@@ -687,7 +689,7 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         }
     }
     work.finish(vm)?;
-    vm.alloc_string_value(units.finish())
+    vm.built_value(units)
 }
 
 /// `toLocaleString`: each element's `toLocaleString`, joined with commas. With Intl, it passes on
@@ -710,7 +712,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
         for index in 0..length {
             work.add(vm, 1)?;
             if index > 0 {
-                units.push_unit(',' as u16);
+                units.push_unit(',' as u16).ok_or(Exn::OUT_OF_MEMORY)?;
             }
             let receiver = vm.native_roots[base];
             let view = vm.typed_array_view(receiver, "%TypedArray%.prototype.toLocaleString")?;
@@ -740,7 +742,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
             vm.native_roots.truncate(base + 1);
         }
         work.finish(vm)?;
-        vm.alloc_string_value(units.finish())
+        vm.built_value(units)
     })();
     vm.native_roots.truncate(base);
     result
@@ -832,12 +834,14 @@ pub(crate) fn slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             }
             let room = result_view.length(vm)?.unwrap_or(0);
             for offset in 0..present.min(room) {
+                vm.tick()?;
                 view.copy_element(vm, start + offset, &result_view, offset)?;
             }
             return Ok(Value::object(result));
         }
         // Each element is read after the one before it is stored, which it may overlap.
         for (offset, index) in (start..source_end).enumerate() {
+            vm.tick()?;
             let value = view.get(vm, index)?;
             let converted = convert(vm, result_view.element, value)?;
             result_view.store(vm, offset, &converted)?;
@@ -898,6 +902,8 @@ pub(crate) fn sorted_values(
         // Sort the values directly: sorting (value, value) pairs and then collecting
         // the second copy held the equivalent data in two extra heap vectors.
         let mut values = values;
+        vm.need(values.len() * size_of::<Value>())?;
+        vm.charge_native_work(values.len() as u64 * 8)?;
         values.sort_by(|left, right| default_order(vm, *left, *right));
         return Ok(values);
     }

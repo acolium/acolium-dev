@@ -702,7 +702,7 @@ impl Handler {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Constant {
     Number(f64),
     BigInt(crate::value::SmallBigInt),

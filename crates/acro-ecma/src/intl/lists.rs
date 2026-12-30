@@ -5,7 +5,6 @@ use super::numbers::{Part, Width, named_options, part, text_of};
 use super::service::{named_option, read_locale_matcher, resolve_locale};
 use super::{LIST_FORMAT, Op, arg, canonicalize_locale_list, incompatible, index_at};
 use crate::builtins::array_of_values;
-use crate::string::JsStr;
 use crate::temporal::{options_object, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
@@ -93,7 +92,7 @@ fn string_list(vm: &mut Vm, iterable: Value) -> VmResult<Vec<Value>> {
             let error = vm.throw_error(ErrorKind::Type, "a list may contain only strings");
             return Err(vm.close_iterator_on_error(iterator, error));
         }
-        strings.push(value);
+        vm.push_within(&mut strings, value)?;
     }
     Ok(strings)
 }
@@ -165,5 +164,5 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
     for (_, value) in parts {
         vm.coerce_js_string(value)?.push_units_to(&mut units);
     }
-    vm.alloc_string_value(JsStr::from_units(&units))
+    vm.units_value(&units)
 }

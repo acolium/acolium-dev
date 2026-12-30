@@ -2,7 +2,6 @@
 //! legacy escape and unescape (Annex B.2.1).
 
 use crate::builtins::arg;
-use crate::string::JsStr;
 use crate::value::Value;
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -16,6 +15,8 @@ const RESERVED: &[u8] = b";/?:@&=+$,#";
 pub(crate) fn encode(vm: &mut Vm, args: &[Value], reserved: bool) -> VmResult<Value> {
     let text = vm.coerce_js_string(arg(args, 0))?;
     let mut units = Vec::new();
+    // Two bytes for each of the up to nine units that one becomes, while the list grows.
+    vm.need(text.len().saturating_mul(54))?;
     text.push_units_to(&mut units);
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     let mut index = 0;
@@ -49,7 +50,7 @@ pub(crate) fn encode(vm: &mut Vm, args: &[Value], reserved: bool) -> VmResult<Va
             push_escape(&mut out, byte);
         }
     }
-    vm.alloc_string_value(JsStr::from_units(&out))
+    vm.units_value(&out)
 }
 
 /// decodeURI (`reserved` true) and decodeURIComponent. An escape of a reserved character is kept
@@ -58,6 +59,8 @@ pub(crate) fn encode(vm: &mut Vm, args: &[Value], reserved: bool) -> VmResult<Va
 pub(crate) fn decode(vm: &mut Vm, args: &[Value], reserved: bool) -> VmResult<Value> {
     let text = vm.coerce_js_string(arg(args, 0))?;
     let mut units = Vec::new();
+    // Two bytes for each of the up to nine units that one becomes, while the list grows.
+    vm.need(text.len().saturating_mul(54))?;
     text.push_units_to(&mut units);
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     let mut index = 0;
@@ -107,7 +110,7 @@ pub(crate) fn decode(vm: &mut Vm, args: &[Value], reserved: bool) -> VmResult<Va
         let mut buffer = [0u16; 2];
         out.extend_from_slice(character.encode_utf16(&mut buffer));
     }
-    vm.alloc_string_value(JsStr::from_units(&out))
+    vm.units_value(&out)
 }
 
 fn is_kept(byte: u8, reserved: bool) -> bool {
@@ -146,6 +149,8 @@ pub(crate) fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let text = vm.coerce_js_string(arg(args, 0))?;
     let mut units = Vec::new();
+    // Two bytes for each of the up to nine units that one becomes, while the list grows.
+    vm.need(text.len().saturating_mul(54))?;
     text.push_units_to(&mut units);
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     for unit in units {
@@ -162,7 +167,7 @@ pub(crate) fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             }
         }
     }
-    vm.alloc_string_value(JsStr::from_units(&out))
+    vm.units_value(&out)
 }
 
 /// unescape: each `%uXXXX` and `%XX` escape becomes the code unit it names; any other `%` is
@@ -170,6 +175,8 @@ pub(crate) fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 pub(crate) fn unescape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let text = vm.coerce_js_string(arg(args, 0))?;
     let mut units = Vec::new();
+    // Two bytes for each of the up to nine units that one becomes, while the list grows.
+    vm.need(text.len().saturating_mul(54))?;
     text.push_units_to(&mut units);
     let mut out: Vec<u16> = Vec::with_capacity(units.len());
     let hex = |at: usize, count: usize| -> Option<u16> {
@@ -197,5 +204,5 @@ pub(crate) fn unescape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         out.push(unit);
         index += 1;
     }
-    vm.alloc_string_value(JsStr::from_units(&out))
+    vm.units_value(&out)
 }

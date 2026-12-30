@@ -147,7 +147,8 @@ pub(crate) fn locale_compare(
         }
     } else if let Some(tag) = locales.as_string() {
         // A sort names the same locale for each comparison. What a tag means never changes.
-        let tag = vm.heap.flat(tag)?.clone();
+        let tag = vm.heap.flat(tag)?;
+        let tag = tag.try_clone().ok_or(crate::vm::Exn::OUT_OF_MEMORY)?;
         let last = LAST.with_borrow(|last| match last {
             Some((known, collation)) if known.cmp_units(&tag).is_eq() => Some(*collation),
             _ => None,

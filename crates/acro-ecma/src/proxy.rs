@@ -307,6 +307,7 @@ pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
     let mut seen = std::collections::HashSet::new();
     let mut index = 0u32;
     while f64::from(index) < length {
+        vm.charge_native_work(1)?;
         let element = vm.get_by_key(list, Key::Index(index))?;
         if element.as_string().is_none() && element.as_symbol().is_none() {
             return Err(vm.throw_error(ErrorKind::Type, "proxy ownKeys entry is not a key"));
@@ -322,6 +323,7 @@ pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
     let mut nonconfigurable = Vec::new();
     let mut configurable = Vec::new();
     for key in vm.own_keys(target)? {
+        vm.tick()?;
         let fixed =
             own_descriptor(vm, target, key)?.is_some_and(|desc| desc.configurable == Some(false));
         if fixed {

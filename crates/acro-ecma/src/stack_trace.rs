@@ -11,7 +11,6 @@ use crate::bytecode::Instr;
 use crate::error::SourceError;
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Heap, Kind, NO_OBJECT, names};
 use crate::ops::Key;
-use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -221,7 +220,7 @@ impl Vm {
                 } else if std::rc::Rc::ptr_eq(&code.file, &self.files.input) {
                     Value::bool(false)
                 } else {
-                    self.alloc_string_value(JsStr::from_str_lossless(&code.file))?
+                    self.text_value(&code.file)?
                 };
                 let (line, column) = code.positions.at(pc);
                 [
@@ -335,7 +334,7 @@ impl Vm {
             }
             text.push('\n');
         }
-        self.alloc_string_value(JsStr::from_str_lossless(&text))
+        self.text_value(&text)
     }
 
     /// What `Error.prepareStackTrace` makes of a trace, if there is such a function.
@@ -376,10 +375,10 @@ impl Vm {
         while let Some(parts) = self.parts(trace, index)? {
             index += 1;
             let call = self.describe(parts);
-            let name = self.alloc_string_value(JsStr::from_str_lossless(&call.name))?;
+            let name = self.text_value(&call.name)?;
             let (file, line, column) = match call.place {
                 Some((file, line, column)) => (
-                    self.alloc_string_value(JsStr::from_str_lossless(&file))?,
+                    self.text_value(&file)?,
                     Value::number(f64::from(line)),
                     Value::number(f64::from(column)),
                 ),

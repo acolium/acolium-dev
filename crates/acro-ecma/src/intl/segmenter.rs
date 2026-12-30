@@ -467,7 +467,7 @@ fn segment_text(vm: &mut Vm, string: Value, start: usize, end: usize) -> VmResul
     let text = flat(vm, string)?;
     let units: Vec<u16> = (start..end).filter_map(|index| text.unit(index)).collect();
     vm.charge_native_work(units.len() as u64)?;
-    vm.alloc_string_value(JsStr::from_units(&units))
+    vm.units_value(&units)
 }
 
 /// CreateSegmentDataObject, for the segment with the text `segment` that starts at `start`.

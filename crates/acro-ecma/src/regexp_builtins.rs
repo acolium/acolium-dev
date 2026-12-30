@@ -28,6 +28,9 @@ pub struct RegExpEntry {
     pub next_same_hash: Option<u32>,
 }
 
+/// A pattern's tree and its program take at most about this many bytes for each of its units.
+const PATTERN_WORK: usize = 256;
+
 /// Hash a pair without copying either UTF-16 buffer. The cache always
 /// checks both complete strings, so even an adversarial collision is safe.
 pub(crate) fn pattern_hash(source: &[u16], flags: &[u16]) -> u64 {
@@ -91,7 +94,7 @@ fn clone_units(units: &[u16]) -> VmResult<Vec<u16>> {
 }
 
 fn string_of(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
-    vm.alloc_string_value(JsStr::from_units(units))
+    vm.units_value(units)
 }
 
 fn text_of(units: &[u16]) -> String {
@@ -398,6 +401,7 @@ fn create_units(
         None => {
             // Groups are parsed by recursion, up to a depth of its own.
             vm.check_native_stack_half()?;
+            vm.need(source.len().saturating_mul(PATTERN_WORK))?;
             let compiled = match regexp::compile(&source, parsed) {
                 Ok(compiled) => compiled,
                 Err(message) => {
@@ -764,7 +768,7 @@ fn plain_regexp_and_species(vm: &mut Vm, value: Value) -> VmResult<Option<(ObjRe
 }
 
 fn set_data(vm: &mut Vm, target: ObjRef, name: &str, value: Value) -> VmResult<()> {
-    let name = vm.alloc_string_value(JsStr::from_str_lossless(name))?;
+    let name = vm.text_value(name)?;
     let key = vm.property_key(name, true)?;
     vm.define_property(target, key, data_descriptor(value, ATTR_DEFAULT))?;
     Ok(())
@@ -1003,7 +1007,7 @@ pub fn flags_getter(vm: &mut Vm, this: Value) -> VmResult<Value> {
             text.push(letter);
         }
     }
-    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+    vm.text_value(&text)
 }
 
 /// Each flag a getter reports.
@@ -1301,7 +1305,7 @@ fn replace_plain(
             }
         }
         append_part(vm, &mut out, vm.native_roots[at + 1], next..length, limit)?;
-        vm.alloc_string_value(out.finish())
+        vm.built_value(out)
     })
 }
 
@@ -1345,7 +1349,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
         if result == Value::NULL {
             break;
         }
-        results.push(result);
+        vm.push_within(&mut results, result)?;
         if !global {
             break;
         }
@@ -1468,7 +1472,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             let input_string = vm.native_roots[at + matches + 1];
             append_part(vm, &mut out, input_string, next_position..length, limit)?;
         }
-        vm.alloc_string_value(out.finish())
+        vm.built_value(out)
     })
 }
 
@@ -1865,6 +1869,7 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let step = vm.heap.string(needle)?.len();
     if step == 0 {
         for index in 0..length.min(max as usize) {
+            vm.tick()?;
             let piece = substring_value(vm, input, index, index + 1)?;
             store_element(vm, array, count, piece)?;
             count += 1;
@@ -1930,7 +1935,7 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
     let mut positions = Vec::new();
     let mut from = 0;
     while let Some(found) = find_text(vm, text, needle, from)? {
-        positions.push(found);
+        vm.push_within(&mut positions, found)?;
         if !all {
             break;
         }
@@ -1981,7 +1986,7 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             }
         }
         append_part(vm, &mut out, vm.native_roots[at + 1], next..length, limit)?;
-        vm.alloc_string_value(out.finish())
+        vm.built_value(out)
     })
 }
 
@@ -2174,7 +2179,10 @@ pub fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let Some(text) = arg(args, 0).as_string() else {
         return Err(vm.throw_error(ErrorKind::Type, "RegExp.escape requires a string"));
     };
-    vm.heap.flat(text)?;
+    let len = vm.heap.flat(text)?.len();
+    vm.charge_native_work(len as u64 * 8)?;
+    // The units, and up to six for each.
+    vm.need(len.saturating_mul(2 + 12 * 3))?;
     let mut units = Vec::new();
     vm.heap.string(text)?.push_units_to(&mut units);
     let mut out: Vec<u16> = Vec::with_capacity(units.len());

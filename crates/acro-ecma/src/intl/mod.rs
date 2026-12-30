@@ -548,6 +548,7 @@ fn canonicalize_locale_list(vm: &mut Vm, locales: Value) -> VmResult<Vec<LocaleT
     let length = array_like_length(vm, locales)?;
     let mut seen: Vec<LocaleTag> = Vec::new();
     for index in 0..length {
+        vm.charge_native_work(1)?;
         if let Some(value) = present_element(vm, locales, index as u64)? {
             push_locale(vm, &mut seen, value)?;
         }
@@ -557,8 +558,9 @@ fn canonicalize_locale_list(vm: &mut Vm, locales: Value) -> VmResult<Vec<LocaleT
 
 fn push_locale(vm: &mut Vm, seen: &mut Vec<LocaleTag>, value: Value) -> VmResult<()> {
     let tag = to_locale(vm, value)?;
+    vm.charge_native_work(seen.len() as u64)?;
     if !seen.contains(&tag) {
-        seen.push(tag);
+        vm.push_within(seen, tag)?;
     }
     Ok(())
 }

@@ -381,9 +381,7 @@ pub(crate) fn typed_array_to_string_tag(vm: &mut Vm, this: Value) -> VmResult<Va
         return Ok(Value::UNDEFINED);
     };
     match view(vm, object)? {
-        Some(view) => {
-            vm.alloc_string_value(crate::string::JsStr::from_str_lossless(view.element.name()))
-        }
+        Some(view) => vm.text_value(view.element.name()),
         None => Ok(Value::UNDEFINED),
     }
 }

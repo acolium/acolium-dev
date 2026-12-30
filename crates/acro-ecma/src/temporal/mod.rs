@@ -32,7 +32,6 @@ pub(crate) mod zoned_date_time;
 
 use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Kind};
-use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
@@ -1231,7 +1230,7 @@ pub(crate) fn format_offset_rounded(nanoseconds: i128) -> String {
 }
 
 pub(crate) fn string_value(vm: &mut Vm, text: &str) -> VmResult<Value> {
-    vm.alloc_string_value(JsStr::from_str_lossless(text))
+    vm.text_value(text)
 }
 
 // ------------------------------------------------------------------------------- rounding

@@ -4255,8 +4255,7 @@ pub(crate) fn append_number(
     if out.len().saturating_add(bytes.len()) > heap_limit {
         return Err(Exn::OUT_OF_MEMORY);
     }
-    out.reserve(bytes.len()).ok_or(Exn::OUT_OF_MEMORY)?;
-    out.push_bytes(bytes);
+    out.push_bytes(bytes).ok_or(Exn::OUT_OF_MEMORY)?;
     Ok(bytes.len())
 }
 
@@ -4298,11 +4297,11 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
             let mut units: Vec<u16> = "[object ".encode_utf16().collect();
             text.push_units_to(&mut units);
             units.push(u16::from(b']'));
-            return vm.alloc_string_value(JsStr::from_units(&units));
+            return vm.units_value(&units);
         }
     }
     let text = format!("[object {builtin}]");
-    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+    vm.text_value(&text)
 }
 
 fn number_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
@@ -4631,7 +4630,7 @@ fn create_html(vm: &mut Vm, native: Native, this: Value, value: Value) -> VmResu
     units.extend("</".encode_utf16());
     units.extend(tag.encode_utf16());
     units.push(u16::from(b'>'));
-    vm.alloc_string_value(JsStr::from_units(&units))
+    vm.units_value(&units)
 }
 
 /// Whether a function name can stand as the PropertyName of a NativeFunction: an optional
@@ -5373,6 +5372,9 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     Ok(removed.value())
 }
 
+/// A sort of texts that can have more units to compare than this is one that can be stopped.
+const LONG_SORT: u64 = 1 << 28;
+
 /// The places of the values in the order of their string values.
 fn text_order(vm: &mut Vm, values: &[Value]) -> VmResult<Vec<u32>> {
     // Strings are compared where they are, and other values need theirs made.
@@ -5410,8 +5412,39 @@ fn text_order(vm: &mut Vm, values: &[Value]) -> VmResult<Vec<u32>> {
             units << bits | u64::from(text.unit(at).unwrap_or(0))
         });
     }
-    texts.sort_by(|(x, _, left), (y, _, right)| x.cmp(y).then_with(|| left.cmp_units(right)));
-    Ok(texts.iter().map(|&(_, index, _)| index).collect())
+    let order = |(x, _, left): &(u64, u32, &JsStr), (y, _, right): &(u64, u32, &JsStr)| {
+        x.cmp(y).then_with(|| left.cmp_units(right))
+    };
+    let longest = texts.iter().map(|(_, _, text)| text.len()).max();
+    let steps = texts.len() as u64 * u64::from(texts.len().max(1).ilog2() + 1);
+    let most = steps.saturating_mul(longest.unwrap_or(0) as u64 + 1);
+    if most <= LONG_SORT {
+        vm.need(texts.len() * size_of::<(u64, u32, &JsStr)>())?;
+        texts.sort_by(order);
+        let places = texts.iter().map(|&(_, index, _)| index).collect();
+        vm.charge_native_work(steps)?;
+        return Ok(places);
+    }
+    // One that can take long is stopped at a deadline, for which the texts are looked up each time.
+    drop(texts);
+    vm.need(values.len() * 2 * size_of::<u32>())?;
+    let mut merge = Merge::new(values.len());
+    let mut work = Work::new();
+    while let Some((left, right)) = merge.next_pair() {
+        let text = |place: usize| -> VmResult<&JsStr> {
+            match (made.get(place), values[place].as_string()) {
+                (Some(text), _) => Ok(text),
+                (None, Some(text)) => Ok(vm.heap.string(text)?),
+                _ => Err(Exn(&Failure::Internal("sort key"))),
+            }
+        };
+        let (left, right) = (text(left)?, text(right)?);
+        let after = left.cmp_units(right).is_gt();
+        let units = left.len().min(right.len()) + 1;
+        merge.decide(after);
+        work.add(vm, units)?;
+    }
+    Ok(merge.order)
 }
 
 /// The values in sorted order: undefined values last, and the rest by `comparator` or, when it is
@@ -5487,7 +5520,8 @@ fn array_to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let mut work = Work::new();
     for index in (0..length).rev() {
         work.add(vm, 1)?;
-        values.push(get_index(vm, object, index)?);
+        let value = get_index(vm, object, index)?;
+        vm.push_within(&mut values, value)?;
     }
     work.finish(vm)?;
     array_of_values(vm, &values)
@@ -5565,7 +5599,8 @@ fn read_range(
         index += vm.read_run(object, index, end, values)?;
         if index < end {
             work.add(vm, 1)?;
-            values.push(get_index(vm, object, index)?);
+            let value = get_index(vm, object, index)?;
+            vm.push_within(values, value)?;
             index += 1;
         }
     }
@@ -5629,8 +5664,7 @@ fn flatten_into(
             let inner = array_index_length(vm, element)?;
             flatten_into(vm, out, element, inner, depth - 1.0)?;
         } else {
-            out.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
-            out.push(element);
+            vm.push_within(out, element)?;
         }
     }
     work.finish(vm)
@@ -5702,11 +5736,12 @@ fn this_symbol(vm: &mut Vm, this: Value) -> VmResult<u32> {
 /// SymbolDescriptiveString: "Symbol(description)", with an empty description when there is none.
 fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
     let mut units: Vec<u16> = "Symbol(".encode_utf16().collect();
-    if let Some(text) = vm.heap.atoms.description(Atom(symbol)).cloned() {
+    if let Some(text) = vm.heap.atoms.description(Atom(symbol)) {
+        vm.need(text.len() * 2)?;
         text.push_units_to(&mut units);
     }
     units.push(u16::from(b')'));
-    vm.alloc_string_value(JsStr::from_units(&units))
+    vm.units_value(&units)
 }
 
 /// SetIntegrityLevel. The object stops extending first. Each own property then becomes
@@ -5725,6 +5760,7 @@ pub(crate) fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> 
         return Err(vm.throw_error(ErrorKind::Type, "Cannot prevent extensions"));
     }
     for key in vm.own_keys(object)? {
+        vm.tick()?;
         let mut desc = PropertyDescriptor {
             configurable: Some(false),
             ..PropertyDescriptor::default()
@@ -5751,6 +5787,7 @@ fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<b
         return Ok(false);
     }
     for key in vm.own_keys(object)? {
+        vm.tick()?;
         let Some(current) = own_descriptor(vm, object, key)? else {
             continue;
         };
@@ -6573,22 +6610,26 @@ fn string_raw(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let raw_value = vm.get_named_uncached(cooked, raw_name)?;
     let raw = array_receiver(vm, raw_value)?;
     let literal_count = array_like_length(vm, raw)?;
-    let mut text = JsStr::from_str_lossless("");
+    let mut text = TextBuilder::new();
     let mut work = Work::new();
     for index in 0..literal_count {
         work.add(vm, 1)?;
         let key = vm.property_key(Value::number(index as f64), true)?;
         let literal = vm.get_by_key(raw, key)?;
-        text = text.concat(&vm.coerce_js_string(literal)?);
+        let literal = vm.coerce_js_string(literal)?;
+        work.add(vm, literal.len())?;
+        text.push(&literal).ok_or(Exn::OUT_OF_MEMORY)?;
+        vm.check_text(&text)?;
         if index + 1 == literal_count {
             break;
         }
         if let Some(&substitution) = args.get(index + 1) {
-            text = text.concat(&vm.coerce_js_string(substitution)?);
+            let substitution = vm.coerce_js_string(substitution)?;
+            text.push(&substitution).ok_or(Exn::OUT_OF_MEMORY)?;
         }
     }
     work.finish(vm)?;
-    vm.alloc_string_value(text)
+    vm.built_value(text)
 }
 
 /// String.prototype.normalize: the receiver and the form are converted before the form is checked.
@@ -6613,8 +6654,10 @@ fn string_normalize(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             "The normalization form should be one of NFC, NFD, NFKC, NFKD.",
         ));
     };
+    // A unit becomes at most 18.
+    vm.need(units.len().saturating_mul(108))?;
     let normalized = crate::normalization::normalize(&units, form);
-    vm.alloc_string_value(JsStr::from_units(&normalized))
+    vm.units_value(&normalized)
 }
 
 /// Writes `values` into the result of flat or flatMap, in order.
@@ -6736,7 +6779,7 @@ fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             } else if number == f64::NEG_INFINITY {
                 negative_infinity = true;
             } else {
-                values.push(number);
+                vm.push_within(&mut values, number)?;
             }
         }
         work.finish(vm)
@@ -6765,8 +6808,10 @@ fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
     let heap_limit = vm.heap.stats().limit_bytes;
     let mut out = TextBuilder::new();
     for index in 0..length {
+        vm.charge_native_work(1)?;
         if index > 0 {
-            out.push_unit(u16::from(b','));
+            out.push_unit(u16::from(b',')).ok_or(Exn::OUT_OF_MEMORY)?;
+            vm.check_text(&out)?;
         }
         let element = get_index(vm, receiver, index)?;
         if element.is_nullish() {
@@ -6785,7 +6830,7 @@ fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         vm.charge_native_work(text.len() as u64)?;
         append_join_units(&mut out, &text, heap_limit)?;
     }
-    vm.alloc_string_value(out.finish())
+    vm.built_value(out)
 }
 
 /// Whether iterating a string with `method` as its @@iterator is the built-in iteration by code
@@ -6920,16 +6965,17 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     for index in 0..length {
         work.add(vm, 1)?;
         if let Some(value) = present_element(vm, object, index)? {
-            values.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
-            values.push(value);
+            vm.push_within(&mut values, value)?;
         }
     }
     work.finish(vm)?;
     let sorted = sorted_values(vm, values, comparator, &mut object)?;
     for (index, &value) in sorted.iter().enumerate() {
+        vm.tick()?;
         set_index(vm, object, index as u64, value)?;
     }
     for index in sorted.len() as u64..length {
+        vm.tick()?;
         delete_index(vm, object, index)?;
     }
     Ok(object)
@@ -7178,6 +7224,7 @@ fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> 
     };
     let mut pending: Vec<(Key, PropertyDescriptor)> = Vec::new();
     for key in vm.own_keys(source)? {
+        vm.tick()?;
         let enumerable =
             own_descriptor(vm, source, key)?.is_some_and(|desc| desc.enumerable == Some(true));
         if !enumerable {
@@ -7195,6 +7242,7 @@ fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> 
         pending.push((key, desc));
     }
     for (key, desc) in pending {
+        vm.tick()?;
         if !vm.define_property(target, key, desc)? {
             return Err(vm.throw_error(ErrorKind::Type, "Cannot redefine property"));
         }
@@ -7217,6 +7265,7 @@ fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Valu
     let array = new_array(vm)?;
     let mut count = 0u32;
     for key in vm.own_keys(source_object)? {
+        vm.tick()?;
         if is_symbol_key(vm, key) {
             continue;
         }
@@ -7292,6 +7341,7 @@ pub(crate) fn copy_data_properties(
         "sorted exclusion list contract"
     );
     for key in vm.own_keys(from)? {
+        vm.tick()?;
         let is_excluded = if excluded_sorted {
             excluded
                 .binary_search_by_key(&key_sort_key(key), |&item| key_sort_key(item))
@@ -7480,7 +7530,7 @@ fn descriptor_field(vm: &mut Vm, attributes: Value, name: &'static str) -> VmRes
 }
 
 fn push_key_text(vm: &mut Vm, array: ObjRef, count: &mut u32, text: &str) -> VmResult<()> {
-    let value = vm.alloc_string_value(JsStr::from_str_lossless(text))?;
+    let value = vm.text_value(text)?;
     store_element(vm, array, *count, value)?;
     *count += 1;
     Ok(())
@@ -7498,6 +7548,7 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     let mut count = 0u32;
     if let Some(target) = subject.as_object() {
         for key in vm.own_keys(target)? {
+            vm.tick()?;
             if is_symbol_key(vm, key) {
                 continue;
             }
@@ -7515,6 +7566,7 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     } else if let Some(string) = subject.as_string() {
         let length = vm.heap.string_len(string)?;
         for index in 0..length {
+            vm.tick()?;
             push_key_text(vm, array, &mut count, &index.to_string())?;
         }
         if !enumerable_only {
@@ -8299,7 +8351,7 @@ fn dispatch_native(
                     }
                 }
                 work.finish(vm)?;
-                vm.alloc_string_value(units.finish())
+                vm.built_value(units)
             });
             vm.joining.pop();
             if vm.joining.is_empty() {
@@ -8475,8 +8527,9 @@ fn dispatch_native(
                 (_, true) => name,
                 (true, false) => message,
                 (false, false) => name
-                    .concat(&JsStr::from_str_lossless(": "))
-                    .concat(&message),
+                    .concat(&JsStr::known(": "))
+                    .and_then(|text| text.concat(&message))
+                    .ok_or(Exn::OUT_OF_MEMORY)?,
             };
             vm.alloc_string_value(joined)
         }
@@ -8536,7 +8589,7 @@ fn dispatch_native(
                 }
             }
             work.finish(vm)?;
-            vm.alloc_string_value(JsStr::from_units(&units))
+            vm.units_value(&units)
         }
         Native::StringCharCodeAt => {
             let text = unread_text(vm, this)?;
@@ -8618,14 +8671,14 @@ fn dispatch_native(
                 let text = flat_text(vm, value)?;
                 out.push(vm.heap.string(text)?).ok_or(Exn::OUT_OF_MEMORY)?;
             }
-            vm.alloc_string_value(out.finish())
+            vm.built_value(out)
         }
         Native::StringLastIndexOf => {
             let text = this_text(vm, this)?;
-            let search = flat_text(vm, arg(args, 0))?;
+            let wanted = flat_text(vm, arg(args, 0))?;
             // The position is coerced even when it is not used, and NaN means +Infinity.
             let position = number_arg(vm, args, 1)?;
-            let (string, search) = (vm.heap.string(text)?, vm.heap.string(search)?);
+            let (string, search) = (vm.heap.string(text)?, vm.heap.string(wanted)?);
             let position = if position.is_nan() {
                 f64::INFINITY
             } else {
@@ -8637,15 +8690,22 @@ fn dispatch_native(
             }
             let mut index = position.clamp(0.0, (length - search.len()) as f64) as usize;
             loop {
-                if (0..search.len())
-                    .all(|offset| string.unit(index + offset) == search.unit(offset))
-                {
-                    return Ok(Value::number(index as f64));
+                let mut steps = 0;
+                while steps < Work::BATCH as usize {
+                    let (string, search) = (vm.heap.string(text)?, vm.heap.string(wanted)?);
+                    let same = (0..search.len())
+                        .take_while(|&offset| string.unit(index + offset) == search.unit(offset))
+                        .count();
+                    if same == search.len() {
+                        return Ok(Value::number(index as f64));
+                    }
+                    if index == 0 {
+                        return Ok(Value::number(-1.0));
+                    }
+                    index -= 1;
+                    steps += same + 1;
                 }
-                if index == 0 {
-                    return Ok(Value::number(-1.0));
-                }
-                index -= 1;
+                vm.charge_native_work(steps as u64)?;
             }
         }
         Native::StringSubstring => {
@@ -8752,7 +8812,7 @@ fn dispatch_native(
                     }
                 })
                 .ok_or(Exn::OUT_OF_MEMORY)?;
-            vm.alloc_string_value(out.finish())
+            vm.built_value(out)
         }
         Native::StringToLowerCase | Native::StringToUpperCase => {
             let text = this_text(vm, this)?;
@@ -8774,7 +8834,7 @@ fn dispatch_native(
             let units = units_of(vm.heap.string(text)?)?;
             let converted =
                 crate::unicode_case::change_case(&units, native == Native::StringToLowerCase);
-            vm.alloc_string_value(JsStr::from_units(&converted))
+            vm.units_value(&converted)
         }
         Native::StringToLocaleLowerCase | Native::StringToLocaleUpperCase => {
             let string = this_string(vm, this)?;
@@ -8789,7 +8849,7 @@ fn dispatch_native(
                 Some(language) => crate::unicode_case::change_case_in(language, &units, lower_case),
                 None => crate::unicode_case::change_case(&units, lower_case),
             };
-            vm.alloc_string_value(JsStr::from_units(&converted))
+            vm.units_value(&converted)
         }
         Native::StringLocaleCompare => {
             // Canonically equivalent strings compare equal, so both are compared in NFC.
@@ -8845,7 +8905,7 @@ fn dispatch_native(
             if native == Native::StringIsWellFormed {
                 return Ok(Value::bool(!changed));
             }
-            vm.alloc_string_value(JsStr::from_units(&units))
+            vm.units_value(&units)
         }
         Native::StringSlice => {
             let text = unread_text(vm, this)?;
@@ -8913,7 +8973,7 @@ fn dispatch_native(
                 out.push(&string).ok_or(Exn::OUT_OF_MEMORY)?;
             }
             work.finish(vm)?;
-            vm.alloc_string_value(out.finish())
+            vm.built_value(out)
         }
         Native::NumberCtor => {
             let number = if args.is_empty() {
@@ -8956,7 +9016,7 @@ fn dispatch_native(
             } else {
                 crate::radix_text::number_text(number, radix as u32)
             };
-            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+            vm.text_value(&text)
         }
         Native::NumberToLocaleString => {
             // Without locale data, the result is the same as `toString()` in radix 10.
@@ -8993,7 +9053,7 @@ fn dispatch_native(
                     body
                 }
             };
-            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+            vm.text_value(&text)
         }
         Native::NumberToPrecision => {
             let number = this_number(vm, this)?;
@@ -9017,7 +9077,7 @@ fn dispatch_native(
             } else {
                 body
             };
-            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+            vm.text_value(&text)
         }
         Native::NumberToFixed => {
             let number = this_number(vm, this)?;
@@ -9085,7 +9145,7 @@ fn dispatch_native(
         Native::BooleanToString => match primitive_data(vm, this)?.as_bool() {
             Some(value) => {
                 let text = if value { "true" } else { "false" };
-                vm.alloc_string_value(JsStr::from_str_lossless(text))
+                vm.text_value(text)
             }
             None => Err(vm.throw_error(
                 ErrorKind::Type,
@@ -9619,6 +9679,7 @@ fn dispatch_native(
             let target = reflect_object(vm, arg(args, 0))?;
             let array = new_array(vm)?;
             for (index, key) in vm.own_keys(target)?.into_iter().enumerate() {
+                vm.tick()?;
                 let name = key_value(vm, key)?;
                 store_element(vm, array, index as u32, name)?;
             }
@@ -9636,6 +9697,7 @@ fn dispatch_native(
             if let Some(object) = subject.as_object() {
                 let mut index = 0;
                 for key in vm.own_keys(object)? {
+                    vm.tick()?;
                     if let Key::Atom(atom) = key {
                         if vm.heap.atoms.is_symbol(atom) {
                             store_element(vm, array, index, Value::symbol(atom.0))?;
@@ -10017,7 +10079,7 @@ fn dispatch_native(
                     });
             let source = code.as_ref().and_then(|code| code.source.as_ref());
             if let Some(text) = source.and_then(FunctionSource::text) {
-                return vm.alloc_string_value(JsStr::from_str_lossless(text));
+                return vm.text_value(text);
             }
             // Any other function shows the native form, whose name must be a PropertyName
             // (ECMA-262 20.2.3.5 NativeFunction).
@@ -10030,7 +10092,7 @@ fn dispatch_native(
                 }
             }
             units.extend("() { [native code] }".encode_utf16());
-            vm.alloc_string_value(JsStr::from_units(&units))
+            vm.units_value(&units)
         }
         Native::ArrayGetSpecies => Ok(this),
         Native::TypedArrayAt => crate::typed_array_methods::at(vm, this, args),
@@ -10742,7 +10804,9 @@ fn dispatch_native(
             if let Some(existing) = vm.heap.atoms.registered_symbol(&key) {
                 return Ok(Value::symbol(existing.0));
             }
-            let atom = vm.heap.new_symbol(Some(key.clone()))?;
+            let atom = vm
+                .heap
+                .new_symbol(Some(key.try_clone().ok_or(Exn::OUT_OF_MEMORY)?))?;
             let available = vm.heap.available_bytes();
             vm.heap.atoms.register_symbol(key, atom, available)?;
             Ok(Value::symbol(atom.0))
@@ -10751,9 +10815,10 @@ fn dispatch_native(
             let Some(symbol) = arg(args, 0).as_symbol() else {
                 return Err(vm.throw_error(ErrorKind::Type, "Symbol.keyFor requires a symbol"));
             };
-            let Some(key) = vm.heap.atoms.description(Atom(symbol)).cloned() else {
+            let Some(key) = vm.heap.atoms.description(Atom(symbol)) else {
                 return Ok(Value::UNDEFINED);
             };
+            let key = key.try_clone().ok_or(Exn::OUT_OF_MEMORY)?;
             if vm.heap.atoms.registered_symbol(&key) == Some(Atom(symbol)) {
                 vm.alloc_string_value(key)
             } else {
@@ -10769,8 +10834,11 @@ fn dispatch_native(
         }
         Native::SymbolDescription => {
             let symbol = this_symbol(vm, this)?;
-            match vm.heap.atoms.description(Atom(symbol)).cloned() {
-                Some(text) => vm.alloc_string_value(text),
+            match vm.heap.atoms.description(Atom(symbol)) {
+                Some(text) => {
+                    let text = text.try_clone().ok_or(Exn::OUT_OF_MEMORY)?;
+                    vm.alloc_string_value(text)
+                }
                 None => Ok(Value::UNDEFINED),
             }
         }
@@ -11045,6 +11113,7 @@ fn dispatch_native(
             let proto = Value::object(vm.realm.object_proto);
             let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
             for key in vm.own_keys(source_object)? {
+                vm.tick()?;
                 let Some(desc) = own_descriptor(vm, source_object, key)? else {
                     continue;
                 };
@@ -11077,6 +11146,7 @@ fn dispatch_native(
                     let keys = vm.own_keys(object)?;
                     vm.root_keys(&keys)?;
                     for key in keys {
+                        vm.tick()?;
                         let value = vm.native_roots[source];
                         let object = value
                             .as_object()
@@ -11190,6 +11260,7 @@ fn import_call_checks(
         return Err(vm.throw_error(ErrorKind::Type, "import attributes must be an object"));
     };
     for key in vm.own_keys(object)? {
+        vm.tick()?;
         if is_symbol_key(vm, key) {
             continue;
         }

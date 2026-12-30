@@ -255,12 +255,7 @@ pub(crate) fn aggregate_errors(vm: &mut Vm, iterable: Value) -> VmResult<Value> 
     let next_method = vm.iterator_next_method(iterator)?;
     let mut errors = Vec::new();
     while let Some(error) = vm.iterator_step(iterator, next_method)? {
-        // The list is temporary native memory, not a heap-managed allocation.
-        // A failed growth must become the VM's OOM error instead of panicking.
-        if errors.len() == errors.capacity() {
-            errors.try_reserve(1).map_err(|_| Exn::OUT_OF_MEMORY)?;
-        }
-        errors.push(error);
+        vm.push_within(&mut errors, error)?;
     }
     array_of_values(vm, &errors)
 }

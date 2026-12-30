@@ -33,7 +33,8 @@ pub(crate) fn to_bigint(vm: &mut Vm, value: Value) -> VmResult<BigNum> {
         return Err(vm.throw_error(ErrorKind::Type, "Cannot convert a Symbol to a BigInt"));
     }
     let text = vm.coerce_js_string(primitive)?;
-    match parse_bigint_text(&text) {
+    let number = parse_bigint_text(&text, &mut vm.meter())?;
+    match number {
         Some(number) => Ok(number),
         None => {
             let message = format!("Cannot convert {} to a BigInt", text.to_rust_string());
@@ -143,8 +144,8 @@ pub(crate) fn to_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         ));
     }
     let number = vm.read_bigint(value)?;
-    let text = number.to_string_radix(radix as u32);
-    vm.alloc_string_value(crate::string::JsStr::from_str_lossless(&text))
+    let text = number.to_string_radix(radix as u32, &mut vm.meter())?;
+    vm.text_value(&text)
 }
 
 /// BigInt.prototype.toLocaleString, which is the decimal `toString` without Intl.
@@ -154,9 +155,8 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
         return crate::intl::format_number(vm, value, args);
     }
     let number = vm.read_bigint(value)?;
-    vm.alloc_string_value(crate::string::JsStr::from_str_lossless(
-        &number.to_string_radix(10),
-    ))
+    let text = number.to_string_radix(10, &mut vm.meter())?;
+    vm.alloc_string_value(crate::string::JsStr::from_str_lossless(&text))
 }
 
 /// BigInt.prototype.valueOf.

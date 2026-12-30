@@ -264,6 +264,18 @@ fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
     Ok(mix(tag | (1 << 42)))
 }
 
+/// [`key_hash`], with the work of reading a long key counted. That can end the script, so nothing is
+/// half done where this is called.
+#[inline]
+fn counted_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
+    if let Some(string) = key.as_string() {
+        vm.charge_text(vm.heap.string_len(string)?)?;
+    } else if key.bigint_object().is_some() {
+        vm.charge_bigints(key, key)?;
+    }
+    key_hash(vm, key)
+}
+
 /// SameValueZero: NaN is the same as NaN, and otherwise the strict equality holds.
 fn same_value_zero(vm: &mut Vm, left: Value, right: Value) -> VmResult<bool> {
     if let (Some(x), Some(y)) = (left.as_number(), right.as_number()) {
@@ -342,7 +354,7 @@ fn find_large(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Opt
 
 /// The table of `store`, and the entry under `key`.
 fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<(Table, Option<u32>)> {
-    let hash = key_hash(vm, key)?;
+    let hash = counted_hash(vm, key)?;
     let table = Table::of(vm, store)?;
     Ok((table, find_hashed(vm, &table, key, hash)?))
 }
@@ -610,7 +622,7 @@ fn insert_in(
         Some(number) => Value::number(number + 0.0),
         None => key,
     };
-    let hash = key_hash(vm, key)?;
+    let hash = counted_hash(vm, key)?;
     let found = find_hashed(vm, &table, key, hash)?;
     let stride = table.stride();
     if let Some(index) = found {
@@ -779,7 +791,7 @@ pub(crate) fn get(
     let (_, table) = table_of(vm, this, kinds, method)?;
     let key = arg(args, 0);
     // A hash can make the key flat or give it an identity, neither of which changes a collection.
-    let hash = key_hash(vm, key)?;
+    let hash = counted_hash(vm, key)?;
     match find_hashed(vm, &table, key, hash)? {
         Some(index) => slot(vm, table.entries, table.stride() * index + 1),
         None => Ok(Value::UNDEFINED),
@@ -870,7 +882,7 @@ pub(crate) fn has(
 ) -> VmResult<Value> {
     let (_, table) = table_of(vm, this, kinds, method)?;
     let key = arg(args, 0);
-    let hash = key_hash(vm, key)?;
+    let hash = counted_hash(vm, key)?;
     Ok(Value::bool(find_hashed(vm, &table, key, hash)?.is_some()))
 }
 
@@ -1095,7 +1107,8 @@ fn elements(vm: &mut Vm, store: ObjRef) -> VmResult<Vec<Value>> {
     let mut index = 0;
     let mut out = Vec::new();
     while let Some((key, _)) = next_live(vm, &mut entries, &mut index, true)? {
-        out.push(key);
+        vm.tick()?;
+        vm.push_within(&mut out, key)?;
         index += 1;
     }
     Ok(out)
@@ -1124,6 +1137,7 @@ fn new_set(vm: &mut Vm, elements: &[Value]) -> VmResult<Value> {
     let result = construct(vm, &[], true, SET)?;
     let store = store_of(vm, result, &[SET], "Set.prototype")?;
     for &key in elements {
+        vm.tick()?;
         let key = normalize_zero(key);
         if !holds(vm, store, key)? {
             insert(vm, store, key, key)?;
@@ -1153,6 +1167,7 @@ fn live_set_has_results(
     let mut index = 0;
     while let Some((key, _)) = next_live(vm, &mut entries, &mut index, true)? {
         index += 1;
+        vm.tick()?;
         if record_has(vm, record, key)? != expected {
             return Ok(false);
         }
@@ -1175,7 +1190,7 @@ pub(crate) fn set_operation(
             let (iterator, next) = record_keys(vm, &record)?;
             let mut all = elements(vm, store)?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
-                all.push(key);
+                vm.push_within(&mut all, key)?;
             }
             new_set(vm, &all)
         }
@@ -1188,15 +1203,16 @@ pub(crate) fn set_operation(
                 let mut index = 0;
                 while let Some((key, _)) = next_live(vm, &mut entries, &mut index, true)? {
                     index += 1;
+                    vm.tick()?;
                     if record_has(vm, &record, key)? {
-                        kept.push(key);
+                        vm.push_within(&mut kept, key)?;
                     }
                 }
             } else {
                 let (iterator, next) = record_keys(vm, &record)?;
                 while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
                     if holds(vm, store, key)? {
-                        kept.push(key);
+                        vm.push_within(&mut kept, key)?;
                     }
                 }
             }
@@ -1208,6 +1224,7 @@ pub(crate) fn set_operation(
             let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
             if own_size <= record.size {
                 for key in own {
+                    vm.tick()?;
                     if record_has(vm, &record, key)? {
                         remove(vm, result_store, key)?;
                     }

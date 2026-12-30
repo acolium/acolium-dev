@@ -17,7 +17,7 @@ use crate::error::InterruptReason;
 use crate::heap::{Atom, Collected, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::parser::{NESTING_TOO_DEEP, StackGuard};
-use crate::string::{IdMap, JsStr};
+use crate::string::{IdMap, TextBuilder};
 use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
@@ -1490,7 +1490,7 @@ impl Vm {
     }
 
     #[inline(always)]
-    fn tick(&mut self) -> VmResult<()> {
+    pub(crate) fn tick(&mut self) -> VmResult<()> {
         if self.ticks_left == 0 {
             self.refill_ticks()?;
         }
@@ -1503,6 +1503,43 @@ impl Vm {
     /// native loop is cancellable with the same latency as an interpreted one.
     pub fn charge_native_work(&mut self, units: u64) -> VmResult<()> {
         self.charge_ticks(units.div_ceil(NATIVE_UNITS_PER_TICK))
+    }
+
+    /// Adds `value` to a list of a built-in. Script decides how long such a list gets, and the heap
+    /// does not count it, so it may not take more than the limit of the heap.
+    #[inline]
+    pub(crate) fn push_within<T>(&self, list: &mut Vec<T>, value: T) -> VmResult<()> {
+        if list.len() == list.capacity() {
+            self.widen_within(list)?;
+        }
+        list.push(value);
+        Ok(())
+    }
+
+    #[cold]
+    fn widen_within<T>(&self, list: &mut Vec<T>) -> VmResult<()> {
+        let most = self.heap.limit_bytes() / size_of::<T>().max(1);
+        let more = list.len().max(4).min(most.saturating_sub(list.len()));
+        if more == 0 {
+            return Err(Exn::OUT_OF_MEMORY);
+        }
+        list.try_reserve_exact(more).map_err(|_| Exn::OUT_OF_MEMORY)
+    }
+
+    /// Fails if a text that a built-in makes is longer than the heap could hold.
+    pub(crate) fn check_text(&self, text: &TextBuilder) -> VmResult<()> {
+        if text.len() > self.heap.limit_bytes() {
+            return Err(Exn::OUT_OF_MEMORY);
+        }
+        Ok(())
+    }
+
+    /// Adds a value to the roots of the built-ins that run, of which script decides the number.
+    fn push_root(&mut self, value: Value) -> VmResult<()> {
+        let mut roots = core::mem::take(&mut self.native_roots);
+        let pushed = self.push_within(&mut roots, value);
+        self.native_roots = roots;
+        pushed
     }
 
     /// Charges ticks for native work.
@@ -1598,13 +1635,14 @@ impl Vm {
                 vm.iterator_step(vm.native_roots[pair], vm.native_roots[pair + 1])?
             {
                 work.add(vm, 1)?;
-                vm.native_roots
-                    .try_reserve(1)
-                    .map_err(|_| Exn::OUT_OF_MEMORY)?;
-                vm.native_roots.push(value);
+                vm.push_root(value)?;
             }
             work.finish(vm)?;
-            let values = vm.native_roots.split_off(first);
+            let mut values = Vec::new();
+            values
+                .try_reserve_exact(vm.native_roots.len() - first)
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
+            values.extend_from_slice(&vm.native_roots[first..]);
             Ok((values, vm.native_roots[at..pair].to_vec()))
         })
         .map(|(values, moved)| {
@@ -2950,7 +2988,7 @@ impl Vm {
         raw.try_reserve_exact(site.raw.len())
             .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for units in &site.raw {
-            raw.push(self.alloc_string_value(JsStr::from_units(units))?);
+            raw.push(self.units_value(units)?);
         }
         let raw = crate::builtins::array_of_values(self, &raw)?;
         let mut cooked = Vec::new();
@@ -2959,7 +2997,7 @@ impl Vm {
             .map_err(|_| Exn::OUT_OF_MEMORY)?;
         for units in &site.cooked {
             cooked.push(match units {
-                Some(units) => self.alloc_string_value(JsStr::from_units(units))?,
+                Some(units) => self.units_value(units)?,
                 None => Value::UNDEFINED,
             });
         }
@@ -3534,7 +3572,7 @@ impl Vm {
             let name = if name.is_empty() {
                 self.intern_value("")?
             } else {
-                self.alloc_string_value(JsStr::from_units(&name))?
+                self.units_value(&name)?
             };
             self.name_values[code_index as usize] = name;
             name

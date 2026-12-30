@@ -7,14 +7,48 @@
 use core::fmt::Write as _;
 use core::hash::{BuildHasherDefault, Hasher};
 
+/// Blocks from this size on are only asked for where it can be told that there is no memory. A
+/// system that is out of memory refuses large blocks first, and scripts can ask for many of those.
+const LARGE_BYTES: usize = 64 * 1024;
+
+/// Work that takes less than this in all is not checked before it starts: the check would add more
+/// to the memory in use than most such work does.
+const LARGE_WORK_BYTES: usize = 512 * 1024;
+
+/// Whether a block of `bytes` can be had, for code that allocates one where it cannot fail. An
+/// allocation that fails there would end the process.
+#[inline]
+pub(crate) fn room(bytes: usize) -> Option<()> {
+    if bytes < LARGE_BYTES {
+        return Some(());
+    }
+    probe(bytes)
+}
+
+/// As [`room`], for code that allocates about `bytes` in parts.
+#[inline]
+pub(crate) fn room_for_work(bytes: usize) -> Option<()> {
+    if bytes < LARGE_WORK_BYTES {
+        return Some(());
+    }
+    probe(bytes)
+}
+
+#[cold]
+fn probe(bytes: usize) -> Option<()> {
+    let mut block = Vec::<u8>::new();
+    block.try_reserve_exact(bytes).ok()?;
+    // The attempt has to stay, though nothing is written to the block.
+    core::hint::black_box(&block);
+    Some(())
+}
+
 /// The bytes of a Latin-1 string. Short ones, which most names and pieces of text are, stay in
 /// the record of the string, so that they need no allocation.
-#[derive(Clone)]
 pub struct Latin1(Bytes);
 
 const SHORT_BYTES: usize = 22;
 
-#[derive(Clone)]
 enum Bytes {
     Short { len: u8, bytes: [u8; SHORT_BYTES] },
     Long(Box<[u8]>),
@@ -104,12 +138,10 @@ impl core::fmt::Debug for Latin1 {
 }
 
 /// The units of a string that is not Latin-1. A character or two stay in the record of the string.
-#[derive(Clone)]
 pub struct Wide(Units);
 
 const SHORT_UNITS: usize = 3;
 
-#[derive(Clone)]
 enum Units {
     Short { len: u16, units: [u16; SHORT_UNITS] },
     Long(Box<[u16]>),
@@ -174,7 +206,8 @@ impl core::fmt::Debug for Wide {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+// Not `Clone`, since there may be no memory for a copy: see [`JsStr::try_clone`].
+#[derive(Debug, PartialEq, Eq)]
 pub enum JsStr {
     Latin1(Latin1),
     Utf16(Wide),
@@ -263,8 +296,15 @@ impl JsStr {
         }
     }
 
+    /// Both texts, or `None` when there is no memory for them.
     #[must_use]
-    pub fn concat(&self, other: &Self) -> Self {
+    pub(crate) fn concat(&self, other: &Self) -> Option<Self> {
+        room((self.len() + other.len()) * 2)?;
+        Some(self.joined(other))
+    }
+
+    /// As [`Self::concat`], after a check that there is [`room`].
+    pub(crate) fn joined(&self, other: &Self) -> Self {
         match (self, other) {
             (Self::Latin1(left), Self::Latin1(right)) => Self::Latin1(Latin1::join(&[left, right])),
             _ => {
@@ -334,8 +374,34 @@ impl JsStr {
                 copy.extend_from_slice(part);
                 Some(Self::Latin1(copy.into()))
             }
-            Self::Utf16(units) => Some(Self::from_units(units.get(from..to)?)),
+            Self::Utf16(units) => {
+                let units = units.get(from..to)?;
+                room(units.len() * 2)?;
+                Some(Self::from_units(units))
+            }
         }
+    }
+
+    /// A copy, or `None` when there is no memory for it.
+    #[inline]
+    pub(crate) fn try_clone(&self) -> Option<Self> {
+        Some(match self {
+            Self::Latin1(Latin1(bytes)) => Self::Latin1(Latin1(match *bytes {
+                Bytes::Short { len, bytes } => Bytes::Short { len, bytes },
+                Bytes::Static(text) => Bytes::Static(text),
+                Bytes::Long(ref bytes) => {
+                    room(bytes.len())?;
+                    Bytes::Long((**bytes).into())
+                }
+            })),
+            Self::Utf16(Wide(units)) => Self::Utf16(Wide(match *units {
+                Units::Short { len, units } => Units::Short { len, units },
+                Units::Long(ref units) => {
+                    room(units.len() * 2)?;
+                    Units::Long((**units).into())
+                }
+            })),
+        })
     }
 
     /// Looks for `needle`, which is not empty, from the unit `from`, but does not compare many
@@ -481,38 +547,62 @@ impl TextBuilder {
     }
 
     /// Appends the characters whose code units are `bytes`.
-    pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
+    #[inline]
+    #[must_use]
+    pub(crate) fn push_bytes(&mut self, bytes: &[u8]) -> Option<()> {
         match self {
-            Self::Latin1(own) => own.extend_from_slice(bytes),
-            Self::Utf16(own) => own.extend(bytes.iter().map(|&byte| u16::from(byte))),
+            Self::Latin1(own) => {
+                own.try_reserve(bytes.len()).ok()?;
+                own.extend_from_slice(bytes);
+            }
+            Self::Utf16(own) => {
+                own.try_reserve(bytes.len()).ok()?;
+                own.extend(bytes.iter().map(|&byte| u16::from(byte)));
+            }
+        }
+        Some(())
+    }
+
+    #[inline]
+    #[must_use]
+    pub(crate) fn push_unit(&mut self, unit: u16) -> Option<()> {
+        if let (Self::Latin1(own), Ok(byte)) = (&mut *self, u8::try_from(unit)) {
+            own.try_reserve(1).ok()?;
+            own.push(byte);
+            return Some(());
+        }
+        self.widen(1)?;
+        if let Self::Utf16(own) = self {
+            own.try_reserve(1).ok()?;
+            own.push(unit);
+        }
+        Some(())
+    }
+
+    #[inline]
+    fn widen(&mut self, more: usize) -> Option<()> {
+        match self {
+            Self::Latin1(_) => self.widen_now(more),
+            Self::Utf16(_) => Some(()),
         }
     }
 
-    pub(crate) fn push_unit(&mut self, unit: u16) {
-        if let (Self::Latin1(own), Ok(byte)) = (&mut *self, u8::try_from(unit)) {
-            own.push(byte);
-            return;
-        }
+    /// Goes on with two bytes for each unit, with room for `more` units.
+    #[cold]
+    fn widen_now(&mut self, more: usize) -> Option<()> {
         if let Self::Latin1(own) = self {
-            *self = Self::Utf16(own.iter().map(|&byte| u16::from(byte)).collect());
+            let mut wide = Vec::new();
+            wide.try_reserve(own.len() + more).ok()?;
+            wide.extend(own.iter().map(|&byte| u16::from(byte)));
+            *self = Self::Utf16(wide);
         }
-        if let Self::Utf16(own) = self {
-            own.push(unit);
-        }
+        Some(())
     }
 
     pub(crate) fn truncate(&mut self, len: usize) {
         match self {
             Self::Latin1(bytes) => bytes.truncate(len),
             Self::Utf16(units) => units.truncate(len),
-        }
-    }
-
-    /// Makes room for `len` more units.
-    pub(crate) fn reserve(&mut self, len: usize) -> Option<()> {
-        match self {
-            Self::Latin1(own) => own.try_reserve(len).ok(),
-            Self::Utf16(own) => own.try_reserve(len).ok(),
         }
     }
 
@@ -527,19 +617,16 @@ impl TextBuilder {
             JsStr::Latin1(bytes) => {
                 let bytes = bytes.get(from..to)?;
                 match self {
-                    Self::Latin1(own) => own.try_reserve(bytes.len()).ok()?,
-                    Self::Utf16(own) => own.try_reserve(bytes.len()).ok()?,
+                    Self::Latin1(own) => {
+                        own.try_reserve(bytes.len()).ok()?;
+                        own.extend_from_slice(bytes);
+                    }
+                    Self::Utf16(_) => self.push_bytes(bytes)?,
                 }
-                self.push_bytes(bytes);
             }
             JsStr::Utf16(units) => {
                 let units = units.get(from..to)?;
-                if let Self::Latin1(own) = self {
-                    let mut wide = Vec::new();
-                    wide.try_reserve(own.len() + units.len()).ok()?;
-                    wide.extend(own.iter().map(|&byte| u16::from(byte)));
-                    *self = Self::Utf16(wide);
-                }
+                self.widen(units.len())?;
                 if let Self::Utf16(own) = self {
                     own.try_reserve(units.len()).ok()?;
                     own.extend_from_slice(units);
@@ -560,11 +647,20 @@ impl TextBuilder {
         }
     }
 
-    pub(crate) fn finish(self) -> JsStr {
-        match self {
-            Self::Latin1(bytes) => JsStr::Latin1(bytes.into()),
-            Self::Utf16(units) => JsStr::from_units(&units),
-        }
+    /// The string, or `None` when there is no memory for it: it is moved to a block of its size.
+    pub(crate) fn finish(self) -> Option<JsStr> {
+        Some(match self {
+            Self::Latin1(bytes) => {
+                if bytes.len() < bytes.capacity() {
+                    room(bytes.len())?;
+                }
+                JsStr::Latin1(bytes.into())
+            }
+            Self::Utf16(units) => {
+                room(units.len() * 2)?;
+                JsStr::from_units(&units)
+            }
+        })
     }
 }
 
@@ -1363,7 +1459,9 @@ mod tests {
                 JsStr::from_str_lossless(&text),
                 JsStr::from_units(&units),
                 JsStr::Latin1(text.as_bytes().to_vec().into()),
-                JsStr::Latin1(start.into()).concat(&JsStr::Latin1(end.into())),
+                JsStr::Latin1(start.into())
+                    .concat(&JsStr::Latin1(end.into()))
+                    .expect("memory"),
                 JsStr::Latin1(start.into()).with_ascii(end, false),
                 JsStr::Latin1(end.into()).with_ascii(start, true),
             ] {
@@ -1507,7 +1605,7 @@ mod tests {
         let euro = JsStr::from_str_lossless("€");
         let a = JsStr::from_str_lossless("a");
         assert!(a.cmp_units(&euro).is_lt());
-        assert_eq!(a.concat(&euro).len(), 2);
+        assert_eq!(a.concat(&euro).map(|both| both.len()), Some(2));
         assert_eq!(parse_array_index(&JsStr::from_str_lossless("10")), Some(10));
         assert_eq!(parse_array_index(&JsStr::from_str_lossless("010")), None);
         assert_eq!(

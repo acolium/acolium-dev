@@ -140,6 +140,7 @@ impl Vm {
         if length > table.longest || table.texts.is_empty() {
             return Ok(None);
         }
+        self.charge_text(length)?;
         self.heap.flatten(text)?;
         let text = self.heap.string(text)?;
         let last = text.unit(length.wrapping_sub(1));

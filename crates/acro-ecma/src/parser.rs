@@ -3708,7 +3708,12 @@ impl<'a> Parser<'a> {
             }
             Tok::BigInt(digits) => {
                 self.advance();
-                PropKey::Named(Rc::from(&*digits))
+                if digits.starts_with("0x") || digits.starts_with("0o") || digits.starts_with("0b")
+                {
+                    PropKey::Computed(Expr::BigInt(digits))
+                } else {
+                    PropKey::Named(Rc::from(&*digits))
+                }
             }
             Tok::Number(value) => {
                 self.advance();

@@ -6,6 +6,22 @@
 use core::cmp::Ordering;
 
 use crate::string::JsStr;
+use crate::vm::{Exn, VmResult};
+
+/// Is told of the steps of an operation that takes more time than its operands are long, and ends
+/// it with an error.
+pub(crate) type Meter<'a> = &'a mut dyn FnMut(usize) -> VmResult<()>;
+
+/// For what is known to be short.
+pub(crate) fn unmetered(_: usize) -> VmResult<()> {
+    Ok(())
+}
+
+/// A product with more steps than this is metered.
+const LONG_WORK: usize = 1 << 14;
+
+/// The work on BigInts with more limbs than this is counted.
+const LONG_BIGINT_LIMBS: usize = 128;
 
 /// A BigInt value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,41 +142,40 @@ impl BigNum {
         self.add(&other.negate())
     }
 
-    pub fn mul(&self, other: &Self) -> Self {
-        Self::from_parts(
-            self.negative != other.negative,
-            mul_magnitudes(&self.limbs, &other.limbs),
-        )
+    pub fn mul(&self, other: &Self, meter: Meter<'_>) -> VmResult<Self> {
+        let mut limbs = Vec::new();
+        mul_into(&self.limbs, &other.limbs, &mut limbs, meter)?;
+        Ok(Self::from_parts(self.negative != other.negative, limbs))
     }
 
     /// Division truncating toward zero, and the remainder with the dividend's sign. `None` when the
     /// divisor is zero.
-    pub fn divrem(&self, other: &Self) -> Option<(Self, Self)> {
+    pub fn divrem(&self, other: &Self, meter: Meter<'_>) -> VmResult<Option<(Self, Self)>> {
         if other.is_zero() {
-            return None;
+            return Ok(None);
         }
-        let (quotient, remainder) = divrem_magnitudes(&self.limbs, &other.limbs);
-        Some((
+        let (quotient, remainder) = divrem_magnitudes(&self.limbs, &other.limbs, meter)?;
+        Ok(Some((
             Self::from_parts(self.negative != other.negative, quotient),
             Self::from_parts(self.negative, remainder),
-        ))
+        )))
     }
 
     /// The power with a non-negative exponent, by repeated squaring.
-    pub fn pow(&self, exponent: u64) -> Self {
+    pub fn pow(&self, exponent: u64, meter: Meter<'_>) -> VmResult<Self> {
         let mut result = Self::from_u64(1);
         let mut base = self.clone();
         let mut remaining = exponent;
         while remaining > 0 {
             if remaining & 1 == 1 {
-                result = result.mul(&base);
+                result = result.mul(&base, meter)?;
             }
             remaining >>= 1;
             if remaining > 0 {
-                base = base.mul(&base);
+                base = base.mul(&base, meter)?;
             }
         }
-        result
+        Ok(result)
     }
 
     /// The value times 2^bits.
@@ -296,9 +311,9 @@ impl BigNum {
     }
 
     /// The digits of the value in `radix`, lower case, with a leading minus for a negative value.
-    pub fn to_string_radix(&self, radix: u32) -> String {
+    pub fn to_string_radix(&self, radix: u32, meter: Meter<'_>) -> VmResult<String> {
         if self.is_zero() {
-            return "0".to_string();
+            return Ok("0".to_string());
         }
         // The largest power of the radix that fits a limb, so each division removes that many digits.
         let (chunk, digits_per_chunk) = chunk_of(radix);
@@ -306,6 +321,7 @@ impl BigNum {
         let mut parts = Vec::new();
         let mut magnitude = self.limbs.clone();
         while !magnitude.is_empty() {
+            meter(magnitude.len())?;
             parts.push(divisor.divide(&mut magnitude));
             trim(&mut magnitude);
         }
@@ -322,23 +338,27 @@ impl BigNum {
             }
             text.push_str(&digits);
         }
-        text
+        Ok(text)
     }
 
     /// The value of `digits` in `radix`, with no sign and no prefix. `None` when a digit is not in
     /// the radix or there are no digits.
-    pub fn parse_digits(digits: &str, radix: u32) -> Option<Self> {
+    pub fn parse_digits(digits: &str, radix: u32, meter: Meter<'_>) -> VmResult<Option<Self>> {
         if digits.is_empty() {
-            return None;
+            return Ok(None);
         }
         let (_, digits_per_chunk) = chunk_of(radix);
         let mut limbs = Vec::new();
         let (mut chunk, mut scale, mut count) = (0u64, 1u64, 0);
         for character in digits.chars() {
-            chunk = chunk * u64::from(radix) + u64::from(character.to_digit(radix)?);
+            let Some(digit) = character.to_digit(radix) else {
+                return Ok(None);
+            };
+            chunk = chunk * u64::from(radix) + u64::from(digit);
             scale *= u64::from(radix);
             count += 1;
             if count == digits_per_chunk {
+                meter(limbs.len())?;
                 mul_add_small(&mut limbs, scale, chunk);
                 (chunk, scale, count) = (0, 1, 0);
             }
@@ -346,7 +366,7 @@ impl BigNum {
         if count > 0 {
             mul_add_small(&mut limbs, scale, chunk);
         }
-        Some(Self::from_parts(false, limbs))
+        Ok(Some(Self::from_parts(false, limbs)))
     }
 
     /// The total order of two values.
@@ -480,23 +500,20 @@ fn sub_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
     trim(result);
 }
 
-fn mul_magnitudes(left: &[u64], right: &[u64]) -> Vec<u64> {
-    let mut result = Vec::new();
-    mul_into(left, right, &mut result);
-    result
-}
-
 /// `left * right`, in place of what `result` holds.
-fn mul_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
+fn mul_into(left: &[u64], right: &[u64], result: &mut Vec<u64>, meter: Meter<'_>) -> VmResult<()> {
     // The inner loop is the longer one.
     let (long, short) = if left.len() < right.len() {
         (right, left)
     } else {
         (left, right)
     };
+    let count = long.len() + short.len();
     result.clear();
-    result.resize(long.len() + short.len(), 0);
+    result.try_reserve(count).map_err(|_| Exn::OUT_OF_MEMORY)?;
+    result.resize(count, 0);
     for (place, &x) in short.iter().enumerate() {
+        meter(long.len())?;
         let (cells, rest) = result[place..].split_at_mut(long.len());
         let mut carry = 0u64;
         for (cell, &y) in cells.iter_mut().zip(long) {
@@ -507,6 +524,7 @@ fn mul_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
         rest[0] = carry;
     }
     trim(result);
+    Ok(())
 }
 
 /// `value * multiplier + addend` for a magnitude.
@@ -591,16 +609,20 @@ impl Divisor {
 
 /// The quotient and remainder of magnitudes (Knuth's algorithm D, on 64-bit limbs). The divisor is
 /// not zero.
-fn divrem_magnitudes(dividend: &[u64], divisor: &[u64]) -> (Vec<u64>, Vec<u64>) {
+fn divrem_magnitudes(
+    dividend: &[u64],
+    divisor: &[u64],
+    meter: Meter<'_>,
+) -> VmResult<(Vec<u64>, Vec<u64>)> {
     if cmp_magnitudes(dividend, divisor) == Ordering::Less {
-        return (Vec::new(), dividend.to_vec());
+        return Ok((Vec::new(), dividend.to_vec()));
     }
     if let &[divisor] = divisor {
         let mut quotient = dividend.to_vec();
         let mut rest = vec![Divisor::new(divisor).divide(&mut quotient)];
         trim(&mut quotient);
         trim(&mut rest);
-        return (quotient, rest);
+        return Ok((quotient, rest));
     }
     // Normalize so that the divisor's top limb has its high bit set.
     let shift = divisor.last().map_or(0, |top| top.leading_zeros());
@@ -617,6 +639,7 @@ fn divrem_magnitudes(dividend: &[u64], divisor: &[u64]) -> (Vec<u64>, Vec<u64>) 
     let top = Divisor::new(normal_divisor[n - 1]);
     let second = u128::from(normal_divisor[n - 2]);
     for j in (0..=m).rev() {
+        meter(n)?;
         let (high, low, next) = (rest[j + n], rest[j + n - 1], rest[j + n - 2]);
         // The estimate from the top limbs, which is at most two too large. It never needs more
         // than one limb: equal top limbs give the largest.
@@ -663,7 +686,7 @@ fn divrem_magnitudes(dividend: &[u64], divisor: &[u64]) -> (Vec<u64>, Vec<u64>) 
     let remainder = BigNum::from_parts(false, rest)
         .shr_magnitude(u64::from(shift))
         .limbs;
-    (quotient, remainder)
+    Ok((quotient, remainder))
 }
 
 /// The digits of one limb in `radix`, without leading zeros (and "0" for zero).
@@ -683,13 +706,17 @@ fn to_radix_digits(mut value: u64, radix: u32) -> String {
 /// The most limbs of a literal that are known when its code is made.
 const MOST_LITERAL_LIMBS: usize = 32;
 
-/// What a string constant holds for a BigInt literal, given its decimal digits: a zero and the
+/// What a string constant holds for a BigInt literal, given the text of its token: a zero and the
 /// limbs in units of 16 bits, or the digits for a very long one, whose conversion takes long, and
 /// in the rare case that all these units are below 256, which is another kind of string.
 pub(crate) fn literal_units(digits: &str) -> Vec<u16> {
     // 19 digits and a third make up a limb.
     let number = (digits.len() <= 19 * MOST_LITERAL_LIMBS)
-        .then(|| BigNum::parse_digits(digits, 10))
+        .then(|| {
+            BigNum::parse_digits(digits, 10, &mut unmetered)
+                .ok()
+                .flatten()
+        })
         .flatten();
     let Some(number) = number else {
         return digits.encode_utf16().collect();
@@ -705,10 +732,7 @@ pub(crate) fn literal_units(digits: &str) -> Vec<u16> {
 
 impl crate::vm::Vm {
     /// A BigInt value holding `number`. Its limbs are stored as the object's elements.
-    pub(crate) fn bigint_value(
-        &mut self,
-        number: &BigNum,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    pub(crate) fn bigint_value(&mut self, number: &BigNum) -> VmResult<crate::value::Value> {
         self.bigint_of_limbs(number.negative, &number.limbs)
     }
 
@@ -716,7 +740,7 @@ impl crate::vm::Vm {
     pub(crate) fn bigint_of_literal(
         &mut self,
         literal: crate::value::Value,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    ) -> VmResult<crate::value::Value> {
         let mut limbs = [0; MOST_LITERAL_LIMBS];
         let text = literal.as_string().map(|text| self.heap.flat(text));
         if let Some(Ok(JsStr::Utf16(units))) = text {
@@ -732,17 +756,14 @@ impl crate::vm::Vm {
             }
         }
         // The digits, of a very long literal or of one whose limbs would not make such a string.
-        let digits = self.coerce_js_string(literal)?.to_rust_string();
-        let number = BigNum::parse_digits(&digits, 10).unwrap_or_else(BigNum::zero);
+        let digits = self.coerce_js_string(literal)?;
+        let number = parse_bigint_text(&digits, &mut self.meter())?;
+        let number = number.unwrap_or_else(BigNum::zero);
         self.bigint_value(&number)
     }
 
     /// The BigInt with these limbs, the last of which is not zero.
-    fn bigint_of_limbs(
-        &mut self,
-        negative: bool,
-        limbs: &[u64],
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    fn bigint_of_limbs(&mut self, negative: bool, limbs: &[u64]) -> VmResult<crate::value::Value> {
         // At most 64 bits, so there is no i128 that this does not fit.
         if limbs.len() <= 1 {
             let magnitude = i128::from(limbs.first().copied().unwrap_or(0));
@@ -753,10 +774,7 @@ impl crate::vm::Vm {
     }
 
     /// A BigInt value holding `number`.
-    pub(crate) fn bigint_from_i128(
-        &mut self,
-        number: i128,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    pub(crate) fn bigint_from_i128(&mut self, number: i128) -> VmResult<crate::value::Value> {
         use crate::value::{SmallBigInt, Value};
         if let Some(small) = i64::try_from(number).ok().and_then(SmallBigInt::new) {
             return Ok(Value::small_bigint(small));
@@ -770,10 +788,7 @@ impl crate::vm::Vm {
 
     /// The value of a BigInt whose magnitude is below 2^126, and `None` for a larger one.
     #[inline]
-    pub(crate) fn bigint_i128(
-        &self,
-        value: crate::value::Value,
-    ) -> crate::vm::VmResult<Option<i128>> {
+    pub(crate) fn bigint_i128(&self, value: crate::value::Value) -> VmResult<Option<i128>> {
         if let Some(small) = value.as_small_bigint() {
             return Ok(Some(i128::from(small)));
         }
@@ -786,7 +801,7 @@ impl crate::vm::Vm {
     }
 
     /// The number a BigInt value holds. `value` must be a BigInt.
-    pub(crate) fn read_bigint(&self, value: crate::value::Value) -> crate::vm::VmResult<BigNum> {
+    pub(crate) fn read_bigint(&self, value: crate::value::Value) -> VmResult<BigNum> {
         if let Some(small) = value.as_small_bigint() {
             let magnitude = BigNum::from_u64(small.unsigned_abs());
             return Ok(if small < 0 {
@@ -812,7 +827,7 @@ impl crate::vm::Vm {
         &'a self,
         value: crate::value::Value,
         small: &'a mut [u64; 1],
-    ) -> crate::vm::VmResult<(bool, &'a [u64])> {
+    ) -> VmResult<(bool, &'a [u64])> {
         if let Some(number) = value.as_small_bigint() {
             small[0] = number.unsigned_abs();
             return Ok((number < 0, &small[..usize::from(number != 0)]));
@@ -830,7 +845,7 @@ impl crate::vm::Vm {
         &self,
         left: crate::value::Value,
         right: crate::value::Value,
-    ) -> crate::vm::VmResult<Ordering> {
+    ) -> VmResult<Ordering> {
         let (mut small_left, mut small_right) = ([0], [0]);
         let (left_negative, left) = self.bigint_parts(left, &mut small_left)?;
         let (right_negative, right) = self.bigint_parts(right, &mut small_right)?;
@@ -850,7 +865,7 @@ impl crate::vm::Vm {
         left: crate::value::Value,
         right: crate::value::Value,
         limbs: &mut Vec<u64>,
-    ) -> crate::vm::VmResult<Option<bool>> {
+    ) -> VmResult<Option<bool>> {
         let (mut small_left, mut small_right) = ([0], [0]);
         let (left_negative, left) = self.bigint_parts(left, &mut small_left)?;
         let (right_negative, right) = self.bigint_parts(right, &mut small_right)?;
@@ -868,8 +883,10 @@ impl crate::vm::Vm {
                     left_negative
                 }
             }
+            // The meter needs the whole engine, so long ones go the general way.
+            NumericOp::Mul if left.len() * right.len() > LONG_WORK => return Ok(None),
             NumericOp::Mul => {
-                mul_into(left, right, limbs);
+                mul_into(left, right, limbs, &mut unmetered)?;
                 left_negative != right_negative
             }
             NumericOp::Div | NumericOp::Mod => {
@@ -893,11 +910,51 @@ impl crate::vm::Vm {
         }))
     }
 
+    /// Counts the work of reading two BigInts, if they are long.
+    #[inline]
+    pub(crate) fn charge_bigints(
+        &mut self,
+        left: crate::value::Value,
+        right: crate::value::Value,
+    ) -> VmResult<()> {
+        let mut count = 0;
+        for value in [left, right] {
+            if let Some(object) = value.bigint_object() {
+                count += crate::heap::Heap::element_len(self.heap.object(object)?) as usize;
+            }
+        }
+        if count > LONG_BIGINT_LIMBS {
+            self.charge_native_work(count as u64)?;
+        }
+        Ok(())
+    }
+
+    /// Counts the steps of long arithmetic as work, so that it can be stopped.
+    pub(crate) fn meter(&mut self) -> impl FnMut(usize) -> VmResult<()> + '_ {
+        let mut pending = 0;
+        move |steps| {
+            pending += steps as u64;
+            if pending < 4096 {
+                return Ok(());
+            }
+            self.charge_native_work(core::mem::take(&mut pending))
+        }
+    }
+
+    /// Fails if there is no memory for a BigInt of `bits`, and to work on it.
+    fn bigint_room(&self, bits: u64) -> VmResult<()> {
+        let bytes = usize::try_from(bits / 8).unwrap_or(usize::MAX);
+        if bytes > self.heap.limit_bytes() {
+            return Err(Exn::OUT_OF_MEMORY);
+        }
+        self.need(bytes.saturating_mul(3))
+    }
+
     /// ToNumeric: a BigInt stays a BigInt, and anything else becomes a number.
     pub(crate) fn coerce_numeric(
         &mut self,
         value: crate::value::Value,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    ) -> VmResult<crate::value::Value> {
         if value.is_bigint() {
             return Ok(value);
         }
@@ -912,13 +969,16 @@ impl crate::vm::Vm {
 /// StringToBigInt: the BigInt a string spells, after JavaScript whitespace is trimmed. An empty
 /// string is zero. The prefixes 0x, 0o and 0b select a radix without a sign, and a decimal may
 /// carry a sign. `None` when the text is not a BigInt.
-pub(crate) fn parse_bigint_text(text: &crate::string::JsStr) -> Option<BigNum> {
+pub(crate) fn parse_bigint_text(
+    text: &crate::string::JsStr,
+    meter: Meter<'_>,
+) -> VmResult<Option<BigNum>> {
     let source = text.to_rust_string();
     let trimmed = source.trim_matches(|c: char| {
         u16::try_from(u32::from(c)).is_ok_and(crate::string::is_js_whitespace)
     });
     if trimmed.is_empty() {
-        return Some(BigNum::zero());
+        return Ok(Some(BigNum::zero()));
     }
     for (prefix, radix) in [
         ("0x", 16),
@@ -929,7 +989,7 @@ pub(crate) fn parse_bigint_text(text: &crate::string::JsStr) -> Option<BigNum> {
         ("0B", 2),
     ] {
         if let Some(digits) = trimmed.strip_prefix(prefix) {
-            return BigNum::parse_digits(digits, radix);
+            return BigNum::parse_digits(digits, radix, meter);
         }
     }
     let (negative, digits) = match trimmed.as_bytes().first() {
@@ -937,8 +997,8 @@ pub(crate) fn parse_bigint_text(text: &crate::string::JsStr) -> Option<BigNum> {
         Some(b'+') => (false, &trimmed[1..]),
         _ => (false, trimmed),
     };
-    let number = BigNum::parse_digits(digits, 10)?;
-    Some(if negative { number.negate() } else { number })
+    let number = BigNum::parse_digits(digits, 10, meter)?;
+    Ok(number.map(|number| if negative { number.negate() } else { number }))
 }
 
 /// The binary numeric operators, which take ToNumeric operands.
@@ -1044,7 +1104,7 @@ impl crate::vm::Vm {
         op: NumericOp,
         left: crate::value::Value,
         right: crate::value::Value,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    ) -> VmResult<crate::value::Value> {
         use crate::value::Value;
         use crate::vm::ErrorKind;
         let left = self.coerce_numeric(left)?;
@@ -1063,6 +1123,7 @@ impl crate::vm::Vm {
                 return self.bigint_from_i128(result);
             }
         }
+        self.charge_bigints(left, right)?;
         let mut limbs = core::mem::take(&mut self.bigint_scratch);
         let sign = self.long_op(op, left, right, &mut limbs)?;
         let result = sign.map(|negative| self.bigint_of_limbs(negative, &limbs));
@@ -1074,15 +1135,19 @@ impl crate::vm::Vm {
         }
         let a = self.read_bigint(left)?;
         let b = self.read_bigint(right)?;
+        self.bigint_room(a.bit_length().saturating_add(b.bit_length()))?;
         let result = match op {
             NumericOp::Add => a.add(&b),
             NumericOp::Sub => a.sub(&b),
-            NumericOp::Mul => a.mul(&b),
-            NumericOp::Div | NumericOp::Mod => match a.divrem(&b) {
-                Some((quotient, _)) if op == NumericOp::Div => quotient,
-                Some((_, remainder)) => remainder,
-                None => return Err(self.throw_error(ErrorKind::Range, "Division by zero")),
-            },
+            NumericOp::Mul => a.mul(&b, &mut self.meter())?,
+            NumericOp::Div | NumericOp::Mod => {
+                let parts = a.divrem(&b, &mut self.meter())?;
+                match parts {
+                    Some((quotient, _)) if op == NumericOp::Div => quotient,
+                    Some((_, remainder)) => remainder,
+                    None => return Err(self.throw_error(ErrorKind::Range, "Division by zero")),
+                }
+            }
             NumericOp::Exp => {
                 if b.negative {
                     return Err(self.throw_error(ErrorKind::Range, "Exponent must be non-negative"));
@@ -1090,7 +1155,10 @@ impl crate::vm::Vm {
                 let exponent = small_magnitude(&b)
                     .filter(|&exponent| a.bit_length().saturating_mul(exponent) <= MAX_BIGINT_BITS);
                 match exponent {
-                    Some(exponent) => a.pow(exponent),
+                    Some(exponent) => {
+                        self.bigint_room(a.bit_length().saturating_mul(exponent))?;
+                        a.pow(exponent, &mut self.meter())?
+                    }
                     None => {
                         return Err(
                             self.throw_error(ErrorKind::Range, "Maximum BigInt size exceeded")
@@ -1101,7 +1169,10 @@ impl crate::vm::Vm {
             NumericOp::Shl | NumericOp::Shr => {
                 let left_shift = (op == NumericOp::Shl) != b.negative;
                 match (small_magnitude(&b), left_shift) {
-                    (Some(amount), true) if amount <= MAX_BIGINT_BITS => a.shl(amount),
+                    (Some(amount), true) if amount <= MAX_BIGINT_BITS => {
+                        self.bigint_room(a.bit_length() + amount)?;
+                        a.shl(amount)
+                    }
                     (Some(amount), false) => a.shr(amount),
                     (None, false) => {
                         // Shifting right by more than any width leaves the sign bit alone.
@@ -1136,7 +1207,7 @@ impl crate::vm::Vm {
         &mut self,
         op: NumericUnary,
         value: crate::value::Value,
-    ) -> crate::vm::VmResult<crate::value::Value> {
+    ) -> VmResult<crate::value::Value> {
         use crate::value::Value;
         let value = self.coerce_numeric(value)?;
         if let Some(number) = value.as_number() {
@@ -1155,6 +1226,7 @@ impl crate::vm::Vm {
                 NumericUnary::BitNot => !short,
             });
         }
+        self.charge_bigints(value, value)?;
         let big = self.read_bigint(value)?;
         let result = match op {
             NumericUnary::Negate => big.negate(),
@@ -1168,7 +1240,7 @@ impl crate::vm::Vm {
 
 #[cfg(test)]
 mod tests {
-    use super::BigNum;
+    use super::{BigNum, unmetered};
 
     #[test]
     fn short_operators_agree_with_the_general_ones() {
@@ -1190,9 +1262,22 @@ mod tests {
                 let general = [
                     (NumericOp::Add, Some(x.add(&y))),
                     (NumericOp::Sub, Some(x.sub(&y))),
-                    (NumericOp::Mul, Some(x.mul(&y))),
-                    (NumericOp::Div, x.divrem(&y).map(|parts| parts.0)),
-                    (NumericOp::Mod, x.divrem(&y).map(|parts| parts.1)),
+                    (
+                        NumericOp::Mul,
+                        Some(x.mul(&y, &mut unmetered).expect("no limit")),
+                    ),
+                    (
+                        NumericOp::Div,
+                        x.divrem(&y, &mut unmetered)
+                            .expect("no limit")
+                            .map(|parts| parts.0),
+                    ),
+                    (
+                        NumericOp::Mod,
+                        x.divrem(&y, &mut unmetered)
+                            .expect("no limit")
+                            .map(|parts| parts.1),
+                    ),
                     (NumericOp::BitAnd, Some(x.bit_and(&y))),
                     (NumericOp::BitOr, Some(x.bit_or(&y))),
                     (NumericOp::BitXor, Some(x.bit_xor(&y))),
@@ -1246,16 +1331,17 @@ mod tests {
             let c = awkward(&mut seed, round / 54 % 5);
             assert_eq!(a.add(&b).sub(&b), a);
             assert_eq!(a.sub(&b).negate(), b.sub(&a));
-            assert_eq!(a.add(&b).mul(&c), c.mul(&a).add(&b.mul(&c)));
-            if let Some((quotient, rest)) = a.divrem(&b) {
-                assert_eq!(quotient.mul(&b).add(&rest), a, "{a:?} / {b:?}");
+            let mul = |x: &BigNum, y: &BigNum| x.mul(y, &mut unmetered).expect("no limit");
+            assert_eq!(mul(&a.add(&b), &c), mul(&c, &a).add(&mul(&b, &c)));
+            if let Some((quotient, rest)) = a.divrem(&b, &mut unmetered).expect("no limit") {
+                assert_eq!(mul(&quotient, &b).add(&rest), a, "{a:?} / {b:?}");
                 assert!(super::cmp_magnitudes(&rest.limbs, &b.limbs).is_lt());
                 assert!(rest.is_zero() || rest.negative == a.negative);
             }
             for radix in [2, 7, 10, 16, 36] {
-                let text = a.to_string_radix(radix);
+                let text = a.to_string_radix(radix, &mut unmetered).expect("no limit");
                 let digits = text.trim_start_matches('-');
-                let read = BigNum::parse_digits(digits, radix);
+                let read = BigNum::parse_digits(digits, radix, &mut unmetered).expect("no limit");
                 let magnitude = if a.negative { a.negate() } else { a.clone() };
                 assert_eq!(read, Some(magnitude), "{text}");
             }

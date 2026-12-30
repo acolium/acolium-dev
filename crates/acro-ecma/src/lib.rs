@@ -914,6 +914,7 @@ impl Runtime {
         if source.len() > self.limits.source_bytes {
             return Err(parse(EvalError::SourceTooLarge));
         }
+        source_room(source).map_err(parse)?;
         let module = parser::Parser::new(source)
             .with_stack(self.vm.stack_guard())
             .parse_module()
@@ -1083,6 +1084,7 @@ impl Runtime {
         if source.len() > self.limits.source_bytes {
             return Err(EvalError::SourceTooLarge);
         }
+        source_room(source)?;
         let parsed = parser::Parser::new(source)
             .with_stack(self.vm.stack_guard())
             .parse_script_in(kind == compiler::ScriptKind::StrictScript);
@@ -1611,6 +1613,7 @@ pub(crate) fn direct_eval(
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }
+    vm.need(source.len().saturating_mul(SOURCE_WORK))?;
     let (source, lone) = source.to_source_text();
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
@@ -1656,8 +1659,17 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>
 /// A source text, and where it has lone surrogates.
 pub(crate) type SourceText = (String, Vec<(u32, u16)>);
 
+/// A script's tree and its code can take about this many bytes for each byte of a long source.
+pub(crate) const SOURCE_WORK: usize = 24;
+
+/// Fails if there is not enough memory to parse and compile `source`.
+fn source_room(source: &str) -> Result<(), EvalError> {
+    string::room_for_work(source.len().saturating_mul(SOURCE_WORK)).ok_or(EvalError::OutOfMemory)
+}
+
 fn parse_text(vm: &mut Vm, (source, lone): SourceText) -> VmResult<(Vec<ast::Stmt>, String)> {
     vm.check_native_stack()?;
+    vm.need(source.len().saturating_mul(SOURCE_WORK))?;
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }

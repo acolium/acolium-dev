@@ -16,7 +16,6 @@ use crate::builtins::{Native, new_array, store_element};
 use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::ops::PropertyDescriptor;
-use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
@@ -341,7 +340,7 @@ fn add_data(vm: &mut Vm, object: ObjRef, name: &str, value: Value) -> VmResult<(
 }
 
 fn string(vm: &mut Vm, text: &str) -> VmResult<Value> {
-    vm.alloc_string_value(JsStr::from_str_lossless(text))
+    vm.text_value(text)
 }
 
 /// A bound native function named `name`.

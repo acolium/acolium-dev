@@ -3,7 +3,6 @@
 use crate::builtins::{arg, array_receiver};
 use crate::date::{self, Fields};
 use crate::heap::{ATTR_WRITABLE, Kind, names};
-use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
 
@@ -138,7 +137,7 @@ pub fn construct(vm: &mut Vm, args: &[Value], proto: ObjRef) -> VmResult<Value> 
 
 pub fn call_as_function(vm: &mut Vm) -> VmResult<Value> {
     let text = date::to_date_string(date::time_clip(now()));
-    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+    vm.text_value(&text)
 }
 
 pub fn utc(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
@@ -283,7 +282,7 @@ pub fn to_string(vm: &mut Vm, this: Value, format: Format) -> VmResult<Value> {
             Format::Iso => date::iso_string(time),
         }
     };
-    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+    vm.text_value(&text)
 }
 
 /// Date.prototype.toJSON.

@@ -2411,6 +2411,11 @@ impl Heap {
         core::mem::take(&mut self.allocated)
     }
 
+    /// The most bytes that the heap may use.
+    pub(crate) fn limit_bytes(&self) -> usize {
+        self.limit
+    }
+
     /// Collection trigger heuristic, which only an allocation changes. The hard limit is
     /// enforced separately and exactly at allocation time.
     #[inline]
@@ -2802,7 +2807,9 @@ impl Heap {
     fn join_flat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
         self.flatten(left)?;
         self.flatten(right)?;
-        let joined = self.string(left)?.concat(self.string(right)?);
+        let (first, last) = (self.string(left)?, self.string(right)?);
+        crate::string::room((first.len() + last.len()) * 2).ok_or(Fault::OUT_OF_MEMORY)?;
+        let joined = first.joined(last);
         self.alloc_string(joined)
     }
 
@@ -3977,6 +3984,7 @@ impl Heap {
         object.elem_len
     }
 
+    #[inline]
     pub fn element(&self, object: &Object, index: u32) -> HeapResult<Option<Value>> {
         if index >= object.elem_len {
             return Ok(None);
@@ -4033,6 +4041,7 @@ impl Heap {
     }
 
     /// The environment and slot of the parameter that an arguments object's index is mapped to.
+    #[inline(never)]
     pub(crate) fn mapped_argument(
         &self,
         object: &Object,
@@ -4095,6 +4104,7 @@ impl Heap {
 
     /// Writes an element, growing densely, and writes the parameter an arguments object maps the
     /// index to. Returns `false` when the index is too sparse for the dense representation.
+    #[inline]
     pub fn set_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
         if !self.store_element(handle, index, value)? {
             return Ok(false);

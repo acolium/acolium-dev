@@ -150,9 +150,49 @@ fn cache_accessor(site: &Cell<Ic>, marker: u32, receiver: &Object, holder: &Obje
     }
 }
 
+/// See [`Vm::coerce_js_string`].
+const TEXT_WORK: usize = 8;
+
+/// The work on texts of up to this many units is not worth counting.
+const LONG_TEXT: usize = 1024;
+
 impl Vm {
     pub fn alloc_string_value(&mut self, string: JsStr) -> VmResult<Value> {
         Ok(Value::string(self.heap.alloc_string(string)?))
+    }
+
+    /// Counts the work of reading a text of `len` units, if it is long.
+    #[inline]
+    pub(crate) fn charge_text(&mut self, len: usize) -> VmResult<()> {
+        if len > LONG_TEXT {
+            return self.charge_native_work(len as u64);
+        }
+        Ok(())
+    }
+
+    /// Fails if a block of `bytes` cannot be had: for code that allocates about that much in all, by
+    /// what script gives it, where it cannot fail.
+    #[inline]
+    pub(crate) fn need(&self, bytes: usize) -> VmResult<()> {
+        crate::string::room_for_work(bytes).ok_or(Exn::OUT_OF_MEMORY)
+    }
+
+    /// The string value of `units`.
+    pub(crate) fn units_value(&mut self, units: &[u16]) -> VmResult<Value> {
+        crate::string::room(units.len() * 2).ok_or(Exn::OUT_OF_MEMORY)?;
+        self.alloc_string_value(JsStr::from_units(units))
+    }
+
+    /// The string value of `text`.
+    pub(crate) fn text_value(&mut self, text: &str) -> VmResult<Value> {
+        crate::string::room(text.len() * 4).ok_or(Exn::OUT_OF_MEMORY)?;
+        self.alloc_string_value(JsStr::from_str_lossless(text))
+    }
+
+    /// The string value of a text that is complete.
+    pub(crate) fn built_value(&mut self, text: crate::string::TextBuilder) -> VmResult<Value> {
+        let text = text.finish().ok_or(Exn::OUT_OF_MEMORY)?;
+        self.alloc_string_value(text)
     }
 
     /// The string of one code unit. Those of ASCII are made once.
@@ -178,8 +218,10 @@ impl Vm {
 
     /// The text of a name as a string value, with any unpaired surrogates.
     pub(crate) fn name_value(&mut self, atom: Atom) -> VmResult<Value> {
-        let name = self.heap.atoms.name(atom).cloned();
-        self.alloc_string_value(name.ok_or(Exn(&Failure::Internal("name of an atom")))?)
+        let name = self.heap.atoms.name(atom);
+        let name = name.ok_or(Exn(&Failure::Internal("name of an atom")))?;
+        let name = name.try_clone().ok_or(Exn::OUT_OF_MEMORY)?;
+        self.alloc_string_value(name)
     }
 
     /// As [`Vm::name_value`], but the strings of the last names are kept until the next collection.
@@ -219,7 +261,7 @@ impl Vm {
         if let Some(&(_, value)) = self.common_strings.iter().find(|(name, _)| *name == text) {
             return Ok(value);
         }
-        let value = self.alloc_string_value(JsStr::from_str_lossless(text))?;
+        let value = self.text_value(text)?;
         self.common_strings
             .try_reserve(1)
             .map_err(|_| Exn::OUT_OF_MEMORY)?;
@@ -559,6 +601,7 @@ impl Vm {
             return Ok(0.0);
         }
         if let Some(string) = value.as_string() {
+            self.charge_text(self.heap.string_len(string)?)?;
             return Ok(string_to_number(self.heap.flat(string)?));
         }
         if value.as_object().is_some() {
@@ -578,10 +621,15 @@ impl Vm {
         Ok(f64::NAN)
     }
 
-    /// ToString, returning an owned copy of the result's code units.
+    /// ToString, returning an owned copy of the result's code units. There is memory for about
+    /// [`TEXT_WORK`] bytes more per unit, for what the caller makes of the text.
     pub fn coerce_js_string(&mut self, value: Value) -> VmResult<JsStr> {
         if let Some(string) = value.as_string() {
-            return Ok(self.heap.flat(string)?.clone());
+            self.charge_text(self.heap.string_len(string)?)?;
+            let text = self.heap.flat(string)?;
+            return crate::string::room_for_work(text.len().saturating_mul(TEXT_WORK))
+                .and_then(|()| text.try_clone())
+                .ok_or(Exn::OUT_OF_MEMORY);
         }
         if let Some(number) = value.as_number() {
             return Ok(JsStr::from_number(number));
@@ -601,7 +649,9 @@ impl Vm {
         }
         if value.is_bigint() {
             let number = self.read_bigint(value)?;
-            return Ok(JsStr::from_str_lossless(&number.to_string_radix(10)));
+            return Ok(JsStr::from_str_lossless(
+                &number.to_string_radix(10, &mut self.meter())?,
+            ));
         }
         if value.as_object().is_some() {
             let primitive = self.coerce_primitive(value, true)?;
@@ -661,7 +711,8 @@ impl Vm {
             let text = self.coerce_js_string(other)?;
             let value = self.read_bigint(big)?;
             return Ok(Some(
-                parse_bigint_text(&text).is_some_and(|parsed| parsed.compare(&value).is_eq()),
+                parse_bigint_text(&text, &mut self.meter())?
+                    .is_some_and(|parsed| parsed.compare(&value).is_eq()),
             ));
         }
         Ok(None)
@@ -790,7 +841,9 @@ impl Vm {
     /// Whether two strings have the same code units.
     fn same_text(&mut self, a: StrRef, b: StrRef) -> VmResult<bool> {
         if let (Ok(a), Ok(b)) = (self.heap.string(a), self.heap.string(b)) {
-            return Ok(a.same_units(b));
+            if a.len() <= LONG_TEXT || a.len() != b.len() {
+                return Ok(a.same_units(b));
+            }
         }
         Ok(
             self.heap.string_len(a)? == self.heap.string_len(b)?
@@ -801,10 +854,12 @@ impl Vm {
     /// Flattens both strings and compares their code units.
     fn string_order(&mut self, a: StrRef, b: StrRef) -> VmResult<core::cmp::Ordering> {
         if let (Ok(a), Ok(b)) = (self.heap.string(a), self.heap.string(b)) {
-            return Ok(a.cmp_units(b));
+            if a.len().min(b.len()) <= LONG_TEXT {
+                return Ok(a.cmp_units(b));
+            }
         }
-        self.heap.flat(a)?;
-        self.heap.flat(b)?;
+        let len = self.heap.flat(a)?.len().min(self.heap.flat(b)?.len());
+        self.charge_text(len)?;
         Ok(self.heap.string(a)?.cmp_units(self.heap.string(b)?))
     }
 
@@ -845,7 +900,8 @@ impl Vm {
     fn comparable(&mut self, value: Value, other: Value) -> VmResult<Option<Value>> {
         if value.as_string().is_some() && other.is_bigint() {
             let text = self.coerce_js_string(value)?;
-            return Ok(match parse_bigint_text(&text) {
+            let number = parse_bigint_text(&text, &mut self.meter())?;
+            return Ok(match number {
                 Some(number) => Some(self.bigint_value(&number)?),
                 None => None,
             });
@@ -896,6 +952,7 @@ impl Vm {
             if a.as_small_bigint().is_some() || b.as_small_bigint().is_some() {
                 return Ok(a == b);
             }
+            self.charge_bigints(a, b)?;
             return Ok(self.compare_bigints(a, b)?.is_eq());
         }
         Ok(a == b)
@@ -1134,7 +1191,8 @@ impl Vm {
         let handle = key
             .as_string()
             .ok_or(Exn(&Failure::Internal("property key is not a string")))?;
-        self.heap.flat(handle)?;
+        let len = self.heap.flat(handle)?.len();
+        self.charge_text(len)?;
         let string = self.heap.string(handle)?;
         if let Some(index) = parse_array_index(string) {
             return Ok(Key::Index(index));
@@ -1149,7 +1207,7 @@ impl Vm {
         if !self.heap.atom_fits(string) {
             return Err(Exn::OUT_OF_MEMORY);
         }
-        let owned = string.clone();
+        let owned = string.try_clone().ok_or(Exn::OUT_OF_MEMORY)?;
         Ok(Key::Atom(self.heap.intern(owned)?))
     }
 
@@ -2244,6 +2302,10 @@ impl Vm {
         self.settle_prototype(target)?;
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
+        let count = named.len() + Heap::element_len(&record) as usize;
+        if count > 64 {
+            self.charge_native_work(count as u64 * 8)?;
+        }
         // Indices come first in ascending order, whether they are elements or named properties
         // past the element store.
         let mut indices: Vec<u32> = Vec::new();
@@ -2265,6 +2327,7 @@ impl Vm {
         // A String wrapper lists its characters as read-only indices.
         let mut sorted = true;
         if let Some(length) = self.string_wrapper_length(&record)? {
+            self.charge_text(length)?;
             indices
                 .try_reserve(length)
                 .map_err(|_| Exn::OUT_OF_MEMORY)?;
@@ -3037,7 +3100,7 @@ impl Vm {
             _ => Vec::new(),
         };
         if let Some(symbol) = key.as_symbol() {
-            if let Some(text) = self.heap.atoms.description(Atom(symbol)).cloned() {
+            if let Some(text) = self.heap.atoms.description(Atom(symbol)) {
                 units.push(u16::from(b'['));
                 text.push_units_to(&mut units);
                 units.push(u16::from(b']'));
@@ -3048,7 +3111,7 @@ impl Vm {
                 self.heap.string(text)?.push_units_to(&mut units);
             }
         }
-        let value = self.alloc_string_value(JsStr::from_units(&units))?;
+        let value = self.units_value(&units)?;
         let desc = PropertyDescriptor {
             value: Some(value),
             writable: Some(false),
@@ -3282,6 +3345,8 @@ impl Vm {
         let mut call = [iterator, next];
         self.collect_before(&mut call);
         let [iterator, next] = call;
+        // The caller may be native code in a loop, and an array can have 2^32 - 1 holes.
+        self.charge_ticks(1)?;
         if let Some(step) = self.built_in_iterator_step(iterator, next) {
             return step;
         }
@@ -3382,6 +3447,7 @@ impl Vm {
                 break;
             };
             for key in self.own_keys(handle)? {
+                self.tick()?;
                 let atom = match key {
                     Key::Atom(atom) if self.heap.atoms.is_symbol(atom) => continue,
                     Key::Atom(atom) => atom,

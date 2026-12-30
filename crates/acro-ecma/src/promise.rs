@@ -3,7 +3,6 @@
 
 use crate::builtins::{Native, arg, array_of_values, is_native_value, new_array, store_element};
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
-use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
@@ -793,6 +792,7 @@ fn keyed_steps(
     };
     let mut index: u32 = 0;
     for key in all_keys {
+        vm.tick()?;
         let enumerable = crate::builtins::own_descriptor(vm, object, key)?
             .is_some_and(|desc| desc.enumerable == Some(true));
         if !enumerable {
@@ -825,6 +825,7 @@ pub(crate) fn keyed_result(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         .ok_or(Exn(&Failure::Internal("keyed combinator values")))?;
     let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     for index in 0..vm.array_length(keys)? {
+        vm.tick()?;
         let key_value = vm.array_entry(keys, index)?;
         let key = vm.property_key(key_value, true)?;
         let value = vm.array_entry(values, index)?;
@@ -1110,7 +1111,7 @@ fn settled_record(vm: &mut Vm, status: &str, key: &str, value: Value) -> VmResul
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
     let status_name = vm.heap.intern_str("status")?;
-    let status_value = vm.alloc_string_value(JsStr::from_str_lossless(status))?;
+    let status_value = vm.text_value(status)?;
     vm.heap
         .add_property_with(object, status_name, status_value, ATTR_DEFAULT)?;
     let key_name = vm.heap.intern_str(key)?;

@@ -415,7 +415,10 @@ fn zip_options(vm: &mut Vm, options: Value) -> VmResult<(f64, Value)> {
         SHORTEST
     } else {
         let name = match value.as_string() {
-            Some(text) => vm.heap.string(text)?.clone(),
+            Some(text) => {
+                let text = vm.heap.string(text)?;
+                text.try_clone().ok_or(Exn::OUT_OF_MEMORY)?
+            }
             None => JsStr::from_str_lossless(""),
         };
         if name == JsStr::from_str_lossless("shortest") {
@@ -450,7 +453,7 @@ fn open_zip(vm: &mut Vm, iterables: Value, opened: &mut Vec<(Value, Value)>) -> 
     let outer_next = next_method(vm, outer)?;
     while let Some(element) = step_value(vm, outer, outer_next)? {
         match flattenable(vm, element, false) {
-            Ok(pair) => opened.push(pair),
+            Ok(pair) => vm.push_within(opened, pair)?,
             Err(error) => {
                 // The opened iterators close first, then the iterables' iterator.
                 let reason = vm.thrown_value(error)?;
@@ -474,6 +477,7 @@ fn open_keyed(
     keys: &mut Vec<Value>,
 ) -> VmResult<()> {
     for key in vm.own_keys(source)? {
+        vm.tick()?;
         let enumerable = match own_descriptor(vm, source, key)? {
             Some(descriptor) => descriptor.enumerable == Some(true),
             None => false,
@@ -1456,7 +1460,7 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             }
         }
     }
-    vm.alloc_string_value(units.finish())
+    vm.built_value(units)
 }
 
 /// Iterator.prototype.includes: whether a value under SameValueZero comes after the first
@@ -1549,7 +1553,7 @@ fn chunk_step(
     let mut items = Vec::new();
     while (items.len() as f64) < size {
         match step_value(vm, iterator, next)? {
-            Some(value) => items.push(value),
+            Some(value) => vm.push_within(&mut items, value)?,
             None => break,
         }
     }

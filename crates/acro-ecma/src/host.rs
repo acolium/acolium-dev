@@ -282,7 +282,7 @@ impl Vm {
             HostValue::Null => Value::NULL,
             HostValue::Bool(boolean) => Value::bool(*boolean),
             HostValue::Number(number) => Value::number(*number),
-            HostValue::String(text) => self.alloc_string_value(JsStr::from_str_lossless(text))?,
+            HostValue::String(text) => self.text_value(text)?,
             HostValue::SharedMemory(memory) => self.shared_array_buffer(memory)?,
             HostValue::Handle(handle) => self.live_host_value(*handle)?,
             HostValue::Object(properties) => {
@@ -332,7 +332,7 @@ impl Vm {
     }
 
     fn host_key(&mut self, name: &str) -> VmResult<Key> {
-        let name = self.alloc_string_value(JsStr::from_str_lossless(name))?;
+        let name = self.text_value(name)?;
         self.property_key(name, true)
     }
 
@@ -358,7 +358,7 @@ impl Vm {
     ) -> VmResult<()> {
         let target = self.live_host_value(target)?;
         let value = self.host_value_to_script(value)?;
-        let name = self.alloc_string_value(JsStr::from_str_lossless(name))?;
+        let name = self.text_value(name)?;
         self.set_keyed_throwing(target, name, value)
     }
 
@@ -413,7 +413,9 @@ impl Vm {
         }
         if value.is_bigint() {
             let number = self.read_bigint(value)?;
-            return Ok(Completion::BigInt(number.to_string_radix(10)));
+            return Ok(Completion::BigInt(
+                number.to_string_radix(10, &mut self.meter())?,
+            ));
         }
         if let Some(symbol) = value.as_symbol() {
             let description = self
