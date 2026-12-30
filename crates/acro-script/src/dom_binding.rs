@@ -21,6 +21,14 @@ use crate::engine::{
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
+
+/// The ids of runtimes and documents are numbers in script, which are exact up to this one.
+const LAST_SCRIPT_ID: u64 = (1 << 53) - 1;
+
+/// The id after `id`, or `None` if script cannot tell it from others.
+fn next_script_id(id: u64) -> Option<u64> {
+    (id < LAST_SCRIPT_ID).then_some(id + 1)
+}
 pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
 pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 /// Maximum selection-change events retained before the page task runner drains them.
@@ -3644,8 +3652,8 @@ const DOM_BOOTSTRAP: &str = r#"
         if (bridge.nodeType(handle) !== 1
           || wrapperRuntime === null
           || wrapperGeneration === null
-          || stringify(handle.runtime) !== wrapperRuntime
-          || stringify(handle.generation) !== wrapperGeneration) {
+          || handle.runtime !== wrapperRuntime
+          || handle.generation !== wrapperGeneration) {
           throw new TypeErrorCtor("FocusEvent relatedTarget must be a live Element");
         }
         state.relatedTarget = relatedTarget;
@@ -3779,8 +3787,8 @@ const DOM_BOOTSTRAP: &str = r#"
         if (bridge.nodeType(handle) !== 1
           || wrapperRuntime === null
           || wrapperGeneration === null
-          || stringify(handle.runtime) !== wrapperRuntime
-          || stringify(handle.generation) !== wrapperGeneration) {
+          || handle.runtime !== wrapperRuntime
+          || handle.generation !== wrapperGeneration) {
           throw new TypeErrorCtor("MouseEvent relatedTarget must be a live Element");
         }
         state.relatedTarget = relatedTarget;
@@ -4200,8 +4208,8 @@ const DOM_BOOTSTRAP: &str = r#"
     const isPointerUp = !isScriptEvent && type === "pointerup";
     const isPointerEvent = isPointerMove || isPointerDown || isPointerUp;
     const isTextEdit = textEdit !== null;
-    const runtime = stringify(runtimeId);
-    const generation = stringify(generationId);
+    const runtime = runtimeId;
+    const generation = generationId;
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
       clearDocument();
       wrapperRuntime = runtime;
@@ -4567,8 +4575,8 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchFormSubmitForActivation = (runtimeId, generationId, node) =>
     submitFormWithEvent({
-      runtime: stringify(runtimeId),
-      generation: stringify(generationId),
+      runtime: runtimeId,
+      generation: generationId,
       node
     });
   const resetFormWithEvent = handle => {
@@ -4937,8 +4945,8 @@ const DOM_BOOTSTRAP: &str = r#"
           listeners,
           entry,
           index,
-          stringify(handle.runtime),
-          stringify(handle.generation),
+          handle.runtime,
+          handle.generation,
           type,
           handle.node
         );
@@ -5140,7 +5148,7 @@ const DOM_BOOTSTRAP: &str = r#"
         throw new TypeErrorCtor("click requires an Element receiver");
       }
       if (bridge.isDisabledFormControl(handle)) return;
-      const key = stringify(handle.runtime) + ":" + stringify(handle.generation) + ":" + stringify(handle.node);
+      const key = `${handle.runtime}:${handle.generation}:${handle.node}`;
       if (apply(setHas, clickInProgress, [key])) return;
       const nodeName = bridge.nodeName(handle);
       const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
@@ -5584,11 +5592,10 @@ impl DomBindingControls {
         node_id: usize,
     ) -> JsResult<bool> {
         context.with(|ctx| {
-            self.begin_form_reset.clone().restore(&ctx)?.call((
-                runtime_id.to_string(),
-                generation_id.to_string(),
-                node_id,
-            ))
+            self.begin_form_reset
+                .clone()
+                .restore(&ctx)?
+                .call((runtime_id, generation_id, node_id))
         })
     }
 
@@ -5600,11 +5607,10 @@ impl DomBindingControls {
         node_id: usize,
     ) -> JsResult<()> {
         context.with(|ctx| {
-            self.end_form_reset.clone().restore(&ctx)?.call((
-                runtime_id.to_string(),
-                generation_id.to_string(),
-                node_id,
-            ))
+            self.end_form_reset
+                .clone()
+                .restore(&ctx)?
+                .call((runtime_id, generation_id, node_id))
         })
     }
 
@@ -5951,9 +5957,7 @@ pub(crate) struct DomBinding {
 impl DomBinding {
     pub(crate) fn new() -> Option<Self> {
         let runtime_id = NEXT_RUNTIME_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                value.checked_add(1)
-            })
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, next_script_id)
             .ok()?;
         Some(Self {
             state: Rc::new(RefCell::new(BindingState {
@@ -6002,9 +6006,7 @@ impl DomBinding {
 
     pub(crate) fn next_generation(&self) -> Result<DocumentGeneration, DocumentBindingError> {
         let state = self.state.borrow();
-        let sequence = state
-            .next_generation
-            .checked_add(1)
+        let sequence = next_script_id(state.next_generation)
             .ok_or(DocumentBindingError::GenerationExhausted)?;
         Ok(DocumentGeneration {
             runtime_id: state.runtime_id,
@@ -10318,14 +10320,10 @@ fn checked_document_mut(
 
 fn parse_token(token: &Object<'_>) -> Result<NodeHandle, DocumentBindingError> {
     let runtime_id = token
-        .get::<_, String>("runtime")
-        .map_err(|_| DocumentBindingError::InvalidNode)?
-        .parse()
+        .get::<_, u64>("runtime")
         .map_err(|_| DocumentBindingError::InvalidNode)?;
     let sequence = token
-        .get::<_, String>("generation")
-        .map_err(|_| DocumentBindingError::InvalidNode)?
-        .parse()
+        .get::<_, u64>("generation")
         .map_err(|_| DocumentBindingError::InvalidNode)?;
     let index = token
         .get::<_, usize>("node")
@@ -10343,8 +10341,8 @@ fn parse_token(token: &Object<'_>) -> Result<NodeHandle, DocumentBindingError> {
 
 fn make_token<'js>(ctx: Ctx<'js>, handle: NodeHandle) -> JsResult<Object<'js>> {
     let token = Object::new(ctx)?;
-    token.set("runtime", handle.generation.runtime_id.to_string())?;
-    token.set("generation", handle.generation.sequence.to_string())?;
+    token.set("runtime", handle.generation.runtime_id)?;
+    token.set("generation", handle.generation.sequence)?;
     token.set("node", handle.node_id.index())?;
     Ok(token)
 }
@@ -10366,8 +10364,8 @@ fn make_query_selector_all_result<'js>(
             }
 
             let result = Object::new(ctx.clone())?;
-            result.set("runtime", generation.runtime_id.to_string())?;
-            result.set("generation", generation.sequence.to_string())?;
+            result.set("runtime", generation.runtime_id)?;
+            result.set("generation", generation.sequence)?;
             result.set("nodeIds", nodes)?;
             Ok(result.into_value())
         }
