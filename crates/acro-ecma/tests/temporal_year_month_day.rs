@@ -1,4 +1,5 @@
 //! Temporal.PlainYearMonth and Temporal.PlainMonthDay with the iso8601 calendar.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn assert_string(source: &str, expected: &str) {

@@ -727,7 +727,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
                 return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not callable"));
             }
             let value = vm.native_roots[base + 1];
-            let rendered = if vm.realm.intl_defined {
+            let rendered = if vm.realm.has_intl() {
                 vm.call_value(method, value, &[arg(args, 0), arg(args, 1)])?
             } else {
                 vm.call_value(method, value, &[])?

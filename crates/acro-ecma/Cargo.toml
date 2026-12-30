@@ -5,6 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[features]
+default = ["intl", "temporal"]
+# The Intl object, with its locale data. It uses the calendars and time zones of Temporal.
+intl = ["temporal"]
+# The Temporal object, with its calendar and time zone data.
+temporal = []
+
 [dependencies]
 
 [dev-dependencies]

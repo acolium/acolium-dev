@@ -1,5 +1,6 @@
 //! Temporal with calendars other than iso8601: eras, month codes, leap months and arithmetic,
 //! as the ECMA-402 Temporal annex and the "Intl era and monthCode" proposal define them.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn evaluates_to(source: &str, expected: &str) {

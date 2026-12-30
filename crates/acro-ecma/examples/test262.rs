@@ -56,6 +56,7 @@ const PRINT_PRELUDE: &str = r"var __t262_out = ''; function print(s) {
 #[derive(Default)]
 struct Meta {
     flags: Vec<String>,
+    features: Vec<String>,
     includes: Vec<String>,
     negative: Option<Negative>,
 }
@@ -219,10 +220,11 @@ fn run() -> Result<bool, String> {
     }
     if let Some(path) = &options.check {
         let text = fs::read_to_string(path).map_err(|error| format!("check: {error}"))?;
-        let by_path: std::collections::BTreeMap<&str, Verdict> = records
+        let by_path: std::collections::BTreeMap<&str, &Record> = records
             .iter()
-            .map(|record| (record.path.as_str(), record.acro))
+            .map(|record| (record.path.as_str(), record))
             .collect();
+        let mut omitted = 0usize;
         let mut regressions = Vec::new();
         let mut not_run = Vec::new();
         let mut seen = BTreeSet::new();
@@ -234,7 +236,8 @@ fn run() -> Result<bool, String> {
                 continue;
             }
             match by_path.get(line) {
-                Some(Verdict::Pass) => compared += 1,
+                Some(record) if record.acro == Verdict::Pass => compared += 1,
+                Some(record) if record.detail == NEEDS_OMITTED => omitted += 1,
                 Some(_) => {
                     compared += 1;
                     regressions.push(line);
@@ -244,7 +247,7 @@ fn run() -> Result<bool, String> {
         }
         println!(
             "baseline: {} regressions, {compared} compared, {} baseline paths not in this run, \
-             {duplicates} duplicate lines",
+             {duplicates} duplicate lines, {omitted} need a feature that this build omits",
             regressions.len(),
             not_run.len()
         );
@@ -382,6 +385,9 @@ fn run_test(root: &Path, relative: &str) -> Record {
             };
         }
     };
+    if needs_omitted_feature(relative, &meta) {
+        return skip(NEEDS_OMITTED.into());
+    }
     let is_async = has_flag(&meta, "async");
     let path = root.join(relative);
     let mut oracle = Verdict::Pass;
@@ -433,6 +439,21 @@ fn run_test(root: &Path, relative: &str) -> Record {
         modes: mode_records,
         detail: detail.trim().to_owned(),
     }
+}
+
+/// Why a test did not run in a build without the features `intl` or `temporal`.
+const NEEDS_OMITTED: &str = "needs a feature that this build omits";
+
+/// Whether a test declares that it needs Intl or Temporal and this build is without it. The
+/// verdict of the test plays no part, so any other failure still counts.
+fn needs_omitted_feature(path: &str, meta: &Meta) -> bool {
+    let declares = |name: &str| {
+        meta.features
+            .iter()
+            .any(|feature| feature.starts_with(name))
+    };
+    let intl = path.starts_with("test/intl402/") || declares("Intl") || declares("intl-");
+    !cfg!(feature = "intl") && intl || !cfg!(feature = "temporal") && declares("Temporal")
 }
 
 fn guarded(run: impl FnOnce() -> Outcome) -> Outcome {
@@ -862,7 +883,7 @@ fn parse_meta(source: &str) -> Result<Meta, String> {
         };
         let key = scalar(name).unwrap_or_default();
         let key = key.as_str();
-        let known = ["flags", "includes", "negative"];
+        let known = ["features", "flags", "includes", "negative"];
         if !known.contains(&key) {
             // A tag, an escape or another notation around one of the names would hide it.
             if key.is_empty()
@@ -893,6 +914,7 @@ fn parse_meta(source: &str) -> Result<Meta, String> {
                     return Err(format!("unknown flag `{flag}`"));
                 }
             }
+            "features" => meta.features = list_value(&parts).ok_or_else(unsupported)?,
             "includes" => meta.includes = list_value(&parts).ok_or_else(unsupported)?,
             _ => meta.negative = Some(negative_value(&parts).ok_or_else(unsupported)??),
         }
@@ -1051,9 +1073,11 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
     runtime
         .define_html_dda("__hostIsHTMLDDA")
         .map_err(|error| setup(format!("{error:?}")))?;
+    #[cfg(feature = "temporal")]
     runtime
         .define_temporal("Temporal")
         .map_err(|error| setup(format!("{error:?}")))?;
+    #[cfg(feature = "intl")]
     runtime
         .define_intl("Intl")
         .map_err(|error| setup(format!("{error:?}")))?;

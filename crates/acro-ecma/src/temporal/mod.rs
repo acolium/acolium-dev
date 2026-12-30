@@ -746,7 +746,7 @@ pub(crate) fn dispatch(
         Op::ZonedDateTimeToLocaleString => Some(ZONED_DATE_TIME),
         _ => None,
     };
-    if let Some(class) = class.filter(|_| vm.realm.intl_defined) {
+    if let Some(class) = class.filter(|_| vm.realm.has_intl()) {
         if slots::<1>(vm, this, class)?.is_some() {
             return crate::intl::format_temporal(vm, this, args);
         }

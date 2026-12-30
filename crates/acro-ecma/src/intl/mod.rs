@@ -345,6 +345,14 @@ pub(crate) fn is_constructible_id(id: u16) -> bool {
     op_of(id).is_some_and(|op| CLASSES.iter().any(|class| class.constructor == op))
 }
 
+impl crate::vm::Realm {
+    /// Whether the host defined `Intl`, so that the `toLocaleString` methods use it.
+    #[inline]
+    pub(crate) const fn has_intl(&self) -> bool {
+        self.intl_defined
+    }
+}
+
 /// Runs the Intl function with native id `id`.
 #[cold]
 #[inline(never)]

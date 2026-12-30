@@ -63,7 +63,7 @@ pub(crate) fn to_locale_string(
     format: Format,
     defaults: crate::intl::Defaults,
 ) -> VmResult<Value> {
-    if !vm.realm.intl_defined {
+    if !vm.realm.has_intl() {
         return to_string(vm, this, format);
     }
     let time = this_time(vm, this)?;

@@ -1,4 +1,5 @@
 //! Intl.NumberFormat and Intl.PluralRules. The expected texts are those of CLDR 48.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{Limits, Runtime};
 

@@ -1,6 +1,7 @@
 //! Temporal with named time zones: offset lookups, gaps and repeated times, days that are not
 //! 24 hours, transitions, and time zone identity (ECMA-262 time zone operations, with the
 //! names ECMA-402 requires).
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn evaluates_to(source: &str, expected: &str) {

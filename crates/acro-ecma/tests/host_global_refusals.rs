@@ -1,4 +1,5 @@
 //! A host global that the realm refuses is an error, and leaves the realm as it was.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{EvalError, HostValue, Limits, Runtime};
 

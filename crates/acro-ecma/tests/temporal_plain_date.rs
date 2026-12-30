@@ -1,5 +1,6 @@
 //! Temporal.PlainDate with the iso8601 calendar, and Temporal.Duration relative to a
 //! PlainDate.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn eval_with_temporal(source: &str) -> Completion {

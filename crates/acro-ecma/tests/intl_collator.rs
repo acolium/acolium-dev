@@ -1,4 +1,5 @@
 //! Intl.Collator: the root order, tailorings and options. The expected orders are those of CLDR.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{Limits, Runtime};
 

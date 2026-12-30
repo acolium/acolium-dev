@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// Some helpers of other modules have only Intl or Temporal as users. The default build, which has
+// both, finds the code that nothing uses.
+#![cfg_attr(not(feature = "intl"), allow(dead_code))]
 //! `acro-ecma`: Acrolium's pure-Rust ECMAScript engine.
 //!
 //! This is a staged engine. It runs a deliberately bounded language subset; anything outside it
@@ -29,6 +32,10 @@ mod from_async;
 mod generator;
 mod heap;
 mod host;
+#[cfg(feature = "intl")]
+mod intl;
+#[cfg(not(feature = "intl"))]
+#[path = "without_intl.rs"]
 mod intl;
 mod iterator_helpers;
 mod json;
@@ -39,6 +46,7 @@ mod module;
 mod normalization;
 mod normalization_data;
 mod ops;
+#[cfg(feature = "temporal")]
 mod packed;
 mod parser;
 mod positions;
@@ -54,6 +62,10 @@ mod shared_memory;
 mod stack_trace;
 mod string;
 mod switch_table;
+#[cfg(feature = "temporal")]
+mod temporal;
+#[cfg(not(feature = "temporal"))]
+#[path = "without_temporal.rs"]
 mod temporal;
 mod thrown;
 mod typed_array;
@@ -588,7 +600,8 @@ impl Runtime {
     }
 
     /// Defines the global `name` as the Temporal namespace object. No global names it unless the
-    /// host asks, and its system time zone is always UTC.
+    /// host asks, and its system time zone is always UTC. Needs the feature `temporal`.
+    #[cfg(feature = "temporal")]
     pub fn define_temporal(&mut self, name: &str) -> Result<(), EvalError> {
         let defined = self
             .vm
@@ -597,7 +610,8 @@ impl Runtime {
     }
 
     /// Defines the global `name` as the Intl object of ECMA-402 and makes the `toLocaleString`
-    /// methods use it. The default locale is `en-US`.
+    /// methods use it. The default locale is `en-US`. Needs the feature `intl`.
+    #[cfg(feature = "intl")]
     pub fn define_intl(&mut self, name: &str) -> Result<(), EvalError> {
         let defined = self.vm.define_host_global(name, realms::HostGlobal::Intl);
         defined.map_err(|error| self.execution_error(error))

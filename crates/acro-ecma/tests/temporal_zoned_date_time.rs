@@ -1,4 +1,5 @@
 //! Temporal.ZonedDateTime with UTC and fixed-offset time zones.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn assert_string(source: &str, expected: &str) {

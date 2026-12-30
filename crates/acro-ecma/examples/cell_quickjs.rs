@@ -1,14 +1,30 @@
 //! Measures one script in QuickJS-NG alone. `scripts/acro-ecma-cells.py` compares it with
-//! `cell_acro`.
+//! `cell_acro`. Build both with `scripts/acro-ecma-matched.sh`, or QuickJS-NG has its assertions.
 
 include!("../benches/support/cell.rs");
+
+use rquickjs::context::intrinsic;
+
+/// The objects of `Context::full` without `atob`, `btoa` and `performance`, which acro-ecma does
+/// not have, so that QuickJS-NG does not spend time and memory on them.
+type Matched = (
+    intrinsic::Date,
+    intrinsic::Eval,
+    intrinsic::RegExp,
+    intrinsic::Json,
+    intrinsic::Proxy,
+    intrinsic::MapSet,
+    intrinsic::TypedArrays,
+    intrinsic::Promise,
+    intrinsic::WeakRef,
+);
 
 fn main() {
     cell_main(|source| {
         let start = Instant::now();
         let runtime = rquickjs::Runtime::new().expect("runtime");
         runtime.set_memory_limit(HEAP_BYTES);
-        let context = rquickjs::Context::full(&runtime).expect("context");
+        let context = rquickjs::Context::custom::<Matched>(&runtime).expect("context");
         let setup = start.elapsed();
         let start = Instant::now();
         let value = context.with(|ctx| {

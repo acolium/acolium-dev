@@ -593,7 +593,7 @@ pub(super) fn dispatch(
                 "toLocaleString"
             };
             let duration = this_duration(vm, this, method)?;
-            if op == Op::DurationToLocaleString && vm.realm.intl_defined {
+            if op == Op::DurationToLocaleString && vm.realm.has_intl() {
                 return crate::intl::format_duration(vm, this, args);
             }
             let text = to_string(&duration, None);

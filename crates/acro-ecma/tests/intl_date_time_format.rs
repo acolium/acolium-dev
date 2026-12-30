@@ -1,5 +1,6 @@
 //! Intl.DateTimeFormat and the methods of dates that use it. The expected texts are those of
 //! CLDR 48.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{Limits, Runtime};
 

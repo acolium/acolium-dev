@@ -1,4 +1,5 @@
 //! The methods of other objects that take a locale, with and without Intl.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{Limits, Runtime};
 

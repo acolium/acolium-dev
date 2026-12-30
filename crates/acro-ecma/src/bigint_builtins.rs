@@ -150,7 +150,7 @@ pub(crate) fn to_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
 /// BigInt.prototype.toLocaleString, which is the decimal `toString` without Intl.
 pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let value = this_bigint(vm, this, "BigInt.prototype.toLocaleString")?;
-    if vm.realm.intl_defined {
+    if vm.realm.has_intl() {
         return crate::intl::format_number(vm, value, args);
     }
     let number = vm.read_bigint(value)?;

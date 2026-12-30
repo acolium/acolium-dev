@@ -2108,11 +2108,13 @@ impl<'h> Builder<'h> {
     }
 
     /// A Temporal built-in function named `name`, which the caller defines.
+    #[cfg(feature = "temporal")]
     fn temporal_function(&mut self, op: crate::temporal::Op, name: &str) -> Result<ObjRef, Fault> {
         self.function_with_id(crate::temporal::id(op), name, crate::temporal::length(op))
     }
 
     /// An Intl built-in function named `name`, which the caller defines.
+    #[cfg(feature = "intl")]
     fn intl_function(&mut self, op: crate::intl::Op, name: &str) -> Result<ObjRef, Fault> {
         self.function_with_id(crate::intl::id(op), name, crate::intl::length(op))
     }
@@ -2281,12 +2283,14 @@ pub(crate) fn make_lazy_native(vm: &mut Vm, lazy: Value, key: Atom) -> VmResult<
 }
 
 /// Date.prototype.toTemporalInstant, which only a realm with Temporal has.
+#[cfg(feature = "temporal")]
 pub(crate) fn date_to_temporal_instant(vm: &mut Vm) -> Result<ObjRef, Fault> {
     let op = crate::temporal::Op::DateToTemporalInstant;
     Builder::of_current_realm(vm).temporal_function(op, "toTemporalInstant")
 }
 
 /// Creates the Temporal object of the current realm. Returns it and the prototype of each class.
+#[cfg(feature = "temporal")]
 pub(crate) fn temporal_namespace(
     vm: &mut Vm,
 ) -> Result<(ObjRef, [ObjRef; crate::temporal::CLASS_COUNT]), Fault> {
@@ -2340,6 +2344,7 @@ pub(crate) fn temporal_namespace(
 }
 
 /// Creates the Intl object of the current realm. Returns it and the prototype of each class.
+#[cfg(feature = "intl")]
 pub(crate) fn intl_namespace(
     vm: &mut Vm,
 ) -> Result<(ObjRef, [ObjRef; crate::intl::PROTO_COUNT]), Fault> {
@@ -6771,7 +6776,7 @@ fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         if !vm.is_callable(method) {
             return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not a function"));
         }
-        let text = if vm.realm.intl_defined {
+        let text = if vm.realm.has_intl() {
             vm.call_value(method, element, &[arg(args, 0), arg(args, 1)])?
         } else {
             vm.call_value(method, element, &[])?
@@ -8790,7 +8795,7 @@ fn dispatch_native(
         Native::StringToLocaleLowerCase | Native::StringToLocaleUpperCase => {
             let string = this_string(vm, this)?;
             let units = units_of(&string)?;
-            let special = if vm.realm.intl_defined {
+            let special = if vm.realm.has_intl() {
                 crate::intl::special_casing(vm, arg(args, 0))?
             } else {
                 None
@@ -8806,7 +8811,7 @@ fn dispatch_native(
             // Canonically equivalent strings compare equal, so both are compared in NFC.
             let string = this_string(vm, this)?;
             let other = vm.coerce_js_string(arg(args, 0))?;
-            if vm.realm.intl_defined {
+            if vm.realm.has_intl() {
                 let (locales, options) = (arg(args, 1), arg(args, 2));
                 return crate::intl::locale_compare(vm, &string, &other, locales, options);
             }
@@ -8972,7 +8977,7 @@ fn dispatch_native(
         Native::NumberToLocaleString => {
             // Without locale data, the result is the same as `toString()` in radix 10.
             let number = this_number(vm, this)?;
-            if vm.realm.intl_defined {
+            if vm.realm.has_intl() {
                 return crate::intl::format_number(vm, Value::number(number), args);
             }
             vm.alloc_string_value(JsStr::from_number(number))

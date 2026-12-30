@@ -24,6 +24,7 @@ pub(crate) struct InactiveRealm {
 }
 
 /// The method that Temporal adds to `Date.prototype`.
+#[cfg(feature = "temporal")]
 const TO_TEMPORAL_INSTANT: &str = "toTemporalInstant";
 
 /// A global that the host defined, which every realm the host creates later also gets.
@@ -38,8 +39,10 @@ pub(crate) enum HostGlobal {
     /// A callable object with an [[IsHTMLDDA]] slot, like `document.all`.
     HtmlDda,
     /// The Temporal namespace object, which is incomplete and so is not a global by default.
+    #[cfg(feature = "temporal")]
     Temporal,
     /// The Intl object (ECMA-402), which a host opts in to because of its data and start-up cost.
+    #[cfg(feature = "intl")]
     Intl,
 }
 
@@ -257,6 +260,7 @@ impl Vm {
     /// TypeError before it changes the realm.
     fn install_host_global(&mut self, name: &str, kind: HostGlobal) -> VmResult<()> {
         self.check_host_property(self.realm.global, name)?;
+        #[cfg(feature = "temporal")]
         if kind == HostGlobal::Temporal && !self.realm.temporal_defined {
             self.check_host_property(self.realm.date_proto, TO_TEMPORAL_INSTANT)?;
         }
@@ -279,6 +283,7 @@ impl Vm {
                 self.html_dda_exists = true;
                 Value::object(object)
             }
+            #[cfg(feature = "temporal")]
             HostGlobal::Temporal => {
                 // Most realms never use these objects, so they are made only when asked for.
                 if !self.realm.temporal_defined {
@@ -298,6 +303,7 @@ impl Vm {
                 }
                 Value::object(self.realm.temporal)
             }
+            #[cfg(feature = "intl")]
             HostGlobal::Intl => {
                 // A realm has one Intl object, whatever names it.
                 if !self.realm.intl_defined {

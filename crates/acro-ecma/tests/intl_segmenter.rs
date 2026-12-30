@@ -1,4 +1,5 @@
 //! Intl.Segmenter with the default boundaries of Unicode Standard Annex #29.
+#![cfg(feature = "intl")]
 
 use acro_ecma::{Limits, Runtime};
 

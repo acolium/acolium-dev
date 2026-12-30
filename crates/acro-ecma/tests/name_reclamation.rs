@@ -46,6 +46,7 @@ fn memory_levels_off_under_new_names() {
 
 /// Whatever still uses a name keeps it, while names around it are freed and their places taken.
 #[test]
+#[cfg(feature = "intl")]
 fn names_in_use_survive() {
     let mut runtime = runtime(8 << 20);
     runtime.define_intl("Intl").expect("Intl");

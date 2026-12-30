@@ -1,6 +1,7 @@
 //! Temporal.Duration, which a host opts into with `Runtime::define_temporal`: construction,
 //! validation, ISO 8601 strings, balancing, rounding, totals and comparison without
 //! `relativeTo`.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn eval_with_temporal(source: &str) -> Completion {

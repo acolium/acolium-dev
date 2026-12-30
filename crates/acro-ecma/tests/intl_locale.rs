@@ -1,4 +1,5 @@
 //! The Intl object, Intl.getCanonicalLocales, Intl.supportedValuesOf and Intl.Locale (ECMA-402).
+#![cfg(feature = "intl")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn evaluates_to(source: &str, expected: &str) {

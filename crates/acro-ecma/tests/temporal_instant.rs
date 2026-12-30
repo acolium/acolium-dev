@@ -1,4 +1,5 @@
 //! Temporal.Instant and Date.prototype.toTemporalInstant.
+#![cfg(feature = "temporal")]
 use acro_ecma::{Completion, Limits, Runtime};
 
 fn assert_string(source: &str, expected: &str) {
