@@ -2410,6 +2410,9 @@ pub(crate) fn intl_namespace(
 /// Creates the intrinsics and global object of a realm, whose built-in functions record `realm`
 /// as their realm.
 pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
+    if realm == 0 {
+        heap.expect_realm();
+    }
     let object_proto = heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let function_proto = heap.alloc_object(
         Value::object(object_proto),

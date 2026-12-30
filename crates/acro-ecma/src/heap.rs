@@ -2552,6 +2552,21 @@ impl Heap {
         Ok(handle)
     }
 
+    /// Makes room for what a realm holds and a little more, so that the first realm of a heap does
+    /// not grow the tables step by step. The sizes are hints: a heap that is too small for them, or
+    /// a realm that needs more, grows as usual.
+    pub(crate) fn expect_realm(&mut self) {
+        let limit = self.limit / 4;
+        let used = self.used_bytes();
+        let grown = [
+            reserve(&mut self.objects, 192, used, limit),
+            reserve(&mut self.slots, 1_800, used, limit),
+            reserve(&mut self.strings, 160, used, limit),
+            reserve(&mut self.shapes, 660, used, limit),
+        ];
+        self.accounted += grown.into_iter().flatten().sum::<usize>();
+    }
+
     pub fn alloc_string(&mut self, string: JsStr) -> HeapResult<StrRef> {
         self.push_string(StrEntry::Flat(string))
     }
