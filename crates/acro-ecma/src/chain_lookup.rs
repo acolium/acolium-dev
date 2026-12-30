@@ -60,7 +60,8 @@ pub(crate) enum End {
 /// The first place of two for an entry.
 #[inline]
 fn place(shape: u32, atom: Atom) -> usize {
-    crate::string::hash_ids(u64::from(shape) << 32 | u64::from(atom.0)) as usize % ENTRIES & !1
+    let hash = crate::string::hash_ids(u64::from(shape) << 32 | u64::from(atom.0));
+    (hash as usize % ENTRIES) & !1
 }
 
 #[inline]
