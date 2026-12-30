@@ -2025,6 +2025,55 @@ impl Vm {
         self.set_keyed_checked(target, key, value, true)
     }
 
+    /// As [`Self::set_keyed_throwing`], with a key from [`Self::own_keys`].
+    pub(crate) fn set_own_key(&mut self, target: Value, key: Key, value: Value) -> VmResult<()> {
+        if let Key::Atom(atom) = key {
+            if crate::typed_array::numeric_key(self, key).is_none() {
+                return if self.put_named(target, atom, value, None)? {
+                    Ok(())
+                } else {
+                    Err(self.refused_write())
+                };
+            }
+        }
+        let name = crate::builtins::key_value(self, key)?;
+        self.set_keyed_throwing(target, name, value)
+    }
+
+    /// What a listing of properties finds under `key` in `object`: the value of the property if it
+    /// is enumerable. The outer `None` leaves the question to the general steps, which can run
+    /// script.
+    pub(crate) fn plain_listed(
+        &mut self,
+        object: ObjRef,
+        key: Key,
+    ) -> VmResult<Option<Option<Value>>> {
+        let record = *self.heap.object(object)?;
+        let (Kind::Ordinary, Key::Atom(atom)) = (record.kind, key) else {
+            return Ok(None);
+        };
+        match self.heap.own_property(&record, atom) {
+            Some((_, attrs)) if attrs & ATTR_ENUMERABLE == 0 => Ok(Some(None)),
+            Some((_, attrs)) if attrs & ATTR_ACCESSOR != 0 => Ok(None),
+            Some((slot, _)) => Ok(Some(Some(self.own_value(object, &record, slot, atom)?))),
+            None => Ok(Some(None)),
+        }
+    }
+
+    /// CreateDataProperty for a target that is mostly a new object without the property.
+    pub(crate) fn create_data(&mut self, target: ObjRef, key: Key, value: Value) -> VmResult<bool> {
+        let record = *self.heap.object(target)?;
+        if let (Kind::Ordinary, Key::Atom(atom)) = (record.kind, key) {
+            if !record.non_extensible() && self.heap.own_slot(&record, atom).is_none() {
+                self.heap
+                    .add_property_with(target, atom, value, ATTR_DEFAULT)?;
+                return Ok(true);
+            }
+        }
+        let desc = crate::builtins::data_descriptor(value, ATTR_DEFAULT);
+        self.define_property(target, key, desc)
+    }
+
     /// The TypeError for a write that [[Set]] refuses in strict code.
     fn refused_write(&mut self) -> Exn {
         self.throw_error(ErrorKind::Type, "Cannot assign to read only property")
@@ -2385,6 +2434,19 @@ impl Vm {
         let count = named.len() + Heap::element_len(&record) as usize;
         if count > 64 {
             self.charge_native_work(count as u64 * 8)?;
+        }
+        // Mostly there are names only, which are in their order already.
+        if matches!(record.kind, Kind::Ordinary)
+            && Heap::element_len(&record) == 0
+            && !named.iter().any(|&(atom, _)| {
+                self.heap.atoms.is_symbol(atom) || self.array_index_of(atom).is_some()
+            })
+        {
+            let mut keys = Vec::new();
+            keys.try_reserve_exact(named.len())
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
+            keys.extend(named.iter().map(|&(atom, _)| Key::Atom(atom)));
+            return Ok(keys);
         }
         // Indices come first in ascending order, whether they are elements or named properties
         // past the element store.

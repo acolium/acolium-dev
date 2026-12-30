@@ -7269,12 +7269,9 @@ fn enumerable_pairs(vm: &mut Vm, subject: Value, entries: bool) -> VmResult<Valu
         if is_symbol_key(vm, key) {
             continue;
         }
-        let enumerable = own_descriptor(vm, source_object, key)?
-            .is_some_and(|desc| desc.enumerable == Some(true));
-        if !enumerable {
+        let Some(value) = listed_value(vm, source_object, key)? else {
             continue;
-        }
-        let value = get_own_key_value(vm, source, key)?;
+        };
         let item = if entries {
             let name = key_string_value(vm, key)?;
             let pair = new_array(vm)?;
@@ -7318,6 +7315,19 @@ pub(crate) fn key_sort_key(key: Key) -> u64 {
     }
 }
 
+/// The value of the own property `key` of `object`, if it is enumerable when its turn comes.
+fn listed_value(vm: &mut Vm, object: ObjRef, key: Key) -> VmResult<Option<Value>> {
+    if let Some(value) = vm.plain_listed(object, key)? {
+        return Ok(value);
+    }
+    let enumerable =
+        own_descriptor(vm, object, key)?.is_some_and(|desc| desc.enumerable == Some(true));
+    if !enumerable {
+        return Ok(None);
+    }
+    get_own_key_value(vm, Value::object(object), key).map(Some)
+}
+
 /// CopyDataProperties: copies the own enumerable properties of `source` onto `target` as data
 /// properties, leaving out the keys in `excluded`. A nullish source copies nothing.
 pub(crate) fn copy_data_properties(
@@ -7352,25 +7362,10 @@ pub(crate) fn copy_data_properties(
         if is_excluded {
             continue;
         }
-        let Some(desc) = own_descriptor(vm, from, key)? else {
+        let Some(value) = listed_value(vm, from, key)? else {
             continue;
         };
-        if desc.enumerable != Some(true) {
-            continue;
-        }
-        let value = vm.get_by_key(Value::object(from), key)?;
-        let defined = vm.define_property(
-            target,
-            key,
-            PropertyDescriptor {
-                value: Some(value),
-                writable: Some(true),
-                enumerable: Some(true),
-                configurable: Some(true),
-                ..PropertyDescriptor::default()
-            },
-        )?;
-        if !defined {
+        if !vm.create_data(target, key, value)? {
             return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
         }
     }
@@ -7553,8 +7548,11 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
                 continue;
             }
             if enumerable_only {
-                let enumerable = own_descriptor(vm, target, key)?
-                    .is_some_and(|desc| desc.enumerable == Some(true));
+                let enumerable = match vm.plain_listed(target, key)? {
+                    Some(value) => value.is_some(),
+                    None => own_descriptor(vm, target, key)?
+                        .is_some_and(|desc| desc.enumerable == Some(true)),
+                };
                 if !enumerable {
                     continue;
                 }
@@ -11151,16 +11149,12 @@ fn dispatch_native(
                         let object = value
                             .as_object()
                             .ok_or(Exn(&Failure::Internal("assign source")))?;
-                        let enumerable = own_descriptor(vm, object, key)?
-                            .is_some_and(|desc| desc.enumerable == Some(true));
-                        if !enumerable {
+                        let Some(value) = listed_value(vm, object, key)? else {
                             continue;
-                        }
-                        let value = get_own_key_value(vm, value, key)?;
+                        };
                         // Object.assign uses a throwing [[Set]], so a refused property is a
                         // TypeError.
-                        let name = key_value(vm, key)?;
-                        vm.set_keyed_throwing(vm.native_roots[at], name, value)?;
+                        vm.set_own_key(vm.native_roots[at], key, value)?;
                         vm.collect_between();
                     }
                     vm.native_roots.truncate(source + 1);
