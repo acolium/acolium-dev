@@ -1,17 +1,17 @@
 ## Cells against QuickJS-NG — 2026-12-30 (latest)
 
-**Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `b36f22d`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
+**Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `511da92`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
 
 A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 cells, each a script with a process of its own. [All cells, before and after](../evidence/acro-ecma-cells.md).
 
 | Metric | Mean ratio before | Mean ratio now | Cells below 1.00 before | Now |
 |---|---:|---:|---:|---:|
-| Evaluation time | 0.81 | **0.65** | 75 of 106 | **97 of 106** |
-| The same with the creation of the runtime | 0.83 | **0.63** | 74 of 106 | **101 of 106** |
+| Evaluation time | 0.81 | **0.66** | 75 of 106 | **96 of 106** |
+| The same with the creation of the runtime | 0.83 | **0.64** | 74 of 106 | **101 of 106** |
 | Heap peak | 1.50 | **0.52** | 49 of 106 | **106 of 106** |
 | Peak memory of the process | 1.39 | **1.34** | 16 of 106 | **16 of 106** |
 
-**Commits** (56, fast-forward on `acro-ecma/engine-2026-11`, after `c38e634`):
+**Commits** (59, fast-forward on `acro-ecma/engine-2026-11`, after `c38e634`):
 
 | Commit | Change |
 |---|---|
@@ -72,33 +72,36 @@ A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 c
 | `fc53ded` | Define the methods of a class by their names (`large_class` 1.09 → 1.02) |
 | `966fcbf` | Define class members outside the instruction loop |
 | `b36f22d` | Convert numbers to 32 bits without asking for the sign (`bit_ops` 1.00 → 0.68) |
+| `d4edb6a`, `a78d6b0` | docs: the cells at `b36f22d`, and the engine without `Intl` and `Temporal` |
+| `511da92` | Let a host hold, read and build script values |
 
 **Findings of the report:**
 - H1–H3 (promise jobs, which the host now schedules) are done in `1915a85`, and G1–G5 (the replacement gate) in `6e0ecb2`.
-- H4 (values between the host and the engine) and H5 (the lifetime of a page) are not done. They are part of the host contract, E0.
+- H4 (values between the host and the engine): the engine's side is done in `511da92`: `HostValue::Handle`, `Object` and `Array`, `keep_property`, `set_property`, `call_handle_task_kept`, `keep_host_function` and `HostCall::call`. `tests/host_values.rs` covers identity after collections, stale and foreign handles, and a hundred cycles of keeping and releasing. The browser's bridge does not use it yet.
+- H5 (the lifetime of a page): timers can use `call_handle_task` with `Receiver::Global`. Releasing listeners, timers and wrappers on navigation is for the browser, and not done. Functions that a host defines stay until their runtime ends.
 
-**Verification**, at `b36f22d` (the other packages at `11e0f13`; the commits after it change only `acro-ecma`):
+**Verification**, at `511da92` (the other packages at `11e0f13`; the commits after it change only `acro-ecma`):
 - Test262, and the same with a collection every 97 allocations: 54,022 of 54,022.
-- `cargo test -p acro-ecma`: 1,332 passed, in debug and in release. The release tests were built without link-time optimization, which takes too long for some 250 programs. The rest of the workspace: 1,912 passed. Examples: 31 passed.
+- `cargo test -p acro-ecma`: 1,340 passed, in debug and in release. The release tests were built without link-time optimization, which takes too long for some 250 programs. The rest of the workspace: 1,912 passed. Examples: 31 passed.
 - Clippy for `acro-ecma` with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
-- The speed gate, 188 of 188: 1.80 on average, lowest `fib_recursive` 1.19.
-- 6,000 random chains of iterator helpers, with errors, closes and calls from inside: the same results as at `aa0ef47`.
+- The speed gate, 188 of 188: 1.81 on average, lowest `string_characters` 1.07.
+- 6,000 random chains of iterator helpers, with errors, closes and calls from inside: the same results at `b36f22d` as at `aa0ef47`.
 
 **Fails, and is not from this branch:** Clippy for the whole workspace. With the installed version it rejects a deprecated `fetch_update` in `acro-image`. Its replacement `try_update` is newer than Rust 1.87, so the crate needs a decision.
 
 **Not verified:** the two older Test262 baselines at this commit, the corpus of the replacement gate, fuzzing, allocation failures, Windows and macOS, the browser.
 
 **Known limits and risks:**
-- 9 cells are not below 1.00 for time, and 90 are not for the memory of the process. The [evidence](../evidence/acro-ecma-cells.md) gives the causes.
+- 10 cells are not below 1.00 for time, and 90 are not for the memory of the process. The [evidence](../evidence/acro-ecma-cells.md) gives the causes.
 - `retained_nested_closures` takes some 20% longer than before, at half the time of QuickJS-NG, with a heap 20% smaller. More of its collections find enough dead to move the rest. Longer waits between them repaired it, but made other scripts slower or larger than they were.
 - `loop_arithmetic` went from 0.52 to 0.59, and `set_only`, `array_methods`, `json_rows` and `weakmap` are 4 to 5% closer to QuickJS-NG. All remain below it. Such differences are as large as those between two builds of the same code (see the next points).
 - `try_catch_throw` went from 0.22 to 0.29 when errors began to note their calls, and a unit of many functions takes 1 to 4% more instructions to compile and 2 to 7% more heap, for the positions of its calls. That is the price of `error.stack`.
 - `buffer_retained` is at 0.53, from 1.03 at the start, but was at 0.36 at `aa0ef47`. The engine executes the same instructions. The C allocator gives memory back to the system between runs, or not, by what lies at its top, and each run then takes 113 page faults instead of 43 (QuickJS-NG: 133).
-- The time of loops depends on where the compiler places the code of `Vm::dispatch`. One more instruction in the bytecode (`fc53ded`) left the instruction counts of other cells as they were and made `matrix`, `try_finally`, `finally_normal`, `labelled_loops` and `sieve` 11 to 19% slower. Moving four rare instructions out of the loop (`966fcbf`) took most of that back. Aligning all blocks to 32 bytes (`-C llvm-args=-align-all-nofallthru-blocks=5`) did so too, but makes the program 0.5 MB and the peak memory of a process 4% larger, so it is not adopted. An application can set it.
+- The time of loops depends on where the compiler places the code of `Vm::dispatch`. One more instruction in the bytecode (`fc53ded`) left the instruction counts of other cells as they were and made `matrix`, `try_finally`, `finally_normal`, `labelled_loops` and `sieve` 11 to 19% slower. Moving four rare instructions out of the loop (`966fcbf`) took most of that back. At `511da92`, which adds only functions for hosts, they are at the slower times again: `matrix` 0.57 instead of 0.50, `try_finally` 0.80 instead of 0.68. The loop is the same 50,902 bytes in both programs, but starts at another distance from a multiple of 64. Stable Rust cannot set that for a function, so a time ratio of these cells is known to within some 15%. The tables show the later, slower build. Aligning all blocks to 32 bytes (`-C llvm-args=-align-all-nofallthru-blocks=5`) did so too, but makes the program 0.5 MB and the peak memory of a process 4% larger, so it is not adopted. An application can set it.
 - `error.stack` has the calls, files, lines and built-in functions of QuickJS-NG in 106 of 111 probes. Columns can differ: they point at the name that is called. A call of an immediately invoked function gives the line where the function starts, a built-in function that another one calls is not listed, and an operator between two literals has the place of the code before it.
 - Tried and dropped: `Held` in a stack of its own (`iterator_helpers`) and filling new buffers by copies (`buffers_full`), which gained nothing; other waits for full collections, which only moved the cost; one map entry for each bucket, which made `map_churn` 22% slower; marking the errors of the parser as cold, which made large functions slower; an order for the program file, from which QuickJS-NG gains as well; and a test of old objects without jumps in young collections, which executed as many instructions.
 
-**Why work stopped:** of the 9 cells, 3 are level within 3%, 3 take 27 microseconds or less, and 3 depend on when buffers are freed or on the layout of a map. The memory of the process depends on the size of the program. Without `Intl` and `Temporal` its mean ratio would be 1.16 instead of 1.34, still not below 1.00 for small programs. Whether they should be optional is a decision for the owner. So is connecting the engine to the browser (E0, and with it H4 and H5).
+**Why work stopped:** of the 10 cells, 4 are level within 3%, 3 take 27 microseconds or less, and 3 depend on when buffers are freed or on the layout of a map. The memory of the process depends on the size of the program. Without `Intl` and `Temporal` its mean ratio would be 1.16 instead of 1.34, still not below 1.00 for small programs. Whether they should be optional is a decision for the owner. So is connecting the engine to the browser (E0, and with it the rest of H4 and H5).
 
 **Next target:** freeing a large buffer before a collection finds it (`buffers_full`, `buffers_untouched`). Invariants: no use after free that a script can see, no write barrier that other code pays for, no higher heap peak, and collections only at safepoints. If that needs a count of references, measure `typed_array_bytes` first.
 
