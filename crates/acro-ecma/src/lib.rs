@@ -1482,8 +1482,8 @@ pub(crate) fn eval_script(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value
 
 /// Checks that a part of a dynamic function, assembled with the other part empty, is exactly one
 /// function expression.
-pub(crate) fn check_dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<()> {
-    let (body, _) = parse_source(vm, source)?;
+pub(crate) fn check_dynamic_function(vm: &mut Vm, source: SourceText) -> VmResult<()> {
+    let (body, _) = parse_text(vm, source)?;
     match body.as_slice() {
         [ast::Stmt::Expr(ast::Expr::Function(_))] => Ok(()),
         _ => Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function")),
@@ -1492,8 +1492,8 @@ pub(crate) fn check_dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmR
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
-pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
-    let (mut body, text) = parse_source(vm, source)?;
+pub(crate) fn dynamic_function(vm: &mut Vm, source: SourceText) -> VmResult<Value> {
+    let (mut body, text) = parse_text(vm, source)?;
     let [ast::Stmt::Expr(ast::Expr::Function(function))] = body.as_mut_slice() else {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
     };
@@ -1559,14 +1559,20 @@ pub(crate) fn direct_eval(
 }
 
 fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>, String)> {
-    vm.check_native_stack()?;
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
     // this check, eval/Function could bypass the bound on transient compiler memory. The unit
     // count is checked before the text is made, and the text's byte length after.
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }
-    let (source, lone) = source.to_source_text();
+    parse_text(vm, source.to_source_text())
+}
+
+/// A source text, and where it has lone surrogates.
+pub(crate) type SourceText = (String, Vec<(u32, u16)>);
+
+fn parse_text(vm: &mut Vm, (source, lone): SourceText) -> VmResult<(Vec<ast::Stmt>, String)> {
+    vm.check_native_stack()?;
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OUT_OF_MEMORY);
     }

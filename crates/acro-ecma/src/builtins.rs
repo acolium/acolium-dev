@@ -5752,49 +5752,58 @@ fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<b
 /// The dynamic function constructors. The parameters and the body join into one function
 /// expression that starts with `keyword`, and the source must parse as exactly one function.
 fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<Value> {
-    // The source is assembled as code units, so lone surrogates in the arguments survive.
-    let mut params = Vec::new();
-    let mut body = Vec::new();
-    if let Some((last, rest)) = args.split_last() {
-        for (index, &param) in rest.iter().enumerate() {
-            if index > 0 {
-                params.push(u16::from(b','));
-            }
-            vm.coerce_js_string(param)?.push_units_to(&mut params);
-        }
-        vm.coerce_js_string(*last)?.push_units_to(&mut body);
+    // Two arguments never touch, so each has its own surrogate pairs.
+    let mut parts = Vec::new();
+    parts
+        .try_reserve_exact(args.len())
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
+    let mut length = 0;
+    for &arg in args {
+        let part = vm.coerce_js_string(arg)?;
+        length += part.len() + 1;
+        parts.push(part);
     }
-    let assemble = |params: &[u16], body: &[u16]| {
-        let mut source = Vec::with_capacity(params.len() + body.len() + keyword.len() + 20);
-        for part in ["(", keyword, " anonymous("] {
-            source.extend(part.bytes().map(u16::from));
+    if length > vm.limits.source_bytes {
+        return Err(Exn::OUT_OF_MEMORY);
+    }
+    let body = parts.pop();
+    let assemble = |params: &[JsStr], body: Option<&JsStr>| {
+        let mut text = String::with_capacity(length + keyword.len() + 20);
+        let mut lone = Vec::new();
+        text.push('(');
+        text.push_str(keyword);
+        text.push_str(" anonymous(");
+        for (index, param) in params.iter().enumerate() {
+            if index > 0 {
+                text.push(',');
+            }
+            param.push_source_text(&mut text, &mut lone);
         }
-        source.extend_from_slice(params);
-        source.extend("\n) {\n".bytes().map(u16::from));
-        source.extend_from_slice(body);
-        source.extend("\n})".bytes().map(u16::from));
-        source
+        text.push_str("\n) {\n");
+        if let Some(body) = body {
+            body.push_source_text(&mut text, &mut lone);
+        }
+        text.push_str("\n})");
+        (text, lone)
     };
     // The parameters and the body must each parse alone (ECMA-262 20.2.1.1.1 steps 14 to 17), so
     // neither can close or comment out the text between them. A list of plain names, the common
     // case, cannot do so.
-    let plain = |&unit: &u16| {
-        matches!(
-            u8::try_from(unit),
-            Ok(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$' | b',' | b' ')
-        )
+    let plain = |param: &JsStr| match param {
+        JsStr::Latin1(bytes) => bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$' | b',' | b' ')),
+        JsStr::Utf16(_) => false,
     };
-    if !params.iter().all(plain) {
-        crate::check_dynamic_function(vm, &JsStr::from_units(&assemble(&params, &[])))?;
-        crate::check_dynamic_function(vm, &JsStr::from_units(&assemble(&[], &body)))?;
+    if !parts.iter().all(plain) {
+        crate::check_dynamic_function(vm, assemble(&parts, None))?;
+        crate::check_dynamic_function(vm, assemble(&[], body.as_ref()))?;
     }
-    let source = assemble(&params, &body);
-    let function = crate::dynamic_function(vm, &JsStr::from_units(&source))?;
+    let function = crate::dynamic_function(vm, assemble(&parts, body.as_ref()))?;
     if let Some(object) = function.as_object() {
         // A function made by a dynamic constructor is named "anonymous", whatever its keyword.
-        let anonymous = vm.alloc_string_value(JsStr::from_str_lossless("anonymous"))?;
-        let name = vm.alloc_string_value(JsStr::from_str_lossless("name"))?;
-        let key = vm.property_key(name, true)?;
+        let anonymous = vm.intern_value("anonymous")?;
+        let key = Key::Atom(names::NAME);
         vm.define_property(
             object,
             key,

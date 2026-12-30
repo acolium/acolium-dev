@@ -6,16 +6,13 @@
 //! variable-length number, so that most notes take three bytes.
 
 /// The start of each line of a source but the first.
-pub(crate) struct Lines(Vec<u32>);
+pub(crate) struct Lines(pub Vec<u32>);
 
 impl Lines {
-    pub(crate) fn new(source: &str) -> Self {
-        Self(
-            source
-                .match_indices('\n')
-                .map(|(at, _)| at as u32 + 1)
-                .collect(),
-        )
+    /// The lines of `source`, in a buffer that is empty.
+    pub(crate) fn new(source: &str, mut starts: Vec<u32>) -> Self {
+        starts.extend(source.match_indices('\n').map(|(at, _)| at as u32 + 1));
+        Self(starts)
     }
 
     /// The line and the column in bytes of `offset`, from zero. `near` is a line to try first.
@@ -134,7 +131,7 @@ mod tests {
     fn a_table_gives_the_last_note_up_to_an_instruction() {
         let long = "x".repeat(40_000);
         let source = format!("a\nbcd\n\n{long}\ne");
-        let lines = Lines::new(&source);
+        let lines = Lines::new(&source, Vec::new());
         let end = source.len() as u32 - 1;
         let notes = [
             (1, 0),

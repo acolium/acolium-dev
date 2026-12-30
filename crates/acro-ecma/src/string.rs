@@ -280,11 +280,21 @@ impl JsStr {
     /// byte offset in the text with its code unit, so the lexer can restore it in literals.
     #[must_use]
     pub fn to_source_text(&self) -> (String, Vec<(u32, u16)>) {
-        let Self::Utf16(units) = self else {
-            return (self.to_rust_string(), Vec::new());
-        };
-        let mut text = String::with_capacity(units.len());
+        let mut text = String::with_capacity(self.len());
         let mut lone = Vec::new();
+        self.push_source_text(&mut text, &mut lone);
+        (text, lone)
+    }
+
+    /// [`Self::to_source_text`] after the text that is there.
+    pub(crate) fn push_source_text(&self, text: &mut String, lone: &mut Vec<(u32, u16)>) {
+        let units = match self {
+            Self::Latin1(bytes) => match core::str::from_utf8(bytes) {
+                Ok(ascii) if ascii.is_ascii() => return text.push_str(ascii),
+                _ => return text.extend(bytes.iter().map(|&byte| char::from(byte))),
+            },
+            Self::Utf16(units) => units,
+        };
         for decoded in char::decode_utf16(units.iter().copied()) {
             match decoded {
                 Ok(character) => text.push(character),
@@ -294,7 +304,6 @@ impl JsStr {
                 }
             }
         }
-        (text, lone)
     }
 
     /// Lossy conversion for host-facing text: lone surrogates become U+FFFD.

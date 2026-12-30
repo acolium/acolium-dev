@@ -144,8 +144,7 @@ impl Compiler<'_> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
         let strict = kind == super::ScriptKind::StrictScript || super::has_use_strict(body);
         let mut state = Self::new_fn(captured, 0, 0, strict);
-        state.scopes = std::mem::take(&mut self.spare_scopes);
-        state.notes = std::mem::take(&mut self.spare_notes);
+        self.reuse_buffers(&mut state);
         state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
@@ -1454,9 +1453,7 @@ impl Compiler<'_> {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
         }
         let mut state = Self::new_fn(captured, base_level, params, is_strict);
-        state.instrs = std::mem::take(&mut self.spare_instrs);
-        state.scopes = std::mem::take(&mut self.spare_scopes);
-        state.notes = std::mem::take(&mut self.spare_notes);
+        self.reuse_buffers(&mut state);
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
