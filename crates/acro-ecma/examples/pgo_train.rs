@@ -92,7 +92,9 @@ fn main() -> ExitCode {
         Some(value) => match value.parse::<usize>() {
             Ok(repeats @ 1..=8) => repeats,
             _ => {
-                eprintln!("usage: pgo_train [repetitions: 1..=8] [workload | --list]");
+                eprintln!(
+                    "usage: pgo_train [repetitions: 1..=8] [workload | --list | --sources DIR]"
+                );
                 return ExitCode::FAILURE;
             }
         },
@@ -100,6 +102,18 @@ fn main() -> ExitCode {
     let only = env::args().nth(2);
     if only.as_deref() == Some("--list") {
         WORKLOADS.iter().for_each(|(name, _)| println!("{name}"));
+        return ExitCode::SUCCESS;
+    }
+    if only.as_deref() == Some("--sources") {
+        // One script a file, for another program to run.
+        let folder = env::args().nth(3).unwrap_or_else(|| ".".into());
+        for (name, source) in WORKLOADS {
+            let path = std::path::Path::new(&folder).join(format!("{name}.js"));
+            if let Err(error) = std::fs::write(&path, source) {
+                eprintln!("{}: {error}", path.display());
+                return ExitCode::FAILURE;
+            }
+        }
         return ExitCode::SUCCESS;
     }
     // Keep sufficient headroom for the retained-capture scenario. Limits
