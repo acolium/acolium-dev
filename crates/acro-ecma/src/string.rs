@@ -1124,19 +1124,22 @@ pub fn to_int32(value: f64) -> i32 {
 /// ECMA-262 ToUint32.
 #[must_use]
 pub fn to_uint32(value: f64) -> u32 {
-    const MODULUS: f64 = 4_294_967_296.0;
-    // Rust float-to-integer casts truncate toward zero. In this bounded
-    // range they implement ToUint32 exactly without floating-point modulo.
-    if (0.0..MODULUS).contains(&value) {
-        return value as u32;
-    }
-    if value < 0.0 && value > -MODULUS {
+    // The low half of the integer part, which this cast gives for either sign. Asking for the
+    // sign first is slow where it is as good as random, as in the state of a hash.
+    if value.abs() < 9_223_372_036_854_775_808.0 {
         return (value as i64) as u32;
     }
+    large_to_uint32(value)
+}
+
+/// [`to_uint32`] for a value that does not fit in 64 bits, or is not finite.
+#[cold]
+#[inline(never)]
+fn large_to_uint32(value: f64) -> u32 {
     if !value.is_finite() {
         return 0;
     }
-    value.trunc().rem_euclid(MODULUS) as u32
+    value.rem_euclid(4_294_967_296.0) as u32
 }
 
 /// Returns the array index for a canonical numeric string such as `"12"`.
@@ -1166,6 +1169,29 @@ mod tests {
         let mut hasher = FastHasher(seed);
         hasher.write_u64(value);
         hasher.finish()
+    }
+
+    #[test]
+    fn to_uint32_is_exact_at_the_ends_of_its_paths() {
+        let two = |exponent| 2_f64.powi(exponent);
+        for (value, expected) in [
+            (two(63) - 1024.0, u32::MAX - 1023),
+            (1024.0 - two(63), 1024),
+            (two(63), 0),
+            (-two(63), 0),
+            (two(63) + 2048.0, 2048),
+            (-two(63) - 2048.0, u32::MAX - 2047),
+            (two(83) + two(31), 1 << 31),
+            (-two(83) - two(31), 1 << 31),
+            (two(84), 0),
+            (f64::MAX, 0),
+            (-0.9, 0),
+            (-two(32) - 1.5, u32::MAX),
+            (f64::NAN, 0),
+            (f64::NEG_INFINITY, 0),
+        ] {
+            assert_eq!(to_uint32(value), expected, "ToUint32({value})");
+        }
     }
 
     #[test]
