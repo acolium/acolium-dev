@@ -3429,27 +3429,59 @@ impl Vm {
         Ok(value)
     }
 
-    /// Defines the method of a class.
+    /// Runs an instruction that defines `value` as a member of a class or object literal. These
+    /// are here because each runs few times, and the instruction loop is faster without them.
     #[inline(never)]
-    fn define_method(&mut self, target: Value, key: Key, method: Value) -> VmResult<()> {
-        let target = target
+    fn define_member(
+        &mut self,
+        instr: Instr,
+        code: &Code,
+        base: usize,
+        value: Value,
+    ) -> VmResult<()> {
+        let (obj, key) = match instr {
+            Instr::DefineAccessor { obj, key, .. }
+            | Instr::DefineMethod { obj, key }
+            | Instr::DefineField { obj, key } => {
+                let key = self.reg(base, key)?;
+                (obj, self.property_key(key, true)?)
+            }
+            Instr::DefineNamedMethod { obj, name } => {
+                let atom = code.names.get(usize::from(name)).copied();
+                let atom = atom.ok_or(Exn(&Failure::Internal("bad name")))?;
+                (obj, Key::Atom(atom))
+            }
+            _ => return Err(Exn(&Failure::Internal("not a member"))),
+        };
+        let target = self
+            .reg(base, obj)?
             .as_object()
-            .ok_or(Exn(&Failure::Internal("method target")))?;
-        let desc = PropertyDescriptor {
-            value: Some(method),
-            writable: Some(true),
-            enumerable: Some(false),
+            .ok_or(Exn(&Failure::Internal("member target")))?;
+        let mut desc = PropertyDescriptor {
             configurable: Some(true),
             ..PropertyDescriptor::default()
         };
+        if let Instr::DefineAccessor {
+            setter, enumerable, ..
+        } = instr
+        {
+            desc.enumerable = Some(enumerable);
+            *(if setter { &mut desc.set } else { &mut desc.get }) = Some(value);
+        } else {
+            desc.enumerable = Some(matches!(instr, Instr::DefineField { .. }));
+            desc.value = Some(value);
+            desc.writable = Some(true);
+        }
         if self.define_property(target, key, desc)? {
             return Ok(());
         }
-        // DefinePropertyOrThrow: a static `prototype` method fails here.
-        Err(self.throw_error(
-            ErrorKind::Type,
-            "Cannot redefine a non-configurable property",
-        ))
+        // DefinePropertyOrThrow: a static `prototype` accessor or method fails here.
+        let message = if matches!(instr, Instr::DefineField { .. }) {
+            "Cannot define a class field on an object that refuses it"
+        } else {
+            "Cannot redefine a non-configurable property"
+        };
+        Err(self.throw_error(ErrorKind::Type, message))
     }
 
     /// A closure of the code at `code_index` in the environment `env`, or in the current one.
@@ -5553,52 +5585,12 @@ impl Vm {
                     save_pc!();
                     acc = tri!(self.coerce_property_key(acc));
                 }
-                Instr::DefineAccessor {
-                    obj,
-                    key,
-                    setter,
-                    enumerable,
-                } => {
+                Instr::DefineAccessor { .. }
+                | Instr::DefineMethod { .. }
+                | Instr::DefineNamedMethod { .. }
+                | Instr::DefineField { .. } => {
                     save_pc!();
-                    let target = tri!(self.reg(base, obj));
-                    let target = tri!(
-                        target
-                            .as_object()
-                            .ok_or(Exn(&Failure::Internal("accessor target")))
-                    );
-                    let key_value = tri!(self.reg(base, key));
-                    let key = tri!(self.property_key(key_value, true));
-                    let mut desc = PropertyDescriptor {
-                        enumerable: Some(enumerable),
-                        configurable: Some(true),
-                        ..PropertyDescriptor::default()
-                    };
-                    if setter {
-                        desc.set = Some(acc);
-                    } else {
-                        desc.get = Some(acc);
-                    }
-                    // DefinePropertyOrThrow: a static `prototype` accessor fails here.
-                    if !tri!(self.define_property(target, key, desc)) {
-                        tri!(Err(self.throw_error(
-                            ErrorKind::Type,
-                            "Cannot redefine a non-configurable property",
-                        )));
-                    }
-                }
-                Instr::DefineMethod { obj, key } => {
-                    save_pc!();
-                    let target = tri!(self.reg(base, obj));
-                    let key = tri!(self.reg(base, key));
-                    let key = tri!(self.property_key(key, true));
-                    tri!(self.define_method(target, key, acc));
-                }
-                Instr::DefineNamedMethod { obj, name } => {
-                    save_pc!();
-                    let target = tri!(self.reg(base, obj));
-                    let atom = code.names.get(usize::from(name)).copied();
-                    let atom = tri!(atom.ok_or(Exn(&Failure::Internal("bad name"))));
-                    tri!(self.define_method(target, Key::Atom(atom), acc));
+                    tri!(self.define_member(*instr, &code, base, acc));
                 }
                 Instr::DefineNamed { obj, name, ic } => {
                     save_pc!();
@@ -5607,30 +5599,6 @@ impl Vm {
                     let atom = code.names.get(usize::from(name)).copied();
                     let atom = tri!(atom.ok_or(Exn(&Failure::Internal("bad name"))));
                     tri!(self.define_literal(target, atom, acc, site));
-                }
-                Instr::DefineField { obj, key } => {
-                    save_pc!();
-                    let target = tri!(self.reg(base, obj));
-                    let target = tri!(
-                        target
-                            .as_object()
-                            .ok_or(Exn(&Failure::Internal("field target")))
-                    );
-                    let key_value = tri!(self.reg(base, key));
-                    let key = tri!(self.property_key(key_value, true));
-                    let desc = PropertyDescriptor {
-                        value: Some(acc),
-                        writable: Some(true),
-                        enumerable: Some(true),
-                        configurable: Some(true),
-                        ..PropertyDescriptor::default()
-                    };
-                    if !tri!(self.define_property(target, key, desc)) {
-                        tri!(Err(self.throw_error(
-                            ErrorKind::Type,
-                            "Cannot define a class field on an object that refuses it",
-                        )));
-                    }
                 }
                 Instr::AsyncStart => {
                     save_pc!();
