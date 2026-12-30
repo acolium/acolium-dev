@@ -195,6 +195,9 @@ impl From<Fault> for Exn {
 
 pub type VmResult<T> = Result<T, Exn>;
 
+/// The places of [`Vm::known_keys`].
+pub(crate) const KNOWN_KEYS: usize = 32;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ic {
     pub shape: u32,
@@ -631,9 +634,10 @@ pub struct Vm {
     pub(crate) unit_strings: Vec<Value>,
     /// The strings of some names, until the next collection.
     pub(crate) name_strings: Vec<(Atom, Value)>,
-    /// The last of them that was used, unless its text is an array index. The key that script
-    /// uses it for needs no search then.
-    pub(crate) last_name: (Atom, Value),
+    /// Strings that were property keys since the last collection, with the names that they spell,
+    /// each at the place that its handle gives. None of them is an array index. These keys need
+    /// no search.
+    pub(crate) known_keys: [(Atom, Value); KNOWN_KEYS],
     /// Code slots freed by the collector, reused by `claim_code_slot`.
     free_codes: Vec<u32>,
     /// Placeholder held by free code slots.
@@ -1172,7 +1176,7 @@ impl Vm {
             common_strings: Vec::new(),
             unit_strings: Vec::new(),
             name_strings: Vec::new(),
-            last_name: (crate::heap::names::NAME, Value::UNDEFINED),
+            known_keys: [(crate::heap::names::NAME, Value::UNDEFINED); KNOWN_KEYS],
             free_codes: Vec::new(),
             preparing_trace: false,
             files: Files {
@@ -2148,7 +2152,8 @@ impl Vm {
         // that look comes with the next tick.
         self.budget_left += core::mem::take(&mut self.ticks_left);
         self.name_strings.clear();
-        self.last_name.1 = Value::UNDEFINED;
+        self.known_keys
+            .fill((crate::heap::names::NAME, Value::UNDEFINED));
         self.typed_length_slot = None;
         self.shapes_without_return = None;
         self.regexp_proto_slots = None;
@@ -3119,9 +3124,7 @@ impl Vm {
         };
         match self.lookup_key(key, proto)? {
             Key::Atom(atom) => {
-                if key.as_string().is_some() {
-                    self.last_name = (atom, key);
-                }
+                self.know_key(atom, key);
                 self.get_named_from(this, proto, atom, None)
             }
             // Index properties live in elements, not under named atoms.

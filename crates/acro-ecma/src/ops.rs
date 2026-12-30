@@ -16,7 +16,8 @@ use crate::value::{ObjRef, StrRef, Value};
 use core::ops::ControlFlow;
 
 use crate::vm::{
-    ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Failure, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
+    ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Failure, Ic, KNOWN_KEYS, SCRIPT_BINDING_IC, Vm,
+    VmResult,
 };
 
 /// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
@@ -247,12 +248,28 @@ impl Vm {
 
     #[inline]
     fn note_name(&mut self, atom: Atom, value: Value) {
-        if self.last_name == (atom, value) {
+        if self.known_key(value) == Some(atom) {
             return;
         }
         let name = self.heap.atoms.name(atom);
         if name.is_some_and(|name| parse_array_index(name).is_none()) {
-            self.last_name = (atom, value);
+            self.know_key(atom, value);
+        }
+    }
+
+    /// The name that the string `key` spells, if it was a key not long ago.
+    #[inline]
+    fn known_key(&self, key: Value) -> Option<Atom> {
+        let string = key.as_string()?;
+        let (atom, known) = self.known_keys[string.0 as usize % KNOWN_KEYS];
+        (known == key).then_some(atom)
+    }
+
+    /// `key` is a string that spells `atom`, and not an array index.
+    #[inline]
+    pub(crate) fn know_key(&mut self, atom: Atom, key: Value) {
+        if let Some(string) = key.as_string() {
+            self.known_keys[string.0 as usize % KNOWN_KEYS] = (atom, key);
         }
     }
 
@@ -1181,8 +1198,8 @@ impl Vm {
                 return Ok(Key::Index(index));
             }
         }
-        if key.as_string().is_some() && key == self.last_name.1 {
-            return Ok(Key::Atom(self.last_name.0));
+        if let Some(atom) = self.known_key(key) {
+            return Ok(Key::Atom(atom));
         }
         let key = if key.as_string().is_some() {
             key
@@ -1203,6 +1220,7 @@ impl Vm {
             return Ok(Key::Index(index));
         }
         if let Some(atom) = self.heap.atoms.lookup(string) {
+            self.know_key(atom, key);
             return Ok(Key::Atom(atom));
         }
         if !intern {
