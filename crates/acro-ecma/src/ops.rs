@@ -1538,6 +1538,18 @@ impl Vm {
     }
 
     pub fn get_named_uncached(&mut self, target: Value, atom: Atom) -> VmResult<Value> {
+        // An own value of a plain object needs no walk.
+        if let Some(object) = target.as_object() {
+            let record = self.heap.object(object)?;
+            if matches!(record.kind, Kind::Ordinary) {
+                if let Some((slot, attrs)) = self.heap.own_property(record, atom) {
+                    let value = self.heap.slot_value(record, slot)?;
+                    if attrs & ATTR_ACCESSOR == 0 && !value.is_lazy_native() {
+                        return Ok(value);
+                    }
+                }
+            }
+        }
         self.get_named_with(target, atom, None)
     }
 
@@ -3530,8 +3542,10 @@ impl Vm {
             if self.is_proxy(object) {
                 return crate::proxy::get(self, object, key, target);
             }
-            if let Some(value) = crate::typed_array::get_key(self, object, key)? {
-                return Ok(value);
+            if matches!(self.heap.object(object)?.kind, Kind::TypedArray { .. }) {
+                if let Some(value) = crate::typed_array::get_key(self, object, key)? {
+                    return Ok(value);
+                }
             }
         }
         match key {
