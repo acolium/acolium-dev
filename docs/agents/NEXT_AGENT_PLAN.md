@@ -1,4 +1,56 @@
-## Cells against QuickJS-NG — 2026-12-30 (latest)
+## A comparison with QuickJS-NG, both built alike — 2026-12-30 (latest)
+
+**Target:** a build that can be compared with QuickJS-NG fairly, which still passes all of the Test262 that applies, and is below QuickJS-NG in every cell. **State:** the build exists and passes. It is below QuickJS-NG in every cell for the heap only.
+
+| Metric | Mean ratio | Cells below 1.00 | Mean, both ordered | Cells below 1.00, both ordered |
+|---|---:|---:|---:|---:|
+| Run time | 0.73 | 87 of 106 | 0.72 | 87 of 106 |
+| Run time with start-up | 0.71 | 90 of 106 | 0.70 | 90 of 106 |
+| Heap peak | 0.53 | 106 of 106 | 0.53 | 106 of 106 |
+| Peak memory of the process | 1.09 | 18 of 106 | 1.02 | 19 of 106 |
+
+[Method, fairness, causes and all cells](../evidence/acro-ecma-matched.md). The 0.64 and the 101 cells of the section below were against a QuickJS-NG with assertions and GCC, which is slower. Do not quote them as the comparison.
+
+**Commits,** after `a8881e7`, all fast-forward on `acro-ecma/engine-2026-11`:
+
+| Commit | Change |
+|---|---|
+| `53f244b` | `SharedArrayBuffer[Symbol.species]`, which was missing |
+| `c2c3dd8` | Features `intl` and `temporal`, on by default, and `scripts/acro-ecma-matched.sh` |
+| `7ee5ada` | Large Unicode tables in a module of their own (`src/tables`), after the small constants |
+| `7fd6a4c` | The cells start from the same page cache state for both programs |
+| `aa923db` | Call built-ins from the interpreter without `invoke` |
+| `749d209` | Cheaper conversions in DataView |
+| `53be253` | `'a'[5]` reads `String.prototype[5]` |
+| `8d297f8` | Compare and index strings without the general paths |
+| `640183f` | Convert numbers to integers without library calls |
+| `417a67d` | `scripts/acro-ecma-order.py`: order by feature, for both engines |
+
+**Verification,** at `640183f` or later (later commits change scripts, an example and documents only):
+- Test262: default 54,022 of 54,022. Without both features 45,962 of 45,962, with 8,060 excluded. No parity gap and no regression in either.
+- A collection at every safepoint: 9,413 files of seven folders pass. Not the whole corpus.
+- `cargo test --workspace`: 3,255 passed. `acro-ecma` alone: 1,343 with both features, 1,282 with `temporal`, 1,227 with neither.
+- Clippy with `-D warnings` for `acro-ecma` in the three configurations, `cargo +1.87 check -p acro-ecma` with and without the features, `scripts/assert-no-ci.sh`, and the check of the generated Unicode tables (at `7ee5ada`): passed.
+- The speed gate on the matched build, 5 samples: 188 of 188.
+
+**Not verified:** Windows and macOS, the browser, fuzzing, allocation failures, the older Test262 baselines, the whole corpus with forced collections at this commit.
+
+**Known limits and risks:**
+- 19 cells are not below 1.00 in run time, 16 with start-up, and 88 in process memory.
+- Single cells move by some 15% between builds of the same code. Count a win only after several builds.
+- The order of the functions is an optional link step that needs valgrind and LLD.
+
+**Tried and dropped:** optimization for size (−6% process memory, +25% time), level 2 and less inlining (−1 to −2%, +2 to +3%), testing a condition for a boolean first in the loop (1 to 3% slower).
+
+**Why work stopped:** the target is not reached. What is left is either the cost of each bytecode in `Vm::dispatch`, or the amount of code that a script runs. Neither has a small fix left that was found.
+
+**Next target:** the cells that are furthest behind, in this order: the initializer of class fields as a frame of the same interpreter loop instead of `call_value` (`class_fields`); the table of a Map or Set found by the shape of its object, as `view_shape` does for DataView (`map_only`, `weakmap`, `map_order`); the cost of a bytecode (`dataview`, `finally_return`, `array_backward`). Invariants: Test262 in both builds, no higher heap in any cell, collections only at safepoints, no unsafe code. For process memory, look for code of the parser and the compiler that is generated more than once.
+
+**Waiting for the owner:** whether to connect the engine to the browser, off by default. `crates/acro-script` must not change before that.
+
+**PR and CI:** do not open another pull request without being told to, do not force-push, and keep `.github/workflows/` absent.
+
+## Cells against QuickJS-NG — 2026-12-30
 
 **Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `1977a29`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
 

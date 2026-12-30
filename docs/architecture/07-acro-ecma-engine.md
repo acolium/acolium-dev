@@ -4,7 +4,7 @@ Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-12-30
 
-- **Against QuickJS-NG:** in 106 cells the heap peak is lower in all (0.52 on average), and the time in 101 (0.64). The peak memory of the process is not lower in 90 (1.33), because the functions that run are spread over a larger program file. `scripts/acro-ecma-layout.sh` can put them together. See the [cells](../evidence/acro-ecma-cells.md), and the [decision](#process-memory-of-small-programs) on it.
+- **Against QuickJS-NG,** both with the same features and the same kind of build, in 106 cells: the heap peak is lower in all (0.53 on average), and the run time in 87 (0.73). The peak memory of the process is not lower in 88 (1.09), because more of the program's code runs. See the [matched comparison](../evidence/acro-ecma-matched.md), the older [cells](../evidence/acro-ecma-cells.md) with `Intl` and `Temporal` built in, and the [decision](#process-memory-of-small-programs) on process memory.
 - **Built-ins** are made when they are first used, and their names are part of the program (`known_names.rs`). A new runtime takes 42 KB.
 - **Collections** can look at new objects only. There is no write barrier: such a collection scans the older cells for references to newer ones.
 - **Large buffers** are separate blocks (`blocks.rs`), outside the arena that the collector compacts. Half of the new bytes count toward a collection.
@@ -125,25 +125,23 @@ Deliberate differences from node: `Promise.any` rejects with an AggregateError t
 
 ### Process memory of small programs
 
-Recorded on 2026-12-30. **State: the goal is not met.** acro-ecma takes more resident memory than QuickJS-NG in small programs: 1.33 times as much on average over 106 cells, and not less in 90 of them. An idle process takes 5.1 MB against 3.5 in those tables. The gap is pages of the program file. The JavaScript heap and the private memory are smaller than those of QuickJS-NG. The [evidence](../evidence/acro-ecma-cells.md#memory-of-the-process-for-small-programs) has the measurements and says what is inferred.
+Recorded on 2026-12-30. **State: the goal is not met.** acro-ecma takes more resident memory than QuickJS-NG in small programs. Built alike, it is 1.09 times as much on average over 106 cells, and not less in 88 of them; with the functions of both programs ordered, 1.02 and 87. The default build, which has `Intl` and `Temporal`, was at 1.33 in an earlier measurement. The gap is pages of the program file, not the JavaScript heap. The evidence has the [matched measurements](../evidence/acro-ecma-matched.md) and the [earlier analysis](../evidence/acro-ecma-cells.md#memory-of-the-process-for-small-programs).
 
 **Decision, for now:**
 
-- **`Intl` and `Temporal` stay in the build.** The engine is meant for a browser, where websites use `Intl`, and it targets all of Test262, which tests both.
-- **They stay hidden from scripts unless the host enables them** (`define_intl`, `define_temporal`). That saves their set-up, not their place in the file: their code and data are always in the program.
-- **The layout script stays optional.** It needs valgrind and LLD and a new order for every build, and QuickJS-NG gains from the same step, so it is no win over it.
-- **Higher process memory for small programs is accepted as a known limitation.** The heap, which grows with what a page does, is smaller in every cell, and the 16 cells that are below QuickJS-NG in process memory are ones with a large heap. This does not say that the goal is reached, nor that it cannot be.
+- **`Intl` and `Temporal` are Cargo features** (`intl`, which needs `temporal`), on by default. The owner approved this. The engine is meant for a browser, where websites use `Intl`, and it targets all of Test262, which tests both, so the browser build keeps them. A host that builds with `default-features = false` gets a program of 3 million bytes instead of 10, and the same engine otherwise.
+- **They stay hidden from scripts unless the host enables them** (`define_intl`, `define_temporal`). That saves their set-up, not their place in the file.
+- **The layout scripts stay optional.** They need valgrind and LLD and a new order for every build. QuickJS-NG gains from the same step, so a comparison has to order both.
+- **Higher process memory for small programs is accepted as a known limitation.** The heap, which grows with what a page does, is smaller in every cell. This does not say that the goal is reached, nor that it cannot be.
 
-**Still open, not approved:** making `Intl` and `Temporal` an optional build feature that the browser build enables. It is recommended, because other hosts would get a program of 3.1 million bytes instead of 9.9. In an earlier test that alone did not bring small programs below QuickJS-NG.
+**The build that is compared with QuickJS-NG** leaves both features out, because QuickJS-NG has neither, and is made by `scripts/acro-ecma-matched.sh`. The [matched comparison](../evidence/acro-ecma-matched.md) lists what still differs, in both directions, and the results. On that build the gap in process memory is much smaller, and what remains is code: a typical cell executes 121 to 175 pages of the program, against 82 to 100.
 
 **What would make us look at this again:**
 
-- The owner decides on the optional build feature.
 - A host other than the browser, or one with little memory, is to use the engine.
 - The switching gate for memory is taken to mean the whole process, not only the heap.
 - The engine runs in the browser, and process memory measured there is higher than with QuickJS-NG.
 - The browser runs many processes with programs that cannot share these pages, so that each pays for them.
-- Ordering and leaving out `Intl` and `Temporal` are measured together, and small programs come out below QuickJS-NG.
 - Locale, calendar and time zone data can be loaded when they are needed, or a way is found to place functions and constants together that needs no extra tools.
 
 ## Invariants

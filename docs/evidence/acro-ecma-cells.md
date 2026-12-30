@@ -1,5 +1,7 @@
 # acro-ecma and QuickJS-NG, cell by cell
 
+> **Superseded for the comparison with QuickJS-NG** by [the two engines built alike](acro-ecma-matched.md). Here acro-ecma includes `Intl` and `Temporal`, and QuickJS-NG was compiled by GCC with its assertions on, which makes it slower than its best build. The ratios of time here are therefore too favourable. This page remains for the history of the engine and the analysis of process memory.
+
 106 scripts and four metrics, before (`c38e634`) and after (`1977a29`) the work of 2026-12-29 and 2026-12-30. A ratio is acro-ecma / QuickJS-NG 0.17.0, so that below 1.00 is better. **Bold** ratios are not below 1.00.
 
 | Metric | Mean ratio before | Mean ratio now | Cells below 1.00 before | Now |

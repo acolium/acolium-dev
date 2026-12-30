@@ -21,6 +21,16 @@ There are two gates, and a run must pass both:
 - **Conformance:** every test file passes, and none is skipped.
 - **Parity:** no file and no mode passes in QuickJS-NG and fails here, and no path of the baseline stops passing.
 
+## Results at `640183f`
+
+| Build | Files | acro-ecma pass | Fail | Excluded | Oracle pass | File gap | Mode gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Default | 54,022 | **54,022** | 0 | 0 | 44,771 | 0 | 0 |
+| `--no-default-features`, without `Intl` and `Temporal` | 45,962 | **45,962** | 0 | 8,060 | 44,747 | 0 | 0 |
+
+- **Excluded** are the files under `test/intl402/` and those that name an `Intl` or `Temporal` feature in their metadata. The runner reports them as skipped, with the reason, and never as passed. This applies only to a build that leaves the features out.
+- With a collection at every safepoint, all files of `built-ins/String`, `DataView`, `Map`, `WeakMap`, `Array/prototype`, `Math` and `language/expressions/class` pass in the second build (9,413 files). The other folders were not run in this way at this commit.
+
 ## Results at `1977a29`
 
 | Corpus | Files | acro-ecma pass | Fail | Skip | Oracle pass | File gap | Mode gap |
