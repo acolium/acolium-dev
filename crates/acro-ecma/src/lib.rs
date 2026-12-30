@@ -186,6 +186,8 @@ pub enum Receiver {
     Undefined,
     /// The global object, as for the callback of a timer.
     Global,
+    /// The value that the host keeps under this handle.
+    Handle(HostHandle),
 }
 
 /// Whether the promise jobs run once an evaluation or a call of the host ends.
@@ -686,32 +688,108 @@ impl Runtime {
         args: &[HostValue],
         jobs: Jobs,
     ) -> Result<Completion, EvalError> {
+        let result = self.enter(jobs, |vm| vm.call_host_value(handle, receiver, args, true))?;
+        self.outcome(result)
+    }
+
+    /// As [`Runtime::call_handle_task`], but keeps the result for the host.
+    pub fn call_handle_task_kept(
+        &mut self,
+        handle: HostHandle,
+        receiver: Receiver,
+        args: &[HostValue],
+    ) -> Result<HostHandle, EvalError> {
+        let result = self.enter(Jobs::Leave, |vm| {
+            vm.call_host_value(handle, receiver, args, true)
+        })?;
+        self.kept(result)
+    }
+
+    /// Runs `work` as one entry of the host into the engine.
+    fn enter(
+        &mut self,
+        jobs: Jobs,
+        work: impl FnOnce(&mut Vm) -> VmResult<Value>,
+    ) -> Result<VmResult<Value>, EvalError> {
         self.thrown = None;
         self.vm.enter_from_host();
         self.vm.reset_budget();
         self.preflight()?;
-        let Some(function) = self.vm.host_value(handle) else {
-            return Err(EvalError::Internal("released host handle"));
-        };
         let base = self.vm.native_roots.len();
-        let mut values = Vec::new();
-        let converted = args.iter().try_for_each(|arg| {
-            let value = self.vm.host_value_to_script(arg)?;
-            self.vm.native_roots.push(value);
-            Ok(())
-        });
-        let result = converted.and_then(|()| {
-            values.extend_from_slice(&self.vm.native_roots[base..]);
-            let function = self.vm.host_value(handle).unwrap_or(function);
-            let this = match receiver {
-                Receiver::Undefined => Value::UNDEFINED,
-                Receiver::Global => Value::object(self.vm.realm.global),
-            };
-            self.vm.call_value_from_host(function, this, &values)
-        });
+        let result = work(&mut self.vm);
         self.vm.native_roots.truncate(base);
-        let result = self.checkpoint(result, jobs);
-        self.outcome(result)
+        Ok(self.checkpoint(result, jobs))
+    }
+
+    /// Keeps the value that script work ended with, or gives its error.
+    fn kept(&mut self, result: VmResult<Value>) -> Result<HostHandle, EvalError> {
+        let kept = result.and_then(|value| self.vm.keep_host_value(value));
+        kept.map_err(|error| self.execution_error(error))
+    }
+
+    /// Keeps the script value of `value`, such as a new object. The host releases it with
+    /// [`Runtime::release_handle`], like every handle.
+    pub fn keep(&mut self, value: &HostValue) -> Result<HostHandle, EvalError> {
+        let result = self.enter(Jobs::Leave, |vm| vm.host_value_to_script(value))?;
+        self.kept(result)
+    }
+
+    /// Keeps the global object.
+    pub fn keep_global(&mut self) -> Result<HostHandle, EvalError> {
+        let global = Value::object(self.vm.realm.global);
+        self.kept(Ok(global))
+    }
+
+    /// Keeps a new function whose calls run `function`, as those of
+    /// [`Runtime::define_host_function`] do, without a global property. The closure lives as long
+    /// as the runtime.
+    pub fn keep_host_function(
+        &mut self,
+        function: impl FnMut(&mut HostCall<'_>) -> Result<HostValue, HostError> + 'static,
+    ) -> Result<HostHandle, EvalError> {
+        let result = self.vm.new_host_function(Box::new(function));
+        self.kept(result)
+    }
+
+    /// What the value under `handle` is. This calls no script.
+    pub fn handle_value(&mut self, handle: HostHandle) -> Result<Completion, EvalError> {
+        let value = self.vm.live_host_value(handle);
+        self.outcome(value)
+    }
+
+    /// Keeps the property `name` of the value under `handle`. A getter runs as a task: the promise
+    /// jobs that it queues stay queued.
+    pub fn keep_property(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+    ) -> Result<HostHandle, EvalError> {
+        let result = self.enter(Jobs::Leave, |vm| {
+            let target = vm.live_host_value(handle)?;
+            vm.host_property(target, name)
+        })?;
+        self.kept(result)
+    }
+
+    /// Assigns `value` to the property `name` of the value under `handle`, with a TypeError where
+    /// strict code gets one. A setter runs as a task.
+    pub fn set_property(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        value: &HostValue,
+    ) -> Result<(), EvalError> {
+        let result = self.enter(Jobs::Leave, |vm| {
+            vm.set_host_property(handle, name, value)?;
+            Ok(Value::UNDEFINED)
+        })?;
+        self.outcome(result).map(drop)
+    }
+
+    /// The number of values that the host keeps, to find handles that it forgot to release.
+    #[must_use]
+    pub fn kept_handles(&self) -> usize {
+        self.vm.kept_host_values()
     }
 
     /// Stops keeping the value under `handle`.
@@ -905,12 +983,14 @@ impl Runtime {
     /// itself: they stay queued, for [`Runtime::run_one_job`]. With `strict` it is strict code
     /// from its start, as if in a strict function.
     pub fn eval_task(&mut self, source: &str, strict: bool) -> Result<Completion, EvalError> {
-        let kind = if strict {
-            compiler::ScriptKind::StrictScript
-        } else {
-            compiler::ScriptKind::Script
-        };
-        self.eval_internal(source, kind, Jobs::Leave, None)
+        self.eval_internal(source, script_kind(strict), Jobs::Leave, None)
+    }
+
+    /// As [`Runtime::eval_task`], but keeps the completion value for the host.
+    pub fn eval_task_kept(&mut self, source: &str, strict: bool) -> Result<HostHandle, EvalError> {
+        let kind = script_kind(strict);
+        let result = self.eval_unreported(source, kind, Jobs::Leave, None)?;
+        self.kept(result)
     }
 
     /// Whether a promise job is queued.
@@ -966,6 +1046,23 @@ impl Runtime {
         jobs: Jobs,
         mut profile: Option<&mut EvalPhaseProfile>,
     ) -> Result<Completion, EvalError> {
+        let result = self.eval_unreported(source, kind, jobs, profile.as_deref_mut())?;
+        let outcome = self.outcome(result);
+        if let Some(profile) = profile {
+            profile.checkpoint(EvalPhase::Completion);
+            profile.completed = true;
+        }
+        outcome
+    }
+
+    /// Runs a script and gives what it ended with, before the host sees it.
+    fn eval_unreported(
+        &mut self,
+        source: &str,
+        kind: compiler::ScriptKind,
+        jobs: Jobs,
+        mut profile: Option<&mut EvalPhaseProfile>,
+    ) -> Result<VmResult<Value>, EvalError> {
         self.thrown = None;
         self.vm.enter_from_host();
         self.vm.reset_budget();
@@ -1043,12 +1140,7 @@ impl Runtime {
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Jobs);
         }
-        let outcome = self.outcome(result);
-        if let Some(profile) = profile.as_mut() {
-            profile.checkpoint(EvalPhase::Completion);
-            profile.completed = true;
-        }
-        outcome
+        Ok(result)
     }
 
     /// Runs the promise jobs after script work ending in `script_result`, and gives that result
@@ -1144,49 +1236,16 @@ impl Runtime {
     }
 
     fn completion(&mut self, value: Value) -> Result<Completion, EvalError> {
-        if let Some(number) = value.as_number() {
-            return Ok(Completion::Number(number));
-        }
-        if let Some(boolean) = value.as_bool() {
-            return Ok(Completion::Bool(boolean));
-        }
-        if value.is_null() {
-            return Ok(Completion::Null);
-        }
-        if let Some(string) = value.as_string() {
-            // Flattening a rope can require more heap than is available. Never return an
-            // empty string on that failure: it would silently corrupt an eval result.
-            let text = self.vm.heap.flat(string).map_err(Self::map_fault)?;
-            return Ok(Completion::String(text.to_rust_string()));
-        }
-        if value.is_bigint() {
-            let number = self
-                .vm
-                .read_bigint(value)
-                .map_err(|error| Self::stopped(error.0))?;
-            return Ok(Completion::BigInt(number.to_string_radix(10)));
-        }
-        if let Some(symbol) = value.as_symbol() {
-            let description = self
-                .vm
-                .heap
-                .atoms
-                .description(heap::Atom(symbol))
-                .map(string::JsStr::to_rust_string)
-                .unwrap_or_default();
-            return Ok(Completion::Symbol(format!("Symbol({description})")));
-        }
-        if let Some(object) = value.as_object() {
-            let kind = self.vm.heap.object(object).map_err(Self::map_fault)?.kind;
-            return Ok(match kind {
-                Kind::Closure { .. }
-                | Kind::Native(..)
-                | Kind::Bound { .. }
-                | Kind::Wrapped { .. } => Completion::Function,
-                _ => Completion::Object,
-            });
-        }
-        Ok(Completion::Undefined)
+        let seen = self.vm.completion_of(value);
+        seen.map_err(|error| Self::stopped(error.0))
+    }
+}
+
+fn script_kind(strict: bool) -> compiler::ScriptKind {
+    if strict {
+        compiler::ScriptKind::StrictScript
+    } else {
+        compiler::ScriptKind::Script
     }
 }
 

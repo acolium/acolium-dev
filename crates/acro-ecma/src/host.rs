@@ -1,14 +1,21 @@
 //! Host-defined functions: Rust closures that script calls as ordinary functions, such as the
 //! hooks of a test harness. A host function reads its arguments through [`HostCall`], may keep
 //! an argument for later as a [`HostHandle`], and returns a [`HostValue`].
+//!
+//! A host never sees a raw value, as a collection may move what it refers to. It holds script
+//! values by handle, and passes them back to script with [`HostValue::Handle`].
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::Completion;
+use crate::Receiver;
 use crate::builtins::Native;
+use crate::heap::{ATTR_DEFAULT, Atom, Kind};
+use crate::ops::{Key, PropertyDescriptor};
 use crate::shared_memory::SharedMemory;
 use crate::string::JsStr;
-use crate::value::Value;
+use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// A value passed between a host and script.
@@ -21,6 +28,13 @@ pub enum HostValue {
     String(String),
     /// A new SharedArrayBuffer over these bytes, when passed to script.
     SharedMemory(SharedMemory),
+    /// The script value that the host keeps under this handle, with its identity. The handle
+    /// stays the host's to release.
+    Handle(HostHandle),
+    /// A new plain object with these properties.
+    Object(Vec<(String, HostValue)>),
+    /// A new array of these elements.
+    Array(Vec<HostValue>),
 }
 
 /// A script value that the host keeps alive until it releases it with
@@ -139,6 +153,41 @@ impl HostCall<'_> {
         }
         Ok(self.vm.keep_host_value(value)?)
     }
+
+    /// Keeps argument `index` alive for the host, whatever it is.
+    pub fn keep(&mut self, index: usize) -> Result<HostHandle, HostError> {
+        Ok(self.vm.keep_host_value(self.arg(index))?)
+    }
+
+    /// Stops keeping the value under `handle`.
+    pub fn release(&mut self, handle: HostHandle) {
+        self.vm.release_host_value(handle);
+    }
+
+    /// Argument `index` as it is, without a conversion and so without calling script.
+    pub fn value(&mut self, index: usize) -> Result<Completion, HostError> {
+        Ok(self.vm.completion_of(self.arg(index))?)
+    }
+
+    /// The property `name` of argument `index`, which may call a getter.
+    pub fn property(&mut self, index: usize, name: &str) -> Result<Completion, HostError> {
+        let value = self.vm.host_property(self.arg(index), name)?;
+        Ok(self.vm.completion_of(value)?)
+    }
+
+    /// Calls the function kept under `handle`. The promise jobs that it queues stay queued. What
+    /// it throws goes on to the caller of this host function if that returns the error.
+    pub fn call(
+        &mut self,
+        handle: HostHandle,
+        receiver: Receiver,
+        args: &[HostValue],
+    ) -> Result<Completion, HostError> {
+        let base = self.vm.native_roots.len();
+        let result = self.vm.call_host_value(handle, receiver, args, false);
+        self.vm.native_roots.truncate(base);
+        Ok(self.vm.completion_of(result?)?)
+    }
 }
 
 impl Vm {
@@ -148,47 +197,53 @@ impl Vm {
         name: &str,
         function: HostFunction,
     ) -> VmResult<()> {
+        let value = self.new_host_function(function)?;
+        self.define_host_property(self.realm.global, name, value, false)
+    }
+
+    /// A function that calls `function`, which stays until the runtime ends.
+    pub(crate) fn new_host_function(&mut self, function: HostFunction) -> VmResult<Value> {
         let index = u32::try_from(self.host_functions.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
         self.host_functions
             .try_reserve(1)
             .map_err(|_| Exn::OUT_OF_MEMORY)?;
         let bound = [Value::number(f64::from(index))];
         let value = self.bound_native(Native::HostFunction, Value::UNDEFINED, &bound)?;
-        self.define_host_property(self.realm.global, name, value, false)?;
         self.host_functions.push(Rc::new(RefCell::new(function)));
-        Ok(())
+        Ok(value)
     }
 
     /// Roots `value` for the host in `host_handles`.
     pub(crate) fn keep_host_value(&mut self, value: Value) -> VmResult<HostHandle> {
-        // A slot whose generation is spent is retired rather than reused.
-        let vacant = self
-            .host_handles
-            .iter()
-            .zip(&self.host_handle_generations)
-            .position(|(slot, &generation)| slot.is_none() && generation != u32::MAX);
-        if let Some(index) = vacant {
-            self.host_handles[index] = Some(value);
-            return Ok(HostHandle {
-                runtime: self.host_runtime_id,
-                slot: index as u32,
-                generation: self.host_handle_generations[index],
-            });
-        }
-        let index = u32::try_from(self.host_handles.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
-        self.host_handles
-            .try_reserve(1)
-            .map_err(|_| Exn::OUT_OF_MEMORY)?;
-        self.host_handle_generations
-            .try_reserve(1)
-            .map_err(|_| Exn::OUT_OF_MEMORY)?;
-        self.host_handles.push(Some(value));
-        self.host_handle_generations.push(0);
+        let slot = match self.free_host_handles.pop() {
+            Some(slot) => {
+                self.host_handles[slot as usize] = Some(value);
+                slot
+            }
+            None => {
+                let slot =
+                    u32::try_from(self.host_handles.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
+                let count = self.host_handles.len() + 1;
+                self.host_handles
+                    .try_reserve(1)
+                    .and_then(|()| self.host_handle_generations.try_reserve(1))
+                    .and_then(|()| self.free_host_handles.try_reserve(count))
+                    .map_err(|_| Exn::OUT_OF_MEMORY)?;
+                self.host_handles.push(Some(value));
+                self.host_handle_generations.push(0);
+                slot
+            }
+        };
         Ok(HostHandle {
             runtime: self.host_runtime_id,
-            slot: index,
-            generation: 0,
+            slot,
+            generation: self.host_handle_generations[slot as usize],
         })
+    }
+
+    /// The number of values that the host keeps.
+    pub(crate) fn kept_host_values(&self) -> usize {
+        self.host_handles.iter().flatten().count()
     }
 
     /// The slot of `handle` while it is a live handle of this runtime.
@@ -213,6 +268,10 @@ impl Vm {
             self.host_handles[index] = None;
             let generation = &mut self.host_handle_generations[index];
             *generation = generation.saturating_add(1);
+            // A slot whose generation is spent is not used again.
+            if *generation != u32::MAX {
+                self.free_host_handles.push(index as u32);
+            }
         }
     }
 
@@ -225,7 +284,157 @@ impl Vm {
             HostValue::Number(number) => Value::number(*number),
             HostValue::String(text) => self.alloc_string_value(JsStr::from_str_lossless(text))?,
             HostValue::SharedMemory(memory) => self.shared_array_buffer(memory)?,
+            HostValue::Handle(handle) => self.live_host_value(*handle)?,
+            HostValue::Object(properties) => {
+                let proto = Value::object(self.realm.object_proto);
+                let object = self.heap.alloc_object(proto, Kind::Ordinary)?;
+                for (name, value) in properties {
+                    let value = self.host_value_to_script(value)?;
+                    self.add_host_property(object, name, value)?;
+                }
+                Value::object(object)
+            }
+            HostValue::Array(elements) => {
+                let array = crate::builtins::new_array(self)?;
+                for (index, element) in elements.iter().enumerate() {
+                    let element = self.host_value_to_script(element)?;
+                    let index = u32::try_from(index).map_err(|_| Exn::OUT_OF_MEMORY)?;
+                    crate::builtins::store_element(self, array, index, element)?;
+                }
+                Value::object(array)
+            }
         })
+    }
+
+    /// Adds a data property to a new plain object, or gives it another value if it has it.
+    fn add_host_property(&mut self, object: ObjRef, name: &str, value: Value) -> VmResult<()> {
+        let key = self.host_key(name)?;
+        if let Key::Atom(atom) = key {
+            if self
+                .heap
+                .own_slot(self.heap.object(object)?, atom)
+                .is_none()
+            {
+                self.heap
+                    .add_property_with(object, atom, value, ATTR_DEFAULT)?;
+                return Ok(());
+            }
+        }
+        let descriptor = PropertyDescriptor {
+            value: Some(value),
+            writable: Some(true),
+            enumerable: Some(true),
+            configurable: Some(true),
+            ..PropertyDescriptor::default()
+        };
+        self.define_property(object, key, descriptor)?;
+        Ok(())
+    }
+
+    fn host_key(&mut self, name: &str) -> VmResult<Key> {
+        let name = self.alloc_string_value(JsStr::from_str_lossless(name))?;
+        self.property_key(name, true)
+    }
+
+    /// The value under `handle`. To use one that was released is a mistake of the host, which
+    /// script cannot catch.
+    pub(crate) fn live_host_value(&self, handle: HostHandle) -> VmResult<Value> {
+        self.host_value(handle)
+            .ok_or(Exn(&Failure::Internal("released host handle")))
+    }
+
+    /// The property `name` of `target`.
+    pub(crate) fn host_property(&mut self, target: Value, name: &str) -> VmResult<Value> {
+        let key = self.host_key(name)?;
+        self.get_by_key(target, key)
+    }
+
+    /// Assigns to the property `name` of the value under `target`, as strict code does.
+    pub(crate) fn set_host_property(
+        &mut self,
+        target: HostHandle,
+        name: &str,
+        value: &HostValue,
+    ) -> VmResult<()> {
+        let target = self.live_host_value(target)?;
+        let value = self.host_value_to_script(value)?;
+        let name = self.alloc_string_value(JsStr::from_str_lossless(name))?;
+        self.set_keyed_throwing(target, name, value)
+    }
+
+    /// Calls the function under `handle`. This leaves values in `native_roots` for the caller to
+    /// remove. `outside` tells that no script or native function runs.
+    pub(crate) fn call_host_value(
+        &mut self,
+        handle: HostHandle,
+        receiver: Receiver,
+        args: &[HostValue],
+        outside: bool,
+    ) -> VmResult<Value> {
+        let function = self.live_host_value(handle)?;
+        let this = match receiver {
+            Receiver::Undefined => Value::UNDEFINED,
+            Receiver::Global => Value::object(self.realm.global),
+            Receiver::Handle(handle) => self.live_host_value(handle)?,
+        };
+        let base = self.native_roots.len();
+        for arg in args {
+            let value = self.host_value_to_script(arg)?;
+            self.native_roots.push(value);
+        }
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(args.len())
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
+        values.extend_from_slice(&self.native_roots[base..]);
+        if outside {
+            self.call_value_from_host(function, this, &values)
+        } else {
+            self.call_value(function, this, &values)
+        }
+    }
+
+    /// What the host gets to see of `value`.
+    pub(crate) fn completion_of(&mut self, value: Value) -> VmResult<Completion> {
+        if let Some(number) = value.as_number() {
+            return Ok(Completion::Number(number));
+        }
+        if let Some(boolean) = value.as_bool() {
+            return Ok(Completion::Bool(boolean));
+        }
+        if value.is_null() {
+            return Ok(Completion::Null);
+        }
+        if let Some(string) = value.as_string() {
+            // Flattening a rope can require more heap than is available. Never return an
+            // empty string on that failure: it would silently corrupt an eval result.
+            let text = self.heap.flat(string)?;
+            return Ok(Completion::String(text.to_rust_string()));
+        }
+        if value.is_bigint() {
+            let number = self.read_bigint(value)?;
+            return Ok(Completion::BigInt(number.to_string_radix(10)));
+        }
+        if let Some(symbol) = value.as_symbol() {
+            let description = self
+                .heap
+                .atoms
+                .description(Atom(symbol))
+                .map(JsStr::to_rust_string)
+                .unwrap_or_default();
+            return Ok(Completion::Symbol(format!("Symbol({description})")));
+        }
+        if let Some(object) = value.as_object() {
+            let kind = self.heap.object(object)?.kind;
+            return Ok(match kind {
+                Kind::Closure { .. }
+                | Kind::Native(..)
+                | Kind::Bound { .. }
+                | Kind::Wrapped { .. } => Completion::Function,
+                _ => Completion::Object,
+            });
+        }
+        Ok(Completion::Undefined)
     }
 }
 

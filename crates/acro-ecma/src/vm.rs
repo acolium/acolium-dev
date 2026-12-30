@@ -517,6 +517,8 @@ pub struct Vm {
     pub(crate) host_handles: Vec<Option<Value>>,
     /// The use of each `host_handles` slot, which a release advances; `u32::MAX` retires it.
     pub(crate) host_handle_generations: Vec<u32>,
+    /// The `host_handles` slots to use again, with room for all of them.
+    pub(crate) free_host_handles: Vec<u32>,
     /// The identity of this runtime in its `HostHandle`s.
     pub(crate) host_runtime_id: u32,
     /// How other agents wake this one's waiters.
@@ -1102,6 +1104,7 @@ impl Vm {
             host_functions: Vec::new(),
             host_handles: Vec::new(),
             host_handle_generations: Vec::new(),
+            free_host_handles: Vec::new(),
             host_runtime_id: crate::host::new_runtime_id(),
             agent_signal: std::sync::Arc::default(),
             next_waiter_token: 0,
