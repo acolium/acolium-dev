@@ -1,4 +1,5 @@
-//! Representative Acro-only inputs for optional LLVM PGO training.
+//! Representative Acro-only inputs for optional LLVM PGO training, and for the function order of
+//! `scripts/acro-ecma-layout.sh`.
 //!
 //! This example is intentionally separate from the QuickJS parity benchmark:
 //! instrumentation should learn Acro's native interpreter paths, while the
@@ -59,6 +60,30 @@ const WORKLOADS: &[(&str, &str)] = &[
         "proxy_fallback",
         "function run() { const p=new Proxy({x:5},{get(t,k){return t[k];}}); let s=0; for(let i=0;i<900;i++) s+=p.x; return s; } run()",
     ),
+    (
+        "maps_and_sets",
+        "function run() { const m=new Map(), s=new Set(); for(let i=0;i<4000;i++) { m.set('k'+i%700,i); s.add(i%900); } let t=0; for(const [k,v] of m) t+=v+k.length; s.forEach(v=>{t+=v;}); m.delete('k1'); return t+m.size+s.size; } run()",
+    ),
+    (
+        "classes_and_generators",
+        "class Base { #n; constructor(n) { this.#n=n; } get n() { return this.#n; } static of(n) { return new this(n); } } class Next extends Base { extra=1; total() { return super.n+this.extra; } } function* upto(n) { for(let i=0;i<n;i++) yield Next.of(i); } let t=0; for(const x of upto(2500)) t+=x.total(); t",
+    ),
+    (
+        "array_methods_and_sorting",
+        "function run() { const a=Array.from({length:3000},(_,i)=>i*7919%3001); const b=a.filter(x=>x%2).map(x=>({x})).sort((p,q)=>p.x-q.x); a.sort(); return b.reduce((t,o)=>t+o.x,0)+a.slice(1,9).concat([1]).indexOf(1)+a.join().length; } run()",
+    ),
+    (
+        "text_processing",
+        "function run() { let t=0; for(let i=0;i<1500;i++) { const s=`Line ${i}: value=${i*3}; `; t+=s.split(/[:;]/).length+s.replace(/\\d+/g,d=>d.length).trim().toUpperCase().indexOf('VALUE')+s.charCodeAt(3)+s.slice(2,7).padStart(9).length+parseInt('12px'); } return t; } run()",
+    ),
+    (
+        "destructuring_spread_errors",
+        "function run() { let t=0; for(let i=0;i<3000;i++) { const {a,...rest}={a:i,b:2,c:3}; const [x,y=4,...z]=[a,,...Object.values(rest)]; try { if(i%10===0) throw new TypeError('t'+i); t+=x+y+z.length; } catch(e) { t+=e.message.length; } finally { t++; } switch(i%4) { case 0: t+=1; break; case 1: t+=2; break; default: t+=Object.keys(rest).length; } } return t; } run()",
+    ),
+    (
+        "dates_and_async",
+        "let n=0; async function step(i) { await null; n+=new Date(864e5*i).getUTCDate(); return n; } (async()=>{ for(let i=0;i<300;i++) await step(i); await Promise.all([step(1),step(2)]); n+=new Date(0).toISOString().length; })(); n",
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -67,11 +92,16 @@ fn main() -> ExitCode {
         Some(value) => match value.parse::<usize>() {
             Ok(repeats @ 1..=8) => repeats,
             _ => {
-                eprintln!("usage: pgo_train [repetitions: 1..=8]");
+                eprintln!("usage: pgo_train [repetitions: 1..=8] [workload | --list]");
                 return ExitCode::FAILURE;
             }
         },
     };
+    let only = env::args().nth(2);
+    if only.as_deref() == Some("--list") {
+        WORKLOADS.iter().for_each(|(name, _)| println!("{name}"));
+        return ExitCode::SUCCESS;
+    }
     // Keep sufficient headroom for the retained-capture scenario. Limits
     // still bound every evaluation, so an accidentally growing workload
     // fails instead of silently consuming unlimited native memory.
@@ -82,6 +112,9 @@ fn main() -> ExitCode {
     let mut completed = 0usize;
     for _ in 0..repeats {
         for &(name, source) in WORKLOADS {
+            if only.as_deref().is_some_and(|only| only != name) {
+                continue;
+            }
             let mut runtime = match Runtime::new(limits) {
                 Ok(runtime) => runtime,
                 Err(error) => {
@@ -95,6 +128,10 @@ fn main() -> ExitCode {
             }
             completed += 1;
         }
+    }
+    if completed == 0 {
+        eprintln!("no such workload");
+        return ExitCode::FAILURE;
     }
     println!("Acro PGO training completed {completed} isolated evaluations");
     ExitCode::SUCCESS
