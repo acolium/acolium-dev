@@ -6,8 +6,10 @@
 //! The array's elements are the record below, so one object holds one record.
 
 use crate::builtins::{
-    Native, append_join_units, arg, iter_result, new_array, own_descriptor, store_element,
+    Native, append_join_units, arg, is_native, iter_result, new_array, own_descriptor,
+    store_element,
 };
+use crate::generator::Paused;
 use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::string::JsStr;
@@ -125,6 +127,11 @@ fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
         return Err(vm.throw_error(ErrorKind::Type, "iterator.next is not a function"));
     }
     let result = vm.call_unheld(next, iterator, &[])?;
+    unless_done(vm, result)
+}
+
+/// The iterator result `result`, or `None` if it is the last.
+fn unless_done(vm: &mut Vm, result: Value) -> VmResult<Option<Value>> {
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
@@ -757,74 +764,194 @@ fn concat_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     }
 }
 
-/// The next value of a lazy helper, or `None` once it is done. An error ends the helper.
+/// Up to so many helpers over each other are stepped by one [`run_chain`].
+const CHAIN: usize = 8;
+
+/// What the iterator that a helper is over has given it, or that the helper is to begin a step.
+enum Below {
+    Begin,
+    Value(Value),
+    Done,
+    Error(Exn),
+}
+
+/// Whether `iterator` is a helper that [`run_chain`] knows, with the original `next`.
+fn chained_record(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<ObjRef>> {
+    let (Some(object), Some(next)) = (iterator.as_object(), next.as_object()) else {
+        return Ok(None);
+    };
+    match vm.heap.object(next)?.kind {
+        Kind::Native(id, realm)
+            if realm == vm.realm_id && is_native(id, Native::IteratorHelperNext) => {}
+        _ => return Ok(None),
+    }
+    let record = vm.heap.get_own(object, names::ITER_TARGET)?;
+    let Some(record) = record.and_then(|record| record.as_object()) else {
+        return Ok(None);
+    };
+    Ok((number_slot(vm, record, KIND)? <= DROP).then_some(record))
+}
+
+/// The next value of the iterator below a helper. A value that is `dropped` is not read.
+fn step_source(vm: &mut Vm, record: ObjRef, dropped: bool) -> VmResult<Option<Value>> {
+    let &mut [iterator, next, ..] = cells(vm, record)?;
+    match vm.run_generator_step(iterator, next)? {
+        Some(Paused::Yield(value)) => Ok(Some(value)),
+        Some(Paused::Done(_)) => Ok(None),
+        Some(Paused::Result(result)) if dropped => unless_done(vm, result),
+        Some(Paused::Result(result)) => vm.iterator_result(result),
+        None if dropped => step(vm, iterator, next),
+        None => step_value(vm, iterator, next),
+    }
+}
+
+/// The next value of the helper of `first`, whose state the caller has checked. Helpers of `map`,
+/// `filter`, `take` and `drop` that are over each other take their steps in this one loop instead
+/// of by native calls from each to the next.
+///
+/// The records exist already, so they do not move before the end.
+fn run_chain(vm: &mut Vm, first: ObjRef) -> VmResult<Option<Value>> {
+    let mut records = [first; CHAIN];
+    let mut count = 1;
+    while count < CHAIN {
+        let iterator = slot(vm, records[count - 1], ITERATOR)?;
+        let next = slot(vm, records[count - 1], NEXT)?;
+        let Some(record) = chained_record(vm, iterator, next)? else {
+            break;
+        };
+        records[count] = record;
+        count += 1;
+    }
+    // The value that a filter decides about.
+    let kept = vm.native_roots.len();
+    vm.native_roots
+        .try_reserve(1)
+        .map_err(|_| Exn::OUT_OF_MEMORY)?;
+    vm.native_roots.push(Value::UNDEFINED);
+    let result = vm.with_entries(|vm| step_chain(vm, &records[..count], kept));
+    vm.native_roots.truncate(kept);
+    result
+}
+
+/// The cells of the record of a chained helper.
+#[inline]
+fn cells(vm: &mut Vm, record: ObjRef) -> VmResult<&mut [Value; INNER as usize]> {
+    vm.heap
+        .record_cells(record)
+        .and_then(|cells| cells.first_chunk_mut())
+        .ok_or(Exn(&Failure::Internal("helper record")))
+}
+
+/// Takes one from the count that `remaining` holds, which can be infinite.
+#[inline]
+fn count_down(remaining: &mut Value) -> bool {
+    let left = remaining.as_number().unwrap_or(0.0);
+    if left > 0.0 {
+        *remaining = Value::number(left - 1.0);
+    }
+    left > 0.0
+}
+
+fn step_chain(vm: &mut Vm, records: &[ObjRef], kept: usize) -> VmResult<Option<Value>> {
+    let mut at = 0;
+    let mut below = Below::Begin;
+    // The helpers that drop the value they wait for, by their bits.
+    let mut dropping = 0_u8;
+    loop {
+        let record = records[at];
+        let bit = 1 << at;
+        let [iterator, _, kind, callback, counter, remaining, state] = cells(vm, record)?;
+        let kind = kind.as_number().unwrap_or(MAP);
+        // The end of a step of this helper, unless it needs another value from below.
+        let step = match below {
+            Below::Begin => match state.as_number().unwrap_or(STATE_DONE) {
+                STATE_RUNNING => {
+                    // It belongs to a caller of this function, which goes on with it.
+                    let error = vm.throw_error(ErrorKind::Type, RUNNING_ERROR);
+                    if at == 0 {
+                        return Err(error);
+                    }
+                    at -= 1;
+                    below = Below::Error(error);
+                    continue;
+                }
+                STATE_DONE => Some(Ok(None)),
+                _ => {
+                    *state = Value::number(STATE_RUNNING);
+                    if kind == TAKE && !count_down(remaining) {
+                        let iterator = *iterator;
+                        Some(close_normal(vm, iterator).map(|()| None))
+                    } else {
+                        if kind == DROP && count_down(remaining) {
+                            dropping |= bit;
+                        }
+                        None
+                    }
+                }
+            },
+            Below::Done => Some(Ok(None)),
+            Below::Error(error) => Some(Err(error)),
+            Below::Value(value) if kind == TAKE || dropping & bit == 0 && kind == DROP => {
+                Some(Ok(Some(value)))
+            }
+            Below::Value(_) if kind == DROP => {
+                if !count_down(remaining) {
+                    dropping &= !bit;
+                }
+                None
+            }
+            Below::Value(value) => {
+                let args = [value, *counter];
+                let (callback, iterator) = (*callback, *iterator);
+                *counter = Value::number(counter.as_number().unwrap_or(0.0) + 1.0);
+                if kind == FILTER {
+                    vm.native_roots[kept] = value;
+                }
+                match vm.run_callback(callback, &args) {
+                    Ok(result) if kind == MAP => Some(Ok(Some(result))),
+                    Ok(result) if vm.to_boolean(result)? => Some(Ok(Some(vm.native_roots[kept]))),
+                    Ok(_) => None,
+                    Err(error) => Some(Err(close_with_error(vm, iterator, error))),
+                }
+            }
+        };
+        let Some(step) = step else {
+            if at + 1 < records.len() {
+                at += 1;
+                below = Below::Begin;
+            } else {
+                below = match step_source(vm, record, dropping & bit != 0) {
+                    Ok(Some(value)) => Below::Value(value),
+                    Ok(None) => Below::Done,
+                    Err(error) => Below::Error(error),
+                };
+            }
+            continue;
+        };
+        let state = if matches!(step, Ok(Some(_))) {
+            STATE_YIELD
+        } else {
+            STATE_DONE
+        };
+        cells(vm, record)?[STATE as usize] = Value::number(state);
+        if at == 0 {
+            return step;
+        }
+        at -= 1;
+        below = match step {
+            Ok(Some(value)) => Below::Value(value),
+            Ok(None) => Below::Done,
+            Err(error) => Below::Error(error),
+        };
+    }
+}
+
+/// The next value of a lazy helper that [`run_chain`] does not know, or `None` once it is done. An
+/// error ends the helper.
 fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     let kind = number_slot(vm, record, KIND)?;
     let iterator = slot(vm, record, ITERATOR)?;
     let next = slot(vm, record, NEXT)?;
-    if kind == MAP {
-        let Some(value) = step_value(vm, iterator, next)? else {
-            return Ok(None);
-        };
-        let callback = slot(vm, record, CALLBACK)?;
-        let counter = number_slot(vm, record, COUNTER)?;
-        let mapped = match vm.call_unheld_now(
-            callback,
-            Value::UNDEFINED,
-            &[value, Value::number(counter)],
-        ) {
-            Ok(mapped) => mapped,
-            Err(error) => return Err(close_with_error(vm, iterator, error)),
-        };
-        set_slot(vm, record, COUNTER, Value::number(counter + 1.0))?;
-        return Ok(Some(mapped));
-    }
-    if kind == FILTER {
-        loop {
-            let Some(value) = step_value(vm, iterator, next)? else {
-                return Ok(None);
-            };
-            let callback = slot(vm, record, CALLBACK)?;
-            let counter = number_slot(vm, record, COUNTER)?;
-            let selected = match vm.call_unheld_now(
-                callback,
-                Value::UNDEFINED,
-                &[value, Value::number(counter)],
-            ) {
-                Ok(selected) => selected,
-                Err(error) => return Err(close_with_error(vm, iterator, error)),
-            };
-            set_slot(vm, record, COUNTER, Value::number(counter + 1.0))?;
-            if vm.to_boolean(selected)? {
-                return Ok(Some(value));
-            }
-        }
-    }
-    if kind == TAKE {
-        let remaining = number_slot(vm, record, REMAINING)?;
-        if remaining == 0.0 {
-            close_normal(vm, iterator)?;
-            return Ok(None);
-        }
-        if remaining != f64::INFINITY {
-            set_slot(vm, record, REMAINING, Value::number(remaining - 1.0))?;
-        }
-        return step_value(vm, iterator, next);
-    }
-    if kind == DROP {
-        let mut remaining = number_slot(vm, record, REMAINING)?;
-        while remaining > 0.0 {
-            if remaining != f64::INFINITY {
-                remaining -= 1.0;
-                set_slot(vm, record, REMAINING, Value::number(remaining))?;
-            }
-            // The value of a dropped result is not read.
-            if step(vm, iterator, next)?.is_none() {
-                return Ok(None);
-            }
-        }
-        return step_value(vm, iterator, next);
-    }
     if kind == CHUNKS {
         return chunk_step(vm, record, iterator, next);
     }
@@ -889,6 +1016,9 @@ pub(crate) fn helper_next_value(vm: &mut Vm, this: Value) -> VmResult<Option<Val
     }
     if state == STATE_DONE {
         return Ok(None);
+    }
+    if number_slot(vm, record, KIND)? <= DROP {
+        return run_chain(vm, record);
     }
     set_slot(vm, record, STATE, Value::number(STATE_RUNNING))?;
     let step = helper_step(vm, record);

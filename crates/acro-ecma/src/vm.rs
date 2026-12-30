@@ -3638,6 +3638,10 @@ impl Vm {
         acc: Value,
         thrown: Option<Value>,
     ) -> VmResult<Value> {
+        let pending = thrown.map(|value| {
+            self.exception = value;
+            Exit::Error(Exn::THROWN)
+        });
         // Native callers may hold raw values. The host's calls hold none.
         let held = (self.gc_inhibit > self.script_inhibit).then(|| {
             self.heap
@@ -3649,13 +3653,16 @@ impl Vm {
         let caller_realm = self.realm_id;
         let result = if caller_realm == 0 {
             // The first realm is never freed, so the collector need not know it is waiting.
-            let result = self.run_frames(depth, acc, thrown);
+            let result = match pending {
+                None => self.run_last_frame(depth, acc),
+                pending => self.run_frames(depth, acc, pending),
+            };
             if self.realm_id != caller_realm {
                 self.enter_realm(caller_realm);
             }
             result
         } else {
-            self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, thrown))
+            self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, pending))
         };
         self.script_inhibit = script_inhibit;
         if let Some(held) = held {
@@ -3667,16 +3674,116 @@ impl Vm {
         result
     }
 
+    /// Runs `body`, which may enter script many times by [`Vm::run_callback`] and
+    /// [`Vm::run_generator_step`]. What exists now stays where it is until the end, and values
+    /// that are made later have to be roots or arguments while script runs.
+    pub(crate) fn with_entries<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> VmResult<T>,
+    ) -> VmResult<T> {
+        self.check_native_reentry()?;
+        let held = self
+            .heap
+            .hold_existing(self.code_serial, self.regexp_entries.len() as u32);
+        self.native_depth += 1;
+        self.gc_inhibit += 1;
+        let result = body(self);
+        self.gc_inhibit -= 1;
+        self.native_depth -= 1;
+        self.heap.restore_held(held);
+        if matches!(result, Err(Exn::OUT_OF_MEMORY)) {
+            self.heap.request_collection();
+        }
+        result
+    }
+
+    /// [`Vm::run_frames`], which this leaves everything to but a plain return.
+    #[inline]
+    fn run_last_frame(&mut self, depth: usize, mut acc: Value) -> VmResult<Value> {
+        let exit = self.dispatch(&mut acc, depth);
+        if let (Exit::Return(value), Some(frame)) = (&exit, self.frames.last()) {
+            if self.frames.len() == depth + 1
+                && self.rounds.depth != depth
+                && frame.construct.is_undefined()
+            {
+                let (value, base) = (*value, frame.base as usize);
+                self.frames.pop();
+                self.stack.truncate(base);
+                return Ok(value);
+            }
+        }
+        self.run_frames(depth, acc, Some(exit))
+    }
+
+    /// Runs the last frame, at `depth`, inside [`Vm::with_entries`] and for the first realm.
+    #[inline]
+    fn run_entered(&mut self, depth: usize) -> VmResult<Value> {
+        self.script_entries = self.script_entries.wrapping_add(1);
+        let script_inhibit = core::mem::replace(&mut self.script_inhibit, self.gc_inhibit);
+        let result = self.run_last_frame(depth, Value::UNDEFINED);
+        if self.realm_id != 0 {
+            self.enter_realm(0);
+        }
+        self.script_inhibit = script_inhibit;
+        result
+    }
+
+    /// Calls `callee` with an undefined `this` inside [`Vm::with_entries`].
+    pub(crate) fn run_callback(&mut self, callee: Value, args: &[Value]) -> VmResult<Value> {
+        let kind = match callee.as_object() {
+            Some(object) if self.realm_id == 0 => self.heap.object(object)?.kind,
+            _ => return self.call_unheld_now(callee, Value::UNDEFINED, args),
+        };
+        let layout = match kind {
+            Kind::Closure { code, env } => match self.codes.get(code as usize) {
+                Some(compiled) if compiled.frame_entry != FrameEntry::General => Some((
+                    code,
+                    env,
+                    usize::from(compiled.frame_size),
+                    usize::from(compiled.param_count),
+                    compiled.frame_entry == FrameEntry::Sloppy,
+                )),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((code, env, frame_size, param_count, sloppy)) = layout else {
+            return self.call_unheld_now(callee, Value::UNDEFINED, args);
+        };
+        let window = self.stack.len();
+        self.reserve_stack_additional(args.len() + 1)?;
+        self.stack.push(Value::UNDEFINED);
+        self.stack.extend_from_slice(args);
+        let frame = Self::new_frame(code, window, env, callee, true);
+        if let Err(error) =
+            self.push_simple_frame(frame, args.len(), frame_size, param_count, sloppy)
+        {
+            self.stack.truncate(window);
+            return Err(error);
+        }
+        self.run_entered(self.frames.len() - 1)
+    }
+
+    /// Resumes the generator `iterator` inside [`Vm::with_entries`], if `next` is the original
+    /// method and it can go on. The result is what [`Vm::run_generator`] gives.
+    pub(crate) fn run_generator_step(
+        &mut self,
+        iterator: Value,
+        next: Value,
+    ) -> VmResult<Option<crate::generator::Paused>> {
+        if self.realm_id != 0 || !self.enter_generator(iterator, next)? {
+            return Ok(None);
+        }
+        let result = self.run_entered(self.frames.len() - 1);
+        self.generator_paused(iterator, result).map(Some)
+    }
+
     fn run_frames(
         &mut self,
         depth: usize,
         mut acc: Value,
-        thrown: Option<Value>,
+        mut pending: Option<Exit>,
     ) -> VmResult<Value> {
-        let mut pending = thrown.map(|value| {
-            self.exception = value;
-            Exit::Error(Exn::THROWN)
-        });
         let mut returned = false;
         loop {
             let exit = match pending.take() {

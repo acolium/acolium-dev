@@ -4793,7 +4793,7 @@ impl Heap {
     }
 
     /// Gives the running generator `generator` the state `state`, and returns the elements of its
-    /// record, which is the value of its first property.
+    /// record, which is the value of its first property. An async generator has other states.
     #[inline]
     pub(crate) fn generator_cells(
         &mut self,
@@ -4801,6 +4801,9 @@ impl Heap {
         state: u32,
     ) -> Option<&mut [Value]> {
         let object = self.objects.get(generator.0 as usize)?;
+        if !matches!(object.kind, Kind::Generator { .. }) {
+            return None;
+        }
         let record = self.slots.get(object.slots as usize)?.as_object()?;
         let record = self.objects.get(record.0 as usize)?;
         let first = record.elems as usize;
@@ -4809,6 +4812,14 @@ impl Heap {
             .get_mut(first..first + record.elem_len as usize)?;
         self.objects.get_mut(generator.0 as usize)?.kind = Kind::Generator { state };
         Some(cells)
+    }
+
+    /// The elements of an internal array, whose length does not change here.
+    #[inline]
+    pub(crate) fn record_cells(&mut self, record: ObjRef) -> Option<&mut [Value]> {
+        let object = self.objects.get(record.0 as usize)?;
+        let first = object.elems as usize;
+        self.elems.get_mut(first..first + object.elem_len as usize)
     }
 
     /// If the object `walk` has `shape` and its slots are an Array, an index and `kind`, gives the

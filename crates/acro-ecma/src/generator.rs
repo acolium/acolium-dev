@@ -39,7 +39,7 @@ pub enum Resume {
 }
 
 /// Where a generator stopped.
-enum Paused {
+pub(crate) enum Paused {
     Yield(Value),
     Done(Value),
     /// At a `yield*`, with the result object of the inner iterator, which is passed on.
@@ -152,6 +152,18 @@ impl Vm {
         self.resuming_return = false;
         self.gc_inhibit -= 1;
         self.native_depth -= 1;
+        self.generator_paused(this, result)
+    }
+
+    /// Notes the new state of `generator`, whose frame has ended with `result`.
+    pub(crate) fn generator_paused(
+        &mut self,
+        generator: Value,
+        result: VmResult<Value>,
+    ) -> VmResult<Paused> {
+        let generator = generator
+            .as_object()
+            .ok_or(Exn(&Failure::Internal("generator frame")))?;
         let yielded = core::mem::take(&mut self.yielded);
         let raw = core::mem::take(&mut self.yielded_raw);
         self.awaiting = false;
@@ -189,7 +201,7 @@ impl Vm {
     }
 
     #[inline]
-    fn enter_generator(&mut self, iterator: Value, next: Value) -> VmResult<bool> {
+    pub(crate) fn enter_generator(&mut self, iterator: Value, next: Value) -> VmResult<bool> {
         let Some(generator) = iterator.as_object() else {
             return Ok(false);
         };
@@ -219,13 +231,10 @@ impl Vm {
         Ok(true)
     }
 
-    /// What [`Vm::yield_value`] does for a plain `yield` that goes back to the loop of the caller,
-    /// if the record of the generator has its size already.
+    /// What [`Vm::yield_value`] does for a plain `yield` of a generator that is not async,
+    /// if its record has its size already.
     #[inline]
-    fn yield_to_loop(&mut self, depth: usize) -> Option<()> {
-        if self.frames.len() - 1 <= depth {
-            return None;
-        }
+    fn yield_quickly(&mut self, depth: usize, value: Value) -> Option<Exit> {
         let frame = self.frames.last()?;
         let base = frame.base as usize;
         let generator = frame.generator.as_object()?;
@@ -236,19 +245,25 @@ impl Vm {
         saved.copy_from_slice(self.stack.get(base..base + saved.len())?);
         *pc = Value::number(f64::from(frame.pc));
         *env = saved_env(frame.env);
-        self.yielded = false;
         self.yielded_raw = false;
+        // The native code that runs the frame at `depth` ends that itself.
+        self.yielded = self.frames.len() - 1 <= depth;
+        if self.yielded {
+            return Some(Exit::Return(value));
+        }
         self.frames.pop();
         self.stack.truncate(base);
-        Some(())
+        Some(Exit::Switch)
     }
 
     /// Suspends the generator that the last frame runs, with `value` for its caller. If
     /// [`Vm::loop_step`] went on with it in the loop for the frame at `depth`, its frame is popped.
     #[inline(never)]
     pub(crate) fn yield_value(&mut self, depth: usize, value: Value, raw: bool) -> Exit {
-        if !raw && self.yield_to_loop(depth).is_some() {
-            return Exit::Switch;
+        if !raw {
+            if let Some(exit) = self.yield_quickly(depth, value) {
+                return exit;
+            }
         }
         self.yielded_raw = raw;
         let suspended = (|| {
