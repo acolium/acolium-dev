@@ -115,3 +115,30 @@ fn keys_of_maps_and_sets() {
         "60000,777,-777,n,false,false,100,true,false,true,3",
     )]);
 }
+
+/// The value of a literal is made once, so it has to stay alive and move with collections.
+#[test]
+fn large_literals_keep_their_value() {
+    let mut runtime = acro_ecma::Runtime::new(acro_ecma::Limits::default()).expect("runtime");
+    let run = "function big(i) {
+            const values = [123456789012345678901234567890n, -0xffffffffffffffffffffffffn, 123456789012345678901234567890n];
+            return i % 2 ? values[0] + values[1] : values[2] - 1n;
+        }
+        const text = '\\0\\u1234';
+        let kept = [], sum = 0n;
+        for (let i = 0; i < 20000; i++) {
+            if (i % 100 === 0) kept.push(big(i));
+            sum += big(i) % 1000n;
+        }
+        [sum, kept.every((value) => value === 123456789012345678901234567889n), big(1)].join()";
+    let expected = "14440000,true,44228626498081341307690617555";
+    let result = runtime.eval(run).map(|value| value.to_js_string());
+    assert_eq!(result.as_deref().ok(), Some(expected));
+    let result = runtime
+        .eval("String(big(0))")
+        .map(|value| value.to_js_string());
+    assert_eq!(
+        result.as_deref().ok(),
+        Some("123456789012345678901234567889")
+    );
+}

@@ -227,8 +227,9 @@ pub enum Instr {
     ToNumber,
     /// ToNumeric: a BigInt stays a BigInt, which the update expressions need.
     ToNumeric,
-    /// The BigInt of a literal: the accumulator holds its decimal digits as a string.
-    BigIntLiteral,
+    /// The BigInt of a literal. The constant holds a string of its limbs or digits until this first
+    /// runs, and then the value.
+    BigIntLiteral(u32),
     Not,
     BitNot,
     TypeOf,

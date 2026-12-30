@@ -4318,9 +4318,15 @@ impl Vm {
                         acc = tri!(self.coerce_numeric(acc));
                     }
                 }
-                Instr::BigIntLiteral => {
+                Instr::BigIntLiteral(index) => {
                     save_pc!();
-                    acc = tri!(self.bigint_of_literal(acc));
+                    let constant = code.constants.get(index as usize);
+                    let constant = tri!(constant.ok_or(Exn(&Failure::Internal("bad constant"))));
+                    acc = constant.get();
+                    if !acc.is_bigint() {
+                        acc = tri!(self.bigint_of_literal(acc));
+                        constant.set(acc);
+                    }
                 }
                 Instr::Not => acc = Value::bool(!tri!(self.to_boolean(acc))),
                 Instr::BitNot => {

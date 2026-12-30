@@ -650,6 +650,9 @@ impl Vm {
         if let (Some(a), Some(b)) = (left.as_string(), right.as_string()) {
             return self.join(a, b);
         }
+        if left.is_bigint() && right.is_bigint() {
+            return self.numeric_binary(NumericOp::Add, left, right);
+        }
         let left = self.convert_to_primitive(left, "default")?;
         let right = self.convert_to_primitive(right, "default")?;
         if left.as_string().is_none() && right.as_string().is_none() {

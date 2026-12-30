@@ -1823,17 +1823,18 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// A BigInt literal. A small one is a constant. Code constants cannot hold objects, and a
-    /// larger BigInt is one, so a string constant holds what `BigIntLiteral` turns into a value on
-    /// each evaluation.
+    /// A BigInt literal. A small one is a constant. A larger one has a constant of its own, which
+    /// `BigIntLiteral` turns from a string into the value.
     fn bigint(&mut self, digits: &str, pos: Pos) -> CResult<()> {
         if let Some(small) = digits.parse().ok().and_then(SmallBigInt::new) {
             let bits = Value::small_bigint(small).bits();
             return self.shared_constant(bits, Constant::BigInt(small), pos);
         }
-        let units: Rc<[u16]> = crate::bigint::literal_units(digits).into();
-        self.string(&units, pos)?;
-        self.emit(Instr::BigIntLiteral);
+        let units = crate::bigint::literal_units(digits);
+        let constants = &mut self.f().constants;
+        let index = u32::try_from(constants.len()).map_err(|_| too_large(pos))?;
+        constants.push(Constant::String(JsStr::from_units(&units)));
+        self.emit(Instr::BigIntLiteral(index));
         Ok(())
     }
 

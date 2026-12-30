@@ -1911,7 +1911,8 @@ pub trait Roots {
 
     /// Called once object marking is complete, with the code index of every live closure, and
     /// again when forwarding. The implementation decides which compiled code stays alive and
-    /// visits its constants. Constants must not refer to objects: object marking is finished.
+    /// visits its constants. These must refer to no objects but BigInts, as object marking is
+    /// finished.
     fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
 
     /// Visits the constants of all compiled code, for a collection that frees no code.
@@ -5642,10 +5643,13 @@ impl Heap {
                 marker.value(*value);
             });
         }
-        debug_assert!(
-            marker.stack.is_empty(),
-            "code constants must not refer to objects"
-        );
+        while let Some(index) = marker.stack.pop() {
+            // The value of a literal, which refers to nothing but its limbs.
+            if let Some(object) = self.objects.get(index as usize) {
+                debug_assert!(matches!(object.kind, Kind::BigInt { .. }));
+                word_runs.mark(object.elems, object.elem_cap());
+            }
+        }
         // Strings reference only strings (the parts of ropes and what slices are of), so they are
         // traced after objects.
         // Each string is pushed at most once.
