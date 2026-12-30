@@ -134,6 +134,22 @@ const KEPT_NAMES: usize = 256;
 /// How many prototypes a cached store of a new property looks at.
 const MAX_CACHED_ADD_DEPTH: usize = 8;
 
+/// Fills `site` for an accessor that `receiver`, or its prototype, has in `slot`. `holder` is the
+/// one of them that has it.
+fn cache_accessor(site: &Cell<Ic>, marker: u32, receiver: &Object, holder: &Object, slot: u32) {
+    if matches!(receiver.kind, Kind::Ordinary)
+        && Heap::cacheable_shape(receiver.shape)
+        && Heap::cacheable_shape(holder.shape)
+    {
+        site.set(Ic {
+            shape: receiver.shape,
+            slot,
+            holder: marker,
+            holder_shape: holder.shape,
+        });
+    }
+}
+
 impl Vm {
     pub fn alloc_string_value(&mut self, string: JsStr) -> VmResult<Value> {
         Ok(Value::string(self.heap.alloc_string(string)?))
@@ -1379,6 +1395,11 @@ impl Vm {
         if self.set_named_cached(target, atom, value, site) {
             return Ok(());
         }
+        if site.get().holder == crate::vm::SETTER_IC
+            && self.set_through_setter(target, value, site)?
+        {
+            return Ok(());
+        }
         self.set_named(target, atom, value, site, code.is_strict_at(pc))
     }
 
@@ -1399,7 +1420,7 @@ impl Vm {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
             crate::vm::ARRAY_LENGTH_IC => (matches!(record.kind, Kind::Array))
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
-            crate::vm::GETTER_IC => None,
+            crate::vm::GETTER_IC | crate::vm::SETTER_IC => None,
             crate::vm::TYPED_LENGTH_IC => self.typed_length_cached(record, entry),
             DICTIONARY_IC.. => None,
             holder => {
@@ -1647,18 +1668,10 @@ impl Vm {
                     if let (Some(site), 2, names::LENGTH) = (site, depth, atom) {
                         self.cache_typed_length(site, &receiver, current, slot)?;
                     }
-                    if let (Some(site), 1) = (site, depth) {
-                        if current != self.realm.function_proto
-                            && matches!(receiver.kind, Kind::Ordinary)
-                            && Heap::cacheable_shape(receiver.shape)
-                            && Heap::cacheable_shape(record.shape)
-                        {
-                            site.set(Ic {
-                                shape: receiver.shape,
-                                slot,
-                                holder: crate::vm::GETTER_IC,
-                                holder_shape: record.shape,
-                            });
+                    if let (Some(site), 0 | 1) = (site, depth) {
+                        if target == Value::object(start) && current != self.realm.function_proto {
+                            let marker = crate::vm::GETTER_IC;
+                            cache_accessor(site, marker, &receiver, &record, slot);
                         }
                     }
                     return self.call_value(getter, target, &[]);
@@ -1909,6 +1922,9 @@ impl Vm {
         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
             if attrs & ATTR_ACCESSOR != 0 {
                 let accessor = self.heap.slot_value(&record, slot)?;
+                if let Some(site) = site {
+                    cache_accessor(site, crate::vm::SETTER_IC, &record, &record, slot);
+                }
                 return self.call_accessor_setter(target, accessor, value);
             }
             // A read-only property refuses the assignment.
@@ -1925,6 +1941,12 @@ impl Vm {
             InheritedProperty::Writable => {}
             InheritedProperty::ReadOnly => return Ok(false),
             InheritedProperty::Accessor(accessor) => {
+                if let (Some(site), Some(proto)) = (site, record.proto().as_object()) {
+                    let proto = self.heap.object(proto)?;
+                    if let Some((slot, _)) = self.heap.own_property(proto, atom) {
+                        cache_accessor(site, crate::vm::SETTER_IC, &record, proto, slot);
+                    }
+                }
                 return self.call_accessor_setter(target, accessor, value);
             }
             InheritedProperty::Proxy(proxy) => {

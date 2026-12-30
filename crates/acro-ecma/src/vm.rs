@@ -41,9 +41,12 @@ pub const DICTIONARY_IC: u32 = u32::MAX - 4;
 /// Feedback marker for the length of a typed array, whose getter is two prototypes away. `slot` is
 /// the shape of the first of these, and `holder_shape` that of %TypedArray%.prototype.
 pub const TYPED_LENGTH_IC: u32 = u32::MAX - 5;
-/// Feedback marker for an accessor of the prototype: `slot` is where that one has it, and
-/// `holder_shape` is its shape, which also says that this is an accessor.
+/// Feedback marker for a read of an accessor of the object, or of its prototype: `slot` is where
+/// that one has it, and `holder_shape` is its shape, which also says that this is an accessor. If
+/// it is that of the object, the object has it, as a prototype of that shape would not be asked.
 pub const GETTER_IC: u32 = u32::MAX - 6;
+/// As [`GETTER_IC`], for a write.
+pub const SETTER_IC: u32 = u32::MAX - 7;
 /// Bytes per code slot across `codes`, `name_values` and `free_codes`.
 const CODE_SLOT_BYTES: usize =
     core::mem::size_of::<Rc<Code>>() + core::mem::size_of::<Value>() + core::mem::size_of::<u32>();
@@ -222,6 +225,8 @@ pub struct Frame {
     pub new_target: Value,
     /// Set on frames entered from native code; returning from it leaves [`Vm::run`].
     pub entry: bool,
+    /// Set on frames of a setter that a store entered, whose result is `construct` in any case.
+    pub setter: bool,
     /// The generator a resumed generator body belongs to; `Yield` saves the frame into it.
     pub generator: Value,
 }
@@ -985,7 +990,7 @@ impl Roots for VmRoots<'_> {
         // be reused, without allocating or running JavaScript.
         for site in self.codes.iter().flat_map(|code| &code.ics) {
             let entry = site.get();
-            if entry.holder >= GETTER_IC {
+            if entry.holder >= SETTER_IC {
                 continue;
             }
             site.set(match forwarding.handle(entry.holder) {
@@ -2663,6 +2668,7 @@ impl Vm {
             construct: Value::UNDEFINED,
             new_target: Value::UNDEFINED,
             entry,
+            setter: false,
             generator: Value::UNDEFINED,
         }
     }
@@ -3699,7 +3705,9 @@ impl Vm {
                         }
                         continue;
                     }
-                    let value = if !frame.construct.is_undefined() && value.as_object().is_none() {
+                    let value = if !frame.construct.is_undefined()
+                        && (frame.setter || value.as_object().is_none())
+                    {
                         frame.construct
                     } else {
                         value
@@ -4498,7 +4506,11 @@ impl Vm {
                     let target = tri!(self.reg(base, obj));
                     if !self.set_own_cached(target, acc, site) {
                         save_pc!();
-                        tri!(self.set_named_at(target, &code, name, acc, site, pc!()));
+                        // Not `tri!`, as for `GetNamed`.
+                        if let Err(error) = self.set_named_at(target, &code, name, acc, site, pc!())
+                        {
+                            return Exit::Error(error);
+                        }
                     }
                 }
                 Instr::GetKeyed(obj) => {
@@ -5525,6 +5537,7 @@ impl Vm {
                     // avoiding a full Frame copy on ordinary JS returns.
                     let entry = frame.entry;
                     let construct = frame.construct;
+                    let setter = frame.setter;
                     let first = frame.base as usize + 1;
                     if entry || self.frames.len() - 1 <= depth {
                         *acc_slot = acc;
@@ -5536,7 +5549,7 @@ impl Vm {
                     if let Some(argument) = self.stack.get_mut(first) {
                         *argument = Value::UNDEFINED;
                     }
-                    if !construct.is_undefined() && acc.as_object().is_none() {
+                    if !construct.is_undefined() && (setter || acc.as_object().is_none()) {
                         acc = construct;
                     }
                     load_top!();
@@ -5850,6 +5863,30 @@ impl Vm {
     /// Calls a getter for the running instruction. A script's getter only gets its frame here, and
     /// the result is [`Exn::ENTERED`].
     fn invoke_getter(&mut self, getter: Value, this: Value) -> VmResult<Value> {
+        self.invoke_accessor(getter, this, None)
+    }
+
+    /// Calls a setter for the running instruction, whose frame is made as in
+    /// [`Vm::invoke_getter`].
+    fn invoke_setter(&mut self, setter: Value, this: Value, value: Value) -> VmResult<()> {
+        if value.is_undefined() {
+            // A frame cannot say that this is the result.
+            return self.call_value(setter, this, &[value]).map(|_| ());
+        }
+        let result = self.invoke_accessor(setter, this, Some(value));
+        if let (Err(Exn::ENTERED), Some(frame)) = (&result, self.frames.last_mut()) {
+            frame.construct = value;
+            frame.setter = true;
+        }
+        result.map(|_| ())
+    }
+
+    fn invoke_accessor(
+        &mut self,
+        function: Value,
+        this: Value,
+        argument: Option<Value>,
+    ) -> VmResult<Value> {
         let window = self.frames.last().and_then(|frame| {
             let code = self.codes.get(frame.code as usize)?;
             Some(frame.base as usize + usize::from(code.frame_size).max(1))
@@ -5857,24 +5894,52 @@ impl Vm {
         let window = window.ok_or(Exn(&Failure::Internal("getter without frame")))?;
         // Nothing above the registers of the last frame is in use.
         self.stack.truncate(window);
-        self.reserve_stack_additional(window + 1 - self.stack.len())?;
+        self.reserve_stack_additional(window + 2 - self.stack.len())?;
         self.stack.resize(window, Value::UNDEFINED);
         self.stack.push(this);
+        self.stack.extend(argument);
         self.tick()?;
-        match self.invoke(getter, window, 0, false)? {
+        match self.invoke(function, window, usize::from(argument.is_some()), false)? {
             Some(value) => Ok(value),
             None => Err(Exn::ENTERED),
         }
     }
 
-    /// The value of a property that [`GETTER_IC`] in `site` says is an accessor of the prototype
-    /// of `target`, as [`Vm::invoke_getter`] gives it, or `None` if it is not that any more.
+    /// The value of a property that [`GETTER_IC`] in `site` says is an accessor, as
+    /// [`Vm::invoke_getter`] gives it, or `None` if it is not that any more.
     pub(crate) fn get_through_getter(
         &mut self,
         target: Value,
         site: &Cell<Ic>,
     ) -> VmResult<Option<Value>> {
-        let entry = site.get();
+        let Some(accessor) = self.cached_accessor(target, site.get())? else {
+            return Ok(None);
+        };
+        match self.accessor_functions(accessor)?.0 {
+            Some(getter) => self.invoke_getter(getter, target).map(Some),
+            None => Ok(Some(Value::UNDEFINED)),
+        }
+    }
+
+    /// Stores to a property that [`SETTER_IC`] in `site` says is an accessor. The result is
+    /// `false` if it is not that any more or has no setter.
+    pub(crate) fn set_through_setter(
+        &mut self,
+        target: Value,
+        value: Value,
+        site: &Cell<Ic>,
+    ) -> VmResult<bool> {
+        let Some(accessor) = self.cached_accessor(target, site.get())? else {
+            return Ok(false);
+        };
+        match self.accessor_functions(accessor)?.1 {
+            Some(setter) => self.invoke_setter(setter, target, value).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    /// The accessor that `entry` tells of, if `target` still has it.
+    fn cached_accessor(&self, target: Value, entry: Ic) -> VmResult<Option<Value>> {
         let Some(object) = target.as_object() else {
             return Ok(None);
         };
@@ -5883,6 +5948,9 @@ impl Vm {
         if entry.shape != record.shape || !matches!(record.kind, Kind::Ordinary) {
             return Ok(None);
         }
+        if entry.holder_shape == record.shape {
+            return Ok(Some(self.heap.slot_value(record, entry.slot)?));
+        }
         let Some(proto) = record.proto().as_object() else {
             return Ok(None);
         };
@@ -5890,11 +5958,7 @@ impl Vm {
         if proto.shape != entry.holder_shape {
             return Ok(None);
         }
-        let accessor = self.heap.slot_value(proto, entry.slot)?;
-        match self.accessor_functions(accessor)?.0 {
-            Some(getter) => self.invoke_getter(getter, target).map(Some),
-            None => Ok(Some(Value::UNDEFINED)),
-        }
+        Ok(Some(self.heap.slot_value(proto, entry.slot)?))
     }
 
     fn push_array_window(&mut self, array: Value, this: Option<Value>) -> VmResult<(usize, usize)> {

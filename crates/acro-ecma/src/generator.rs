@@ -403,6 +403,7 @@ impl Vm {
             construct: Value::UNDEFINED,
             new_target: Value::UNDEFINED,
             entry: true,
+            setter: false,
             generator: Value::object(generator),
         });
         Ok(())

@@ -72,3 +72,51 @@ fn getters_run_with_collections_and_little_memory() {
                   let s=0;for(let i=0;i<20000;i++){const o=new N(i,l);s+=o.double[1]+o.tail%2}s";
     assert_eq!(runtime.eval(source), Ok(Completion::Number(199_990_000.0)));
 }
+
+#[test]
+fn a_cached_setter_follows_every_change() {
+    for (source, expected) in [
+        // The value of the assignment is what was assigned, whatever the setter returns.
+        (
+            "const r=[],o={v:0,get x(){return this.v},set x(n){this.v=n;return {}}};\
+             for(let i=1;i<4;i++)r.push(o.x=i,o.x);r.push(typeof(o.x=undefined),typeof o.x,(o.x=o)===o);\
+             class A{set y(n){this.z=n*2;return [n]}}const a=new A;for(let i=1;i<4;i++)r.push(a.y=i,a.z);\
+             r.push(o.x+=1);return r",
+            "1,1,2,2,3,3,undefined,undefined,true,1,2,2,4,3,6,[object Object]1",
+        ),
+        // Redefined, shadowed, without a setter, replaced by data, and another prototype.
+        (
+            "'use strict';class A{set x(n){this.v=n}get x(){return this.v}}const r=[],a=new A,b=new A,\
+             f=(o,n)=>{try{o.x=n;return o.v}catch(e){return e.name}};r.push(f(a,1),f(b,2),f(a,3));\
+             Object.defineProperty(A.prototype,'x',{set(n){this.v=-n},configurable:true});r.push(f(a,4),f(b,5));\
+             Object.defineProperty(b,'x',{value:7,writable:true,configurable:true});r.push(f(b,8),b.x,f(a,9));\
+             Object.defineProperty(A.prototype,'x',{set:undefined,configurable:true});r.push(f(a,10),f(a,11));\
+             Object.defineProperty(A.prototype,'x',{value:1,writable:true,configurable:true});r.push(f(a,12),a.x);\
+             const c=Object.setPrototypeOf({v:0},{set x(n){this.v='other'+n}});r.push(f(c,1),f(c,2));return r",
+            "1,2,3,-4,-5,-5,8,-9,TypeError,TypeError,-9,12,other1,other2",
+        ),
+        // Errors, recursion, tail calls and setters that are not script closures.
+        (
+            "'use strict';const g=n=>[n],o={v:0,set bad(n){throw new Error('no'+n)},set deep(n){if(n)this.deep=n-1;else this.v++},\
+             set tail(n){return g(n)}};Object.defineProperty(o,'bound',{set:function(n){o.v+=this*n}.bind(5)});const r=[];\
+             for(let i=0;i<3;i++){try{o.bad=i;r.push('x')}catch(e){r.push(e.message)}finally{r.push(i)}\
+             r.push(o.deep=4,o.tail=6,o.bound=2,o.v);const p={};p.__proto__=o;r.push(Object.getPrototypeOf(p)===o)}return r",
+            "no0,0,4,6,2,11,true,no1,1,4,6,2,22,true,no2,2,4,6,2,33,true",
+        ),
+        (
+            "class A{set x(n){this.x=n}}const a=new A;let n=0;\
+             for(let i=0;i<3;i++)try{a.x=1}catch(e){n+=e instanceof RangeError}return n",
+            "3",
+        ),
+        // Objects of the same shape whose properties are virtual, and an own getter with a handler.
+        (
+            "class A{set length(n){this.got=n}}const f=(o,n)=>{o.length=n;return [o.length,o.got]},a=new A,\
+             l=Object.setPrototypeOf([1,2,3],A.prototype),p=new Proxy(a,{set(t,k,v){t.trapped=k+v;return true}});\
+             const r=[f(a,1),f(a,2),f(l,1),f(a,3)];p.length=5;r.push(a.trapped);\
+             const o={n:0,get x(){if(this.n++%2)throw 1;return this.n}};for(let i=0;i<4;i++)try{r.push(o.x)}catch{r.push('c')}return r",
+            ",1,,2,1,,,3,length5,1,c,3,c",
+        ),
+    ] {
+        check(source, expected);
+    }
+}
