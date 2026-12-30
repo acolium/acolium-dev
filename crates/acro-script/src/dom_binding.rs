@@ -3357,6 +3357,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const stringify = String;
   const stringCharCodeAt = String.prototype.charCodeAt;
   const stringCodePointAt = String.prototype.codePointAt;
+  const stringIsWellFormed = String.prototype.isWellFormed;
   const stringSlice = String.prototype.slice;
   const stringToWellFormed = String.prototype.toWellFormed;
   const stringIndexArguments = [undefined];
@@ -3390,22 +3391,9 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const isAsciiAlpha = code =>
     (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-  const hasUnpairedSurrogate = value => {
-    for (let index = 0; index < value.length; index++) {
-      const code = codeUnitAt(value, index);
-      if (code >= 0xD800 && code <= 0xDBFF) {
-        if (index + 1 >= value.length) return true;
-        const next = codeUnitAt(value, index + 1);
-        if (next < 0xDC00 || next > 0xDFFF) return true;
-        index++;
-      } else if (code >= 0xDC00 && code <= 0xDFFF) {
-        return true;
-      }
-    }
-    return false;
-  };
+  const noArguments = [];
   const requireUtf8DomString = value => {
-    if (hasUnpairedSurrogate(value)) {
+    if (!apply(stringIsWellFormed, value, noArguments)) {
       throw namedError("NotSupportedError", "DOM strings with unpaired surrogates are unsupported");
     }
     return value;
@@ -3435,13 +3423,15 @@ const DOM_BOOTSTRAP: &str = r#"
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return `${value}`;
   };
-  const toUSVString = value => apply(stringToWellFormed, toDOMString(value), []);
+  const toUSVString = value => apply(stringToWellFormed, toDOMString(value), noArguments);
   const boundedEventType = value => {
     const type = toDOMString(value);
     if (type.length > maxEventTypeBytes) {
       throw new RangeErrorCtor("event type limit exceeded");
     }
     requireUtf8DomString(type);
+    // A code unit takes at most three bytes.
+    if (type.length * 3 <= maxEventTypeBytes) return type;
     let bytes = 0;
     for (let index = 0; index < type.length; index++) {
       const code = codeUnitAt(type, index);
