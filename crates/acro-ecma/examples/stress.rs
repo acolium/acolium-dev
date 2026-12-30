@@ -4,13 +4,14 @@
 //! stress --corpus DIR [--cases N] [--seed N] [--jobs N] [--save DIR]
 //! ```
 //!
-//! Half of the cases are changed scripts of the corpus: parts are removed, repeated, moved and
-//! taken from other files. The other half call the built-ins that can be reached from the global
-//! object with values that are rarely expected. Each case has its own limits of memory, stack and
+//! A third of the cases are changed scripts of the corpus: parts are removed, repeated, moved and
+//! taken from other files. Another third call the built-ins that can be reached from the global
+//! object with values that are rarely expected. The others are functions that call each other in
+//! all ways the language has, whose result is known. Each case has its own limits of memory, stack and
 //! time, on a thread with no more stack than the limits ask for, and uses the runtime again after
 //! an error. A case depends on the seed and its number only, so that it can be repeated.
 //!
-//! It fails when a case panics, reports [`EvalError::Internal`], or runs on for more than two
+//! It fails when a case panics, reports [`EvalError::Internal`], has a wrong result, or runs on for more than two
 //! seconds after its deadline. When the process itself ends, the last file of each worker in the
 //! `--save` directory is the script. `scripts/acro-ecma-stress.sh` builds this with checks of
 //! arithmetic, forced collections and failing allocations.
@@ -24,7 +25,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use acro_ecma::{EvalError, Limits, Runtime};
+use acro_ecma::{Completion, EvalError, Limits, Runtime};
 
 const DEADLINE: Duration = Duration::from_millis(1500);
 const GRACE: Duration = Duration::from_secs(2);
@@ -296,6 +297,102 @@ fn caller(random: &mut Random) -> String {
         .replacen("ROUNDS", &(20 + random.below(400)).to_string(), 1)
 }
 
+/// Ways to call the function `F`, which takes and gives a number, with `x`.
+const CALLS: [&str; 26] = [
+    "F(x)",
+    "F(...[x])",
+    "F(x, ...[1, 2, 3])",
+    "F.call(null, x)",
+    "F.apply(null, [x])",
+    "F.bind(null, x)()",
+    "Reflect.apply(F, null, [x])",
+    "({ get v() { return F(x); } }).v",
+    "((o) => { o.v = x; return o.r; })({ set v(y) { this.r = F(y); } })",
+    "({ m(y) { return F(y); } }).m(x)",
+    "({ __proto__: { m(y) { return F(y); } }, m(y) { return super.m(y); } }).m(x)",
+    "new (function (y) { this.v = F(y); })(x).v",
+    "new (function (y) { this.v = F(y); })(...[x]).v",
+    "new (class extends (class { constructor(y) { this.v = F(y); } }) {})(x).v",
+    "new (class { v = F(x); })().v",
+    "[x].map(F)[0]",
+    "[0].reduce((a) => F(a), x)",
+    "[3, 1, 2].sort((a, b) => (F(x), a - b)).length - 3 + F(x)",
+    "(function* () { yield F(x); })().next().value",
+    "[...(function* (y) { yield F(y); })(x)][0]",
+    "(([y = F(x)]) => y)([])",
+    "((y, ...rest) => F(y + rest.length - 2))(x, 1, 2)",
+    "(function () { return F(arguments[1]); })(0, x)",
+    "(() => { try { throw F(x); } catch (y) { return y; } })()",
+    "+{ valueOf() { return F(x); } }",
+    "((s, y) => F(y))`${x}`",
+];
+
+/// Ways to give `y`, with more or fewer registers in use around it.
+fn padded(random: &mut Random, value: &str) -> String {
+    let count = random.below(70);
+    let list = |count: usize| (0..count).map(|n| n.to_string()).collect::<Vec<_>>();
+    match random.below(5) {
+        0 => value.to_owned(),
+        1 => format!("((...all) => all[{count}])({})", {
+            let mut all = list(count);
+            all.push(value.to_owned());
+            all.extend(list(random.below(20)));
+            all.join(", ")
+        }),
+        2 => format!("[{}{value}].at(-1)", "0, ".repeat(count)),
+        3 => format!("{}{value}{}", "(0 + ".repeat(count), ")".repeat(count)),
+        _ => format!(
+            "{value} + ((...all) => all.length - {count})({})",
+            list(count).join(", ")
+        ),
+    }
+}
+
+/// Functions that call each other. Each gives its argument and a number of its own. The result is
+/// "right" if all of the sums are.
+fn calls(random: &mut Random) -> String {
+    let count = 2 + random.below(8);
+    let mut text = String::from("(() => {\nconst f0 = (x) => x + 1;\n");
+    let mut sums = vec![1_u64];
+    for index in 1..=count {
+        let (mut body, mut sum) = (String::new(), 0);
+        for step in 0..1 + random.below(3) {
+            let callee = random.below(index);
+            sum += sums[callee];
+            let call = random.pick(&CALLS).replace('F', &format!("f{callee}"));
+            let value = padded(random, &call);
+            let _ = write!(body, "const y{step} = {value}; x = y{step}; ");
+        }
+        let _ = writeln!(text, "const f{index} = function (x) {{ {body}return x; }};");
+        sums.push(sum);
+    }
+    let rounds = 1 + random.below(300);
+    let expected = sums[count];
+    let _ = write!(
+        text,
+        "for (let i = 0; i < {rounds}; i++) {{ const y = f{count}(i); if (y !== i + {expected}) return `wrong: ${{y}} for ${{i}}, not ${{i + {expected}}}`; }}\nreturn \"right\"; }})()"
+    );
+    text
+}
+
+/// What went wrong with the script of [`calls`], for which there is room and time enough.
+fn check_calls(source: &str) -> Option<String> {
+    let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+        let limits = Limits {
+            stack_values: 8_000,
+            ..Limits::default()
+        };
+        Runtime::new(limits).and_then(|mut runtime| runtime.eval(source))
+    }));
+    match outcome {
+        Err(_) => Some("panic".to_owned()),
+        Ok(Ok(Completion::String(text))) if text == "right" => None,
+        // Only the runs without memory end so.
+        Ok(Err(EvalError::OutOfMemory)) => None,
+        Ok(other) => Some(format!("{other:?}")),
+    }
+}
+
 fn limits(random: &mut Random) -> Limits {
     Limits {
         heap_bytes: *random.pick(&[1 << 20, 2 << 20, 4 << 20, 16 << 20, 64 << 20]),
@@ -417,8 +514,12 @@ fn main() -> ExitCode {
                         return;
                     }
                     let mut random = Random::new(seed, case);
-                    let limits = limits(&mut random);
-                    let sources: Vec<String> = if case % 2 == 0 {
+                    let mut limits = limits(&mut random);
+                    let known = case % 3 == 2;
+                    let sources: Vec<String> = if known {
+                        limits.native_stack_bytes = Limits::default().native_stack_bytes;
+                        vec![calls(&mut random)]
+                    } else if case % 3 == 0 {
                         (0..1 + random.below(2))
                             .map(|_| mutated(&mut random, files))
                             .collect()
@@ -433,7 +534,13 @@ fn main() -> ExitCode {
                     let problem = std::thread::Builder::new()
                         .name("script".to_owned())
                         .stack_size(limits.native_stack_bytes + Limits::NATIVE_STACK_MARGIN)
-                        .spawn_scoped(scope, move || check(limits, prelude, &sources))
+                        .spawn_scoped(scope, move || {
+                            if known {
+                                check_calls(&sources[0])
+                            } else {
+                                check(limits, prelude, &sources)
+                            }
+                        })
                         .map_or_else(
                             |error| Some(error.to_string()),
                             |run| run.join().unwrap_or_else(|_| Some("panic".to_owned())),
