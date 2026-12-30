@@ -1,17 +1,17 @@
 ## Cells against QuickJS-NG — 2026-12-30 (latest)
 
-**Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `11e0f13`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
+**Target:** the report on replacing QuickJS-NG (H1–H5, G1–G5 and its slow cells): below QuickJS-NG in every benchmark, for time and for memory. **State:** reached for the heap, not for time and not for the memory of the process. acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `0cfe920`, with 0 skipped, 0 parity gaps and 0 baseline regressions.
 
 A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 cells, each a script with a process of its own. [All cells, before and after](../evidence/acro-ecma-cells.md).
 
 | Metric | Mean ratio before | Mean ratio now | Cells below 1.00 before | Now |
 |---|---:|---:|---:|---:|
-| Evaluation time | 0.80 | **0.66** | 77 of 106 | **93 of 106** |
-| The same with the creation of the runtime | 0.83 | **0.64** | 75 of 106 | **97 of 106** |
+| Evaluation time | 0.81 | **0.66** | 77 of 106 | **93 of 106** |
+| The same with the creation of the runtime | 0.83 | **0.64** | 76 of 106 | **97 of 106** |
 | Heap peak | 1.50 | **0.51** | 49 of 106 | **106 of 106** |
-| Peak memory of the process | 1.39 | **1.31** | 16 of 106 | **16 of 106** |
+| Peak memory of the process | 1.38 | **1.31** | 16 of 106 | **16 of 106** |
 
-**Commits** (40, fast-forward on `acro-ecma/engine-2026-11`, after `c38e634`):
+**Commits** (42, fast-forward on `acro-ecma/engine-2026-11`, after `c38e634`):
 
 | Commit | Change |
 |---|---|
@@ -55,16 +55,18 @@ A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 c
 | `3a4a4b7` | Read the table of a collection once for a lookup |
 | `7e62a78` | Read own values of plain objects without a walk |
 | `11e0f13` | Enter the frame of a setter or own getter directly |
+| `23a8d5a` | docs: a first version of this section |
+| `0cfe920` | Remember the name of the last super property |
 
 **Findings of the report:**
 - H1–H3 (promise jobs, which the host now schedules) are done in `1915a85`, and G1–G5 (the replacement gate) in `6e0ecb2`.
 - H4 (values between the host and the engine) and H5 (the lifetime of a page) are not done. They are part of the host contract, E0.
 
-**Verification**, at `11e0f13`:
+**Verification**, at `0cfe920` (the other packages at `11e0f13`; the commit after it changes only `acro-ecma`):
 - Test262, and the same with a collection every 97 allocations: 54,022 of 54,022.
-- `cargo test -p acro-ecma`: 1,312 passed, in debug and in release. The release tests were built without link-time optimization, which takes too long for some 250 programs. The rest of the workspace: 1,912 passed. Examples: 31 passed.
+- `cargo test -p acro-ecma`: 1,313 passed, in debug and in release. The release tests were built without link-time optimization, which takes too long for some 250 programs. The rest of the workspace: 1,912 passed. Examples: 31 passed.
 - Clippy for `acro-ecma` with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
-- The speed gate, three runs, 188 of 188: 1.77 on average in the third run, lowest `string_characters` 1.08 and `fib_recursive` 1.17 in the first.
+- The speed gate, 188 of 188: 1.80 on average, lowest `string_characters` 1.10.
 
 **Fails, and is not from this branch:** Clippy for the whole workspace. With the installed version it rejects a deprecated `fetch_update` in `acro-image`. Its replacement `try_update` is newer than Rust 1.87, so the crate needs a decision.
 
@@ -72,6 +74,7 @@ A ratio is acro-ecma / QuickJS-NG, so that below 1.00 is better. There are 106 c
 
 **Known limits and risks:**
 - 13 cells are not below 1.00 for time, and 90 are not for the memory of the process. The [evidence](../evidence/acro-ecma-cells.md) gives the cause of each.
+- `retained_nested_closures` takes 27% longer than before, at 0.52 of the time of QuickJS-NG, with a heap 20% smaller. More of its collections find enough dead to move the rest. Longer waits between them repaired it, but made other scripts slower or larger than they were. In two runs `closures`, `array_queue`, `finally_normal` and `json_rows` were also some 5% closer to QuickJS-NG, each still far below it.
 - `error.stack` has no list of calls, unlike in QuickJS-NG.
 - Tried and dropped, as they gained nothing: `Held` in a stack of its own (`iterator_helpers`), and filling new buffers by copies (`buffers_full`).
 

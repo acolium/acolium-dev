@@ -21,13 +21,13 @@ There are two gates, and a run must pass both:
 - **Conformance:** every test file passes, and none is skipped.
 - **Parity:** no file and no mode passes in QuickJS-NG and fails here, and no path of the baseline stops passing.
 
-## Results at `11e0f13`
+## Results at `0cfe920`
 
 | Corpus | Files | acro-ecma pass | Fail | Skip | Oracle pass | File gap | Mode gap |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 | 0 | 44,771 | 0 | 0 |
 
-A run with a collection every 97 allocations gave the same. The two older baselines were not run at this commit.
+A run with a collection every 97 allocations gave the same, and so did both at `11e0f13`. The two older baselines were not run at this commit.
 
 ## Results at `511bf09`
 
