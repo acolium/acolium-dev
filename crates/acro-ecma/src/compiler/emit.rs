@@ -1768,23 +1768,16 @@ impl Compiler<'_> {
             // A default applies only to an undefined argument.
             let argument = 1 + index as u16;
             if let Some(default) = default_of(index) {
-                self.emit(Instr::LdaUndefined);
-                self.emit(Instr::StrictEq(argument));
-                let skip = self.emit(Instr::JumpIfFalse(0));
+                self.emit(Instr::Ldar(argument));
+                let given = self.emit(Instr::JumpIfNotUndefined(0));
                 // An anonymous function default is named after its parameter.
                 self.named_expr(default, name)?;
-                self.store_name(name, *pos, true)?;
-                let done = self.emit(Instr::Jump(0));
-                let use_argument = self.pc();
-                self.patch(skip, use_argument);
-                self.emit(Instr::Ldar(argument));
-                self.store_name(name, *pos, true)?;
                 let end = self.pc();
-                self.patch(done, end);
+                self.patch(given, end);
             } else {
                 self.emit(Instr::Ldar(argument));
-                self.store_name(name, *pos, true)?;
             }
+            self.store_name(name, *pos, true)?;
             // A destructured parameter binds its names before the next parameter's default.
             if let Some(binding) = pattern_at(&pattern_of, index) {
                 self.stmt(binding)?;
@@ -2176,7 +2169,7 @@ impl Compiler<'_> {
             Pattern::Name(name, pos) => self.store_name(name, *pos, initialize),
             Pattern::Target(target) => self.assign_to_target(target, pos),
             Pattern::Default(target, value) => {
-                self.pattern_default(target, value, pos)?;
+                self.pattern_default(target, value)?;
                 self.bind_pattern_mode(target, pos, initialize)
             }
             Pattern::Array(elements, rest) => {
@@ -2332,23 +2325,14 @@ impl Compiler<'_> {
     /// pattern. The object and key are evaluated once the value is known.
     /// Replaces an undefined accumulator with `value`, evaluated for `target`: an anonymous
     /// function takes the name of the binding it initializes.
-    fn pattern_default(&mut self, target: &Pattern, value: &Expr, pos: Pos) -> CResult<()> {
-        let kept = self.temp(pos)?;
-        self.emit(Instr::Star(kept));
-        self.emit(Instr::LdaUndefined);
-        self.emit(Instr::StrictEq(kept));
-        let keep = self.emit(Instr::JumpIfFalse(0));
+    fn pattern_default(&mut self, target: &Pattern, value: &Expr) -> CResult<()> {
+        let given = self.emit(Instr::JumpIfNotUndefined(0));
         match target {
             Pattern::Name(name, _) => self.named_expr(value, name)?,
             _ => self.expr(value)?,
         }
-        let done = self.emit(Instr::Jump(0));
-        let keep_pc = self.pc();
-        self.patch(keep, keep_pc);
-        self.emit(Instr::Ldar(kept));
         let end = self.pc();
-        self.patch(done, end);
-        self.release(kept);
+        self.patch(given, end);
         Ok(())
     }
 
@@ -2377,7 +2361,7 @@ impl Compiler<'_> {
             let object = self.resolve_reference(name, name_pos)?;
             self.emit_steps(steps);
             if let Some((inner, value)) = default {
-                self.pattern_default(inner, value, pos)?;
+                self.pattern_default(inner, value)?;
             }
             self.store_reference(name, name_pos, object)?;
             if let Some(object) = object {
@@ -2441,7 +2425,7 @@ impl Compiler<'_> {
         }
         self.emit_steps(steps);
         if let Some(value) = default {
-            self.pattern_default(element, value, pos)?;
+            self.pattern_default(element, value)?;
         }
         match target {
             Expr::SuperMember(..) => {
