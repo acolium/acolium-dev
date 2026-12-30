@@ -86,7 +86,7 @@ impl Compiler<'_> {
         }
         Self::lexical_decls(body, &mut decls, true);
         self.open_scope(decls, ORIGIN)?;
-        for binding in &self.f().scopes[0].bindings {
+        for binding in self.f().scopes[0].bindings.iter() {
             let place = match binding.loc {
                 Loc::Env { slot, .. } => ModuleBinding::Env(slot),
                 Loc::Import(cell) => ModuleBinding::Import(cell),

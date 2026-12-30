@@ -259,19 +259,9 @@ impl Compiler<'_> {
         scope: &super::EvalScope,
     ) -> CResult<CodeTemplate> {
         let mut outer = Self::new_fn(super::NameSet::default(), 0, 0, scope.strict);
-        for bindings in &scope.scopes {
-            let mut outer_scope = super::Scope::new(0);
-            outer_scope.catch_clause = bindings.first().is_some_and(|binding| binding.catch_clause);
-            for binding in bindings {
-                outer_scope.push(super::Binding {
-                    name: Rc::clone(&binding.name),
-                    loc: binding.loc,
-                    kind: binding.kind,
-                    decl_offset: u32::MAX,
-                });
-            }
-            outer.scopes.push(outer_scope);
-        }
+        outer
+            .scopes
+            .extend(scope.scopes.iter().map(super::Scope::shared));
         self.fns.push(outer);
         for (name, at) in &scope.with_scopes {
             self.with_scopes.push(WithScope {
@@ -300,15 +290,11 @@ impl Compiler<'_> {
         collect_var_names(body, &mut vars);
         // A block function is a `var` only where one could be declared (Annex B.3.2.3).
         self.annex_b_vars(body, strict, &mut vars, |compiler, name, pos| {
-            let from = scope.var_scope.unwrap_or(0);
-            let lexical = scope.scopes[from..]
-                .iter()
-                .flatten()
-                .any(|binding| binding.blocks_var(name));
+            let lexical = scope.blocks_var(name);
             let parameter = scope.in_parameters.is_some_and(|arrow| {
                 (!arrow && name == "arguments")
                     || scope.var_scope.is_some_and(|at| {
-                        scope.scopes[at].iter().any(|binding| {
+                        scope.scopes[at].bindings.iter().any(|binding| {
                             &*binding.name == name
                                 && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
                         })
@@ -333,7 +319,7 @@ impl Compiler<'_> {
             // non-arrow function, `arguments` (ECMA-262 19.2.1.3 step 3).
             if let (Some(arrow), false) = (scope.in_parameters, strict) {
                 let parameter = scope.var_scope.is_some_and(|at| {
-                    scope.scopes[at].iter().any(|binding| {
+                    scope.scopes[at].bindings.iter().any(|binding| {
                         binding.name == name
                             && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
                     })
@@ -348,12 +334,7 @@ impl Compiler<'_> {
                 continue;
             }
             // A `var` may not hoist past a lexical declaration of its name (step 3).
-            let from = scope.var_scope.unwrap_or(0);
-            let conflict = scope.scopes[from..]
-                .iter()
-                .flatten()
-                .any(|binding| binding.blocks_var(&name));
-            if conflict {
+            if scope.blocks_var(&name) {
                 return Err(Self::redeclaration(pos));
             }
             match scope.var_scope {
@@ -371,15 +352,16 @@ impl Compiler<'_> {
                     let caught = scope
                         .scopes
                         .iter()
-                        .flatten()
-                        .any(|binding| binding.catch_clause && binding.name == name);
+                        .filter(|scope| scope.catch_clause)
+                        .flat_map(|scope| scope.bindings.iter())
+                        .any(|binding| binding.name == name);
                     if !caught {
                         decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
                     }
                 }
                 Some(var_scope) => {
                     // A name the variable environment declares already keeps its binding.
-                    let declared = scope.scopes[var_scope].iter().any(|binding| {
+                    let declared = scope.scopes[var_scope].bindings.iter().any(|binding| {
                         binding.name == name
                             && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
                     });
@@ -402,7 +384,7 @@ impl Compiler<'_> {
                 scope
                     .scopes
                     .iter()
-                    .position(|bindings| bindings.iter().any(|binding| binding.name == *holder))
+                    .position(|scope| scope.bindings.iter().any(|binding| binding.name == *holder))
             });
             let keep = scope
                 .var_scope
@@ -1729,7 +1711,7 @@ impl Compiler<'_> {
             }
             // Every parameter is bound: later reads need no dead-zone check.
             if let Some(scope) = self.f().scopes.get_mut(var_scope.1) {
-                for binding in &mut scope.bindings {
+                for binding in scope.bindings.own() {
                     if binding.kind == BindingKind::Param {
                         binding.kind = BindingKind::Var;
                     }
@@ -1869,21 +1851,20 @@ impl Compiler<'_> {
         for (fn_index, state) in self.fns.iter().enumerate() {
             for (scope_index, scope) in state.scopes.iter().enumerate() {
                 index.insert((fn_index, scope_index), scopes.len());
-                scopes.push(
-                    scope
-                        .bindings
-                        .iter()
-                        // A binding the eval code cannot reach is left out; with every binding
-                        // of a function that may call eval captured, there are none.
-                        .filter(|binding| !matches!(binding.loc, Loc::Reg(_) | Loc::Callee))
-                        .map(|binding| super::EvalBinding {
-                            name: Rc::clone(&binding.name),
-                            loc: binding.loc,
-                            kind: binding.kind,
-                            catch_clause: scope.catch_clause,
-                        })
-                        .collect(),
-                );
+                let bindings = scope
+                    .bindings
+                    .iter()
+                    // A binding the eval code cannot reach is left out; with every binding
+                    // of a function that may call eval captured, there are none.
+                    .filter(|binding| !matches!(binding.loc, Loc::Reg(_) | Loc::Callee))
+                    .map(|binding| super::Binding {
+                        decl_offset: u32::MAX,
+                        ..binding.clone()
+                    });
+                scopes.push(super::EvalBindings {
+                    bindings: bindings.collect(),
+                    catch_clause: scope.catch_clause,
+                });
             }
         }
         let with_scopes = self

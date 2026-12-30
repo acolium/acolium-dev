@@ -973,6 +973,7 @@ enum Loc {
     Import(u16),
 }
 
+#[derive(Clone)]
 struct Binding {
     name: Name,
     loc: Loc,
@@ -1032,9 +1033,35 @@ impl Decl {
     }
 }
 
+/// The bindings of a [`Scope`].
+#[derive(Default)]
+struct Bindings {
+    own: Vec<Binding>,
+    /// Those of a scope around eval code, in place of its own.
+    shared: Option<Rc<[Binding]>>,
+}
+
+impl core::ops::Deref for Bindings {
+    type Target = [Binding];
+
+    fn deref(&self) -> &[Binding] {
+        self.shared.as_deref().unwrap_or(&self.own)
+    }
+}
+
+impl Bindings {
+    /// The bindings to change, for which a shared list is copied.
+    fn own(&mut self) -> &mut Vec<Binding> {
+        if let Some(shared) = self.shared.take() {
+            self.own = shared.to_vec();
+        }
+        &mut self.own
+    }
+}
+
 struct Scope {
     /// Unique by name: `open_scope` skips or rejects duplicates.
-    bindings: Vec<Binding>,
+    bindings: Bindings,
     /// Name index, built once the scope is large enough that linear search would make
     /// declaration and resolution quadratic.
     index: Option<FastMap<Name, u32>>,
@@ -1052,7 +1079,7 @@ const SCOPE_INDEX_THRESHOLD: usize = 8;
 impl Scope {
     fn new(reg_start: Reg) -> Self {
         Self {
-            bindings: Vec::new(),
+            bindings: Bindings::default(),
             index: None,
             env_level: None,
             env_size: 0,
@@ -1070,12 +1097,25 @@ impl Scope {
         }
     }
 
+    /// A scope around eval code.
+    fn shared(from: &EvalBindings) -> Self {
+        let mut scope = Self::new(0);
+        scope.bindings.shared = Some(Rc::clone(&from.bindings));
+        scope.catch_clause = from.catch_clause;
+        scope.make_index();
+        scope
+    }
+
     fn push(&mut self, binding: Binding) {
         let position = self.bindings.len() as u32;
         if let Some(index) = &mut self.index {
             index.insert(Rc::clone(&binding.name), position);
         }
-        self.bindings.push(binding);
+        self.bindings.own().push(binding);
+        self.make_index();
+    }
+
+    fn make_index(&mut self) {
         if self.index.is_none() && self.bindings.len() > SCOPE_INDEX_THRESHOLD {
             self.index = Some(
                 self.bindings
@@ -1224,7 +1264,7 @@ pub(crate) struct EvalScope {
     /// The environment level at the call: the eval code's closure starts there.
     level: u32,
     /// The bindings in scope, outermost scope first.
-    scopes: Vec<Vec<EvalBinding>>,
+    scopes: Vec<EvalBindings>,
     /// The hidden bindings of the `with` objects in scope, each with the index of the scope a
     /// name must be declared inside to shadow the object.
     with_scopes: Vec<(Name, usize)>,
@@ -1236,25 +1276,28 @@ pub(crate) struct EvalScope {
     context: crate::ast::EvalContext,
 }
 
-struct EvalBinding {
-    name: Name,
-    loc: Loc,
-    kind: BindingKind,
-    /// The binding is a `catch` parameter.
+/// The bindings of a scope around a direct eval, which every run of the eval code shares.
+struct EvalBindings {
+    bindings: Rc<[Binding]>,
+    /// The scope is that of a `catch` parameter.
     catch_clause: bool,
 }
 
-impl EvalBinding {
-    /// Whether a `var` or function of non-strict eval code may not share this binding's name:
-    /// a lexical binding other than a `catch` parameter (ECMA-262 19.2.1.3 step 3, Annex B.3.4).
-    fn blocks_var(&self, name: &str) -> bool {
-        &*self.name == name
-            && !self.catch_clause
-            && matches!(self.kind, BindingKind::Let | BindingKind::Const)
-    }
-}
-
 impl EvalScope {
+    /// Whether a `var` or function `name` of non-strict eval code may not pass the scopes between
+    /// it and its variable environment: there is a lexical binding of the name other than a
+    /// `catch` parameter (ECMA-262 19.2.1.3 step 3, Annex B.3.4).
+    fn blocks_var(&self, name: &str) -> bool {
+        self.scopes[self.var_scope.unwrap_or(0)..]
+            .iter()
+            .filter(|scope| !scope.catch_clause)
+            .flat_map(|scope| scope.bindings.iter())
+            .any(|binding| {
+                &*binding.name == name
+                    && matches!(binding.kind, BindingKind::Let | BindingKind::Const)
+            })
+    }
+
     pub(crate) fn is_strict(&self) -> bool {
         self.strict
     }
@@ -1266,7 +1309,7 @@ impl EvalScope {
     /// The private names of the class bodies around the call, which the eval code may use.
     pub(crate) fn private_names(&self) -> Option<Vec<Name>> {
         let mut names: Vec<Name> = Vec::new();
-        for binding in self.scopes.iter().flatten() {
+        for binding in self.scopes.iter().flat_map(|scope| scope.bindings.iter()) {
             let name = &*binding.name;
             let private = ["%get", "%set", "%"]
                 .iter()
@@ -2057,7 +2100,7 @@ impl Compiler<'_> {
     fn open_scope(&mut self, bindings: Vec<Decl>, pos: Pos) -> CResult<()> {
         let reg_start = self.f().next_reg;
         let mut scope = Scope::new(reg_start);
-        scope.bindings = core::mem::take(&mut self.spare_bindings);
+        scope.bindings.own = core::mem::take(&mut self.spare_bindings);
         let level = self.current_level() + 1;
         let mut copies: Vec<(Source, u16)> = Vec::new();
         for decl in bindings {
@@ -2167,9 +2210,10 @@ impl Compiler<'_> {
             self.f().open_envs -= 1;
         }
         self.release(scope.reg_start);
-        if scope.bindings.len() <= SCOPE_INDEX_THRESHOLD {
-            self.spare_bindings = scope.bindings;
-            self.spare_bindings.clear();
+        let mut bindings = scope.bindings.own;
+        if bindings.len() <= SCOPE_INDEX_THRESHOLD {
+            bindings.clear();
+            self.spare_bindings = bindings;
         }
     }
 
