@@ -89,7 +89,7 @@ fn every_change_of_the_chain_shows() {
             format!("(() => {{ {SETUP} return check({change}) + ';' + check(() => {{}}); }})()");
         assert_eq!(
             runtime.eval(&source),
-            Ok(Completion::String(format!("{expected};{BEFORE}").into())),
+            Ok(Completion::String(format!("{expected};{BEFORE}"))),
             "{change}"
         );
     }
@@ -118,7 +118,7 @@ fn a_trap_that_removes_its_proxy_leaves_no_wrong_answer() {
     let round = "false,true,1";
     assert_eq!(
         runtime.eval(source),
-        Ok(Completion::String([round; 3].join(",").into()))
+        Ok(Completion::String([round; 3].join(",")))
     );
 }
 
@@ -142,7 +142,7 @@ fn names_with_rules_of_their_own() {
     let round = "2,7,,9,false,true,,10,object,8,true,true";
     assert_eq!(
         runtime.eval(source),
-        Ok(Completion::String([round; 3].join(",").into()))
+        Ok(Completion::String([round; 3].join(",")))
     );
 }
 
