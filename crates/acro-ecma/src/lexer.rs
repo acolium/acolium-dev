@@ -373,13 +373,26 @@ impl<'a> Lexer<'a> {
         self.text.get(self.position..)?.chars().next()
     }
 
+    /// The source from here up to the first byte that is not ASCII or that `ends` names. Most text
+    /// is such a run, which needs no look at each character.
+    #[inline]
+    fn plain_run(&self, ends: impl Fn(u8) -> bool) -> &'a [u8] {
+        let rest = self.source.get(self.position..).unwrap_or_default();
+        let length = rest.iter().position(|&byte| byte >= 0x80 || ends(byte));
+        length.map_or(rest, |length| &rest[..length])
+    }
+
     fn newline(&mut self, width: usize) {
         self.position += width;
     }
 
     /// Skips the rest of a single-line comment, up to its line terminator.
     fn skip_line_comment(&mut self) {
-        while let Some(character) = self.peek_char() {
+        loop {
+            self.position += self.plain_run(|byte| matches!(byte, b'\n' | b'\r')).len();
+            let Some(character) = self.peek_char() else {
+                break;
+            };
             if matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
                 break;
             }
@@ -393,7 +406,12 @@ impl<'a> Lexer<'a> {
         let line_start = std::mem::replace(&mut self.at_input_start, false);
         loop {
             match self.peek_byte(0) {
-                Some(b' ' | b'\t' | 0x0B | 0x0C) => self.position += 1,
+                Some(b' ' | b'\t' | 0x0B | 0x0C) => {
+                    self.position += 1;
+                    while self.peek_byte(0) == Some(b' ') {
+                        self.position += 1;
+                    }
+                }
                 Some(b'\n') => {
                     self.newline(1);
                     newline = true;
@@ -423,6 +441,9 @@ impl<'a> Lexer<'a> {
                 Some(b'/') if self.peek_byte(1) == Some(b'*') => {
                     self.position += 2;
                     loop {
+                        self.position += self
+                            .plain_run(|byte| matches!(byte, b'*' | b'\n' | b'\r'))
+                            .len();
                         match self.peek_char() {
                             None => {
                                 return Err(self
@@ -647,19 +668,22 @@ impl<'a> Lexer<'a> {
     }
 
     fn scan(&mut self) -> Result<Tok, SourceError> {
+        // The first byte tells what most tokens are.
+        match self.peek_byte(0) {
+            None => return Ok(Tok::Eof),
+            Some(b'0'..=b'9') => return self.number(),
+            Some(byte) if ASCII_NAME[usize::from(byte)] => return self.identifier(),
+            Some(quote @ (b'"' | b'\'')) => return self.string(quote),
+            Some(_) => {}
+        }
         let Some(character) = self.peek_char() else {
             return Ok(Tok::Eof);
         };
         if is_id_start(character) || (character == '\\' && self.peek_byte(1) == Some(b'u')) {
             return self.identifier();
         }
-        if character.is_ascii_digit()
-            || (character == '.' && self.peek_byte(1).is_some_and(|byte| byte.is_ascii_digit()))
-        {
+        if character == '.' && self.peek_byte(1).is_some_and(|byte| byte.is_ascii_digit()) {
             return self.number();
-        }
-        if character == '"' || character == '\'' {
-            return self.string(character as u8);
         }
         self.punct()
     }
@@ -844,8 +868,19 @@ impl<'a> Lexer<'a> {
 
     fn string(&mut self, quote: u8) -> Result<Tok, SourceError> {
         self.position += 1;
+        let is_end = |byte| byte == quote || matches!(byte, b'\\' | b'\n' | b'\r');
+        let plain = self.plain_run(is_end);
+        if self.peek_byte(plain.len()) == Some(quote) {
+            self.position += plain.len() + 1;
+            return Ok(Tok::Str(
+                plain.iter().map(|&byte| u16::from(byte)).collect(),
+            ));
+        }
         let mut units: Vec<u16> = Vec::new();
         loop {
+            let plain = self.plain_run(is_end);
+            units.extend(plain.iter().map(|&byte| u16::from(byte)));
+            self.position += plain.len();
             let Some(character) = self.peek_char() else {
                 return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));
             };
@@ -875,6 +910,9 @@ impl<'a> Lexer<'a> {
     pub fn scan_template(&mut self) -> Result<(Vec<u16>, bool), SourceError> {
         let mut units: Vec<u16> = Vec::new();
         loop {
+            let plain = self.plain_run(|byte| matches!(byte, b'`' | b'$' | b'\\' | b'\n' | b'\r'));
+            units.extend(plain.iter().map(|&byte| u16::from(byte)));
+            self.position += plain.len();
             let Some(character) = self.peek_char() else {
                 return Err(self.error(SourceErrorKind::Syntax, "unterminated template literal"));
             };
