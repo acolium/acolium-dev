@@ -349,6 +349,20 @@ impl JsStr {
         }
     }
 
+    /// Whether the code units are the same. Most texts that differ do so in length or at the start.
+    #[inline]
+    #[must_use]
+    pub(crate) fn same_units(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Latin1(left), Self::Latin1(right)) => {
+                left.len() == right.len()
+                    && left.first() == right.first()
+                    && (left.len() < 2 || **left == **right)
+            }
+            _ => self.len() == other.len() && self.cmp_units(other).is_eq(),
+        }
+    }
+
     /// Compares by UTF-16 code units, as the relational operators require.
     #[must_use]
     pub fn cmp_units(&self, other: &Self) -> core::cmp::Ordering {

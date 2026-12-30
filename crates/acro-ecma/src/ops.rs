@@ -787,6 +787,17 @@ impl Vm {
         }
     }
 
+    /// Whether two strings have the same code units.
+    fn same_text(&mut self, a: StrRef, b: StrRef) -> VmResult<bool> {
+        if let (Ok(a), Ok(b)) = (self.heap.string(a), self.heap.string(b)) {
+            return Ok(a.same_units(b));
+        }
+        Ok(
+            self.heap.string_len(a)? == self.heap.string_len(b)?
+                && self.string_order(a, b)?.is_eq(),
+        )
+    }
+
     /// Flattens both strings and compares their code units.
     fn string_order(&mut self, a: StrRef, b: StrRef) -> VmResult<core::cmp::Ordering> {
         if let (Ok(a), Ok(b)) = (self.heap.string(a), self.heap.string(b)) {
@@ -878,10 +889,7 @@ impl Vm {
             if x == y {
                 return Ok(true);
             }
-            if self.heap.string_len(x)? != self.heap.string_len(y)? {
-                return Ok(false);
-            }
-            return Ok(self.string_order(x, y)?.is_eq());
+            return self.same_text(x, y);
         }
         if a.is_bigint() && b.is_bigint() {
             // A BigInt that has a heap object is no small one.
@@ -3518,9 +3526,17 @@ impl Vm {
     pub fn get_keyed(&mut self, target: Value, key: Value) -> VmResult<Value> {
         // A separate function, so that the common cases need no large stack frame.
         match self.get_element(target, key)? {
-            value if value.is_hole() => self.get_property_keyed(target, key),
-            value => Ok(value),
+            value if value.is_hole() => {}
+            value => return Ok(value),
         }
+        if let (Some(string), Some(number)) = (target.as_string(), key.as_number()) {
+            if let Some(index) = index_of_number(number) {
+                if let Some(unit) = self.heap.unit_at(string, index as usize)? {
+                    return self.unit_string(unit);
+                }
+            }
+        }
+        self.get_property_keyed(target, key)
     }
 
     /// The own element `key` of `target`, or a hole if there is none that is simply read.
