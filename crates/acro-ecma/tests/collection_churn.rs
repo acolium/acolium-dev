@@ -173,3 +173,31 @@ fn entries_move_together_without_an_iterator() {
         problem",
     );
 }
+
+#[test]
+fn keys_of_all_kinds_are_found_after_each_growth() {
+    check(
+        "const keys = [];
+        for (let i = 0; i < 3000; i++) {
+            keys.push(i, -i - 0.5, 'k' + i, 'é\\u4e00' + i, BigInt(i), 10n ** 40n + BigInt(i), {}, Symbol(i));
+        }
+        keys.push(NaN, undefined, null, true, false, '', Infinity);
+        const map = new Map(), set = new Set();
+        keys.forEach((key, index) => { map.set(key, index); set.add(key); });
+        if (map.size !== keys.length || set.size !== keys.length) throw new Error('size');
+        const check = (from) => keys.forEach((key, index) => {
+            const found = index % 3 >= from;
+            if (map.get(key) !== (found ? index : undefined)) throw new Error('get ' + index);
+            if (set.has(key) !== found) throw new Error('has ' + index);
+        });
+        check(0);
+        for (const from of [1, 2]) {
+            keys.forEach((key, index) => {
+                if (index % 3 < from) { map.delete(key); set.delete(key); }
+            });
+            check(from);
+        }
+        if (map.get('k' + 1) !== undefined && map.get('k' + 1) !== 10) throw new Error('text');
+        if (map.has(-0) !== map.has(0)) throw new Error('zero'); 'ok'",
+    );
+}

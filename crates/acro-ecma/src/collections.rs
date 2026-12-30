@@ -35,6 +35,12 @@ const WALKED: u32 = 4;
 
 /// The chain head of an empty bucket.
 const NONE: f64 = -1.0;
+/// An entry's link is a whole number: the next entry in the low bits, where all ones is no entry,
+/// and the low bits of the hash of its own key above them. These tell most other keys apart without
+/// a look at their strings, and find the bucket of the entry when there are more buckets.
+const LINK_BITS: u32 = 31;
+const HASH_BITS: u32 = f64::MANTISSA_DIGITS - LINK_BITS;
+const LAST: u64 = (1 << LINK_BITS) - 1;
 /// The first bucket count, a power of two.
 const INITIAL_BUCKETS: u32 = 8;
 
@@ -143,6 +149,38 @@ fn mix(bits: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// The link of an entry whose key has this hash, before the entry `head` of its bucket.
+#[inline]
+fn link(hash: u64, head: Value) -> Value {
+    relink(hash << LINK_BITS, head)
+}
+
+/// The link of an entry that had the link `old`, before the entry `head` of its bucket.
+#[inline]
+fn relink(old: u64, head: Value) -> Value {
+    let hash = (old % (1 << f64::MANTISSA_DIGITS)) & !LAST;
+    Value::number((hash | first_entry(Some(head))) as f64)
+}
+
+/// The link of the entry at `place`, whose key is `key`, and its bucket among `buckets`, a power of
+/// two.
+fn link_and_bucket(
+    vm: &mut Vm,
+    table: &Table,
+    place: u32,
+    key: Value,
+    buckets: u32,
+) -> VmResult<(u64, u32)> {
+    let link = slot(vm, table.entries, place + table.stride() - 1)?;
+    let link = link.as_number().unwrap_or(0.0) as i64 as u64;
+    let hash = if buckets <= 1 << HASH_BITS {
+        link >> LINK_BITS
+    } else {
+        key_hash(vm, key)?
+    };
+    Ok((link, (hash & u64::from(buckets - 1)) as u32))
+}
+
 /// The hidden identity number of an object, assigned on first use.
 fn identity(vm: &mut Vm, object: ObjRef) -> VmResult<u64> {
     let record = *vm.heap.object(object)?;
@@ -248,12 +286,18 @@ fn find_hashed(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Op
     // The hash has made a string flat, also that of an entry.
     let text = key.as_string().map(|text| heap.string(text)).transpose()?;
     let number = key.as_number();
-    let mut entry = first.and_then(|entry| entry.as_number());
-    while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
-        let index = index as usize;
-        let Some(&[stored, .., next]) = cells.get(stride * index..stride * (index + 1)) else {
+    let tag = hash % (1 << HASH_BITS);
+    let mut entry = first_entry(first.copied());
+    while entry != LAST {
+        let index = entry as usize;
+        let Some(&[stored, .., link]) = cells.get(stride * index..stride * (index + 1)) else {
             return Err(Exn(&Failure::Internal("collection entry")));
         };
+        let link = link.as_number().unwrap_or(0.0) as i64 as u64;
+        entry = link & LAST;
+        if link >> LINK_BITS != tag {
+            continue;
+        }
         let same = stored == key
             || match (number, text) {
                 (Some(x), _) => stored
@@ -268,23 +312,30 @@ fn find_hashed(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Op
         if same {
             return Ok(Some(index as u32));
         }
-        entry = next.as_number();
     }
     Ok(None)
+}
+
+/// The entry that a bucket starts with, or [`LAST`].
+#[inline]
+fn first_entry(head: Option<Value>) -> u64 {
+    let head = head.and_then(|head| head.as_number()).unwrap_or(NONE);
+    head as i64 as u64 & LAST
 }
 
 /// [`find_hashed`] for a key that is a BigInt outside its value.
 fn find_large(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Option<u32>> {
     let stride = table.stride();
     let mask = Heap::element_len(vm.heap.object(table.buckets)?).wrapping_sub(1);
-    let mut entry = slot(vm, table.buckets, hash as u32 & mask)?.as_number();
-    while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
-        let index = index as u32;
+    let mut entry = first_entry(Some(slot(vm, table.buckets, hash as u32 & mask)?));
+    while entry != LAST {
+        let index = entry as u32;
         let stored = slot(vm, table.entries, stride * index)?;
         if !stored.is_hole() && same_value_zero(vm, stored, key)? {
             return Ok(Some(index));
         }
-        entry = slot(vm, table.entries, stride * index + stride - 1)?.as_number();
+        let link = slot(vm, table.entries, stride * index + stride - 1)?;
+        entry = link.as_number().unwrap_or(0.0) as i64 as u64 & LAST;
     }
     Ok(None)
 }
@@ -365,9 +416,9 @@ fn rehash(vm: &mut Vm, store: ObjRef, table: &Table, bucket_count: u32) -> VmRes
         if key.is_hole() {
             continue;
         }
-        let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
-        let head = slot(vm, buckets, bucket)?;
-        put(vm, table.entries, stride * index + stride - 1, head)?;
+        let (old, bucket) = link_and_bucket(vm, table, stride * index, key, bucket_count)?;
+        let link = relink(old, slot(vm, buckets, bucket)?);
+        put(vm, table.entries, stride * index + stride - 1, link)?;
         put(vm, buckets, bucket, Value::number(f64::from(index)))?;
     }
     put(vm, store, BUCKETS, Value::object(buckets))
@@ -379,7 +430,7 @@ fn compact_in_place(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
     vm.heap
         .elements_mut(table.buckets)?
         .fill(Value::number(NONE));
-    let mask = u64::from(Heap::element_len(vm.heap.object(table.buckets)?)) - 1;
+    let bucket_count = Heap::element_len(vm.heap.object(table.buckets)?);
     let stride = table.stride() as usize;
     let mut write = 0usize;
     for index in 0..table.count as usize {
@@ -387,12 +438,13 @@ fn compact_in_place(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
         if key.is_hole() {
             continue;
         }
-        let bucket = (key_hash(vm, key)? & mask) as u32;
-        let head = slot(vm, table.buckets, bucket)?;
+        let place = (stride * index) as u32;
+        let (old, bucket) = link_and_bucket(vm, table, place, key, bucket_count)?;
+        let link = relink(old, slot(vm, table.buckets, bucket)?);
         put(vm, table.buckets, bucket, Value::number(write as f64))?;
         let cells = vm.heap.elements_mut(table.entries)?;
         cells.copy_within(stride * index..stride * (index + 1), stride * write);
-        cells[stride * write + stride - 1] = head;
+        cells[stride * write + stride - 1] = link;
         write += 1;
     }
     let count = write as u32;
@@ -434,13 +486,13 @@ fn compact(vm: &mut Vm, store: ObjRef, table: &Table) -> VmResult<()> {
         if key.is_hole() {
             continue;
         }
-        let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
-        let head = slot(vm, buckets, bucket)?;
+        let (old, bucket) = link_and_bucket(vm, table, stride * index, key, bucket_count)?;
+        let link = relink(old, slot(vm, buckets, bucket)?);
         if stride == 3 {
             let value = slot(vm, table.entries, stride * index + 1)?;
-            vm.heap.append_cells(entries, &[key, value, head])?;
+            vm.heap.append_cells(entries, &[key, value, link])?;
         } else {
-            vm.heap.append_cells(entries, &[key, head])?;
+            vm.heap.append_cells(entries, &[key, link])?;
         }
         put(vm, buckets, bucket, Value::number(f64::from(write)))?;
         write += 1;
@@ -570,12 +622,12 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
         ..
     } = table;
     let bucket = (hash & u64::from(bucket_count - 1)) as u32;
-    let head = slot(vm, buckets, bucket)?;
+    let link = link(hash, slot(vm, buckets, bucket)?);
     debug_assert_eq!(Heap::element_len(vm.heap.object(entries)?), stride * count);
     if stride == 3 {
-        vm.heap.append_cells(entries, &[key, value, head])?;
+        vm.heap.append_cells(entries, &[key, value, link])?;
     } else {
-        vm.heap.append_cells(entries, &[key, head])?;
+        vm.heap.append_cells(entries, &[key, link])?;
     }
     put(vm, buckets, bucket, Value::number(f64::from(count)))?;
     let cells = vm.heap.elements_mut(store)?;
