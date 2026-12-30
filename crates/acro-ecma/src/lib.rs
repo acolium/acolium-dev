@@ -86,7 +86,7 @@ use std::time::{Duration, Instant};
 
 pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
 pub use heap::HeapStats;
-pub use host::{HostCall, HostError, HostFunction, HostHandle, HostValue};
+pub use host::{HostCall, HostError, HostFunction, HostHandle, HostKey, HostName, HostValue};
 pub use module::{ModuleLoader, ModuleSource};
 pub use shared_memory::SharedMemory;
 pub use thrown::{
@@ -755,6 +755,13 @@ impl Runtime {
     pub fn keep_global(&mut self) -> Result<HostHandle, EvalError> {
         let global = Value::object(self.vm.realm.global);
         self.kept(Ok(global))
+    }
+
+    /// Looks up the property name `text`, which stays known until the runtime ends. Meant for the
+    /// few names that a host uses all the time.
+    pub fn keep_name(&mut self, text: &str) -> Result<HostName, EvalError> {
+        let name = self.vm.keep_host_name(text);
+        name.map_err(|error| self.execution_error(error))
     }
 
     /// Keeps a new function whose calls run `function`, as those of

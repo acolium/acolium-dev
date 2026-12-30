@@ -5,6 +5,7 @@
 //! A host never sees a raw value, as a collection may move what it refers to. It holds script
 //! values by handle, and passes them back to script with [`HostValue::Handle`].
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -32,7 +33,7 @@ pub enum HostValue {
     /// stays the host's to release.
     Handle(HostHandle),
     /// A new plain object with these properties.
-    Object(Vec<(String, HostValue)>),
+    Object(Vec<(HostKey, HostValue)>),
     /// A new array of these elements.
     Array(Vec<HostValue>),
 }
@@ -45,6 +46,39 @@ pub struct HostHandle {
     runtime: u32,
     slot: u32,
     generation: u32,
+}
+
+/// A property name that a runtime has looked up once, by [`crate::Runtime::keep_name`]. To use it
+/// is faster than to use its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostName {
+    runtime: u32,
+    index: u32,
+}
+
+/// The name of a property of a new object: text, or a name that the runtime knows already.
+#[derive(Clone, Debug)]
+pub enum HostKey {
+    Text(Cow<'static, str>),
+    Name(HostName),
+}
+
+impl From<&'static str> for HostKey {
+    fn from(text: &'static str) -> Self {
+        Self::Text(Cow::Borrowed(text))
+    }
+}
+
+impl From<String> for HostKey {
+    fn from(text: String) -> Self {
+        Self::Text(Cow::Owned(text))
+    }
+}
+
+impl From<HostName> for HostKey {
+    fn from(name: HostName) -> Self {
+        Self::Name(name)
+    }
 }
 
 /// The identity of the next runtime that keeps a host value; 0 is never used.
@@ -209,6 +243,17 @@ impl HostCall<'_> {
         Ok(self.vm.completion_of(value)?)
     }
 
+    /// As [`HostCall::property`], for a name that the runtime knows.
+    pub fn named_property(
+        &mut self,
+        index: usize,
+        name: HostName,
+    ) -> Result<Completion, HostError> {
+        let key = self.vm.known_host_key(name)?;
+        let value = self.vm.get_by_key(self.arg(index), key)?;
+        Ok(self.vm.completion_of(value)?)
+    }
+
     /// Calls the function kept under `handle`. The promise jobs that it queues stay queued. What
     /// it throws goes on to the caller of this host function if that returns the error.
     pub fn call(
@@ -324,7 +369,11 @@ impl Vm {
                 let object = self.heap.alloc_object(proto, Kind::Ordinary)?;
                 for (name, value) in properties {
                     let value = self.host_value_to_script(value)?;
-                    self.add_host_property(object, name, value)?;
+                    let key = match name {
+                        HostKey::Text(text) => self.host_key(text)?,
+                        HostKey::Name(name) => self.known_host_key(*name)?,
+                    };
+                    self.add_host_property(object, key, value)?;
                 }
                 Value::object(object)
             }
@@ -341,8 +390,7 @@ impl Vm {
     }
 
     /// Adds a data property to a new plain object, or gives it another value if it has it.
-    fn add_host_property(&mut self, object: ObjRef, name: &str, value: Value) -> VmResult<()> {
-        let key = self.host_key(name)?;
+    fn add_host_property(&mut self, object: ObjRef, key: Key, value: Value) -> VmResult<()> {
         if let Key::Atom(atom) = key {
             if self
                 .heap
@@ -372,6 +420,27 @@ impl Vm {
         }
         let name = self.text_value(name)?;
         self.property_key(name, true)
+    }
+
+    /// Keeps the name `text` until the runtime ends.
+    pub(crate) fn keep_host_name(&mut self, text: &str) -> VmResult<HostName> {
+        let index = u32::try_from(self.host_names.len()).map_err(|_| Exn::OUT_OF_MEMORY)?;
+        self.host_names
+            .try_reserve(1)
+            .map_err(|_| Exn::OUT_OF_MEMORY)?;
+        let key = self.host_key(text)?;
+        self.host_names.push(key);
+        Ok(HostName {
+            runtime: self.host_runtime_id,
+            index,
+        })
+    }
+
+    /// The key of `name`. To use one of another runtime is a mistake of the host.
+    fn known_host_key(&self, name: HostName) -> VmResult<Key> {
+        let known = (name.runtime == self.host_runtime_id)
+            .then(|| self.host_names.get(name.index as usize));
+        (known.flatten().copied()).ok_or(Exn(&Failure::Internal("unknown host name")))
     }
 
     /// The value under `handle`. To use one that was released is a mistake of the host, which

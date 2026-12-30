@@ -516,6 +516,8 @@ pub struct Vm {
     pub(crate) host_functions: Vec<crate::host::HostBody>,
     /// The values the host keeps (`HostHandle`); collector roots.
     pub(crate) host_handles: Vec<Option<Value>>,
+    /// The names the host keeps (`HostName`).
+    pub(crate) host_names: Vec<Key>,
     /// The use of each `host_handles` slot, which a release advances; `u32::MAX` retires it.
     pub(crate) host_handle_generations: Vec<u32>,
     /// The `host_handles` slots to use again, with room for all of them.
@@ -676,6 +678,7 @@ struct VmRoots<'a> {
     module_map: &'a mut crate::module::ModuleMap,
     free_modules: &'a mut Vec<u32>,
     host_handles: &'a mut [Option<Value>],
+    host_names: &'a [Key],
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
     kept_alive: &'a mut [Value],
@@ -914,6 +917,11 @@ impl Roots for VmRoots<'_> {
         if let Some(atom) = self.regexp_last_index_atom {
             names.atom(atom);
         }
+        for key in self.host_names {
+            if let Key::Atom(atom) = key {
+                names.atom(*atom);
+            }
+        }
         let prototypes = self
             .clean_array_proto_shapes
             .map(|(array, object)| [array, object]);
@@ -1104,6 +1112,7 @@ impl Vm {
             shared_blocks: Vec::new(),
             host_functions: Vec::new(),
             host_handles: Vec::new(),
+            host_names: Vec::new(),
             host_handle_generations: Vec::new(),
             free_host_handles: Vec::new(),
             host_runtime_id: crate::host::new_runtime_id(),
@@ -2155,6 +2164,7 @@ impl Vm {
             module_map: &mut self.module_map,
             free_modules: &mut self.free_modules,
             host_handles: &mut self.host_handles,
+            host_names: &self.host_names,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
             kept_alive: &mut self.kept_alive,

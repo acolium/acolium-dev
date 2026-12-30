@@ -12,8 +12,8 @@ use std::rc::{Rc, Weak};
 use std::string::String as Text;
 
 use acro_ecma::{
-    Completion, EvalError, HostCall, HostError, HostHandle, HostValue, Limits, Receiver,
-    ThrownDetails, ThrownKind, ThrownText,
+    Completion, EvalError, HostCall, HostError, HostHandle, HostKey, HostName, HostValue, Limits,
+    Receiver, ThrownDetails, ThrownKind, ThrownText,
 };
 
 use super::{InterruptState, ScriptExceptionDetails, ScriptThrownValueKind};
@@ -28,8 +28,12 @@ const BYTES_PER_CALL: usize = 32;
 /// The bindings of this crate need this many nested calls, however small the limit is.
 const LEAST_CALLS: usize = 256;
 
-/// The properties of an object that a host function can read. They are read before it runs.
+/// The properties of an object that a host function can read, if they are numbers. They are read
+/// before it runs.
 const READ_PROPERTIES: [&str; 3] = ["runtime", "generation", "node"];
+
+/// `READ_PROPERTIES`, as the engine knows them.
+type ReadNames = [HostName; READ_PROPERTIES.len()];
 
 /// Why the engine or a host function has no result.
 #[derive(Debug)]
@@ -79,6 +83,7 @@ impl Exception {
 #[derive(Default)]
 struct Shared {
     engine: RefCell<Option<acro_ecma::Runtime>>,
+    names: Cell<Option<ReadNames>>,
     memory_limit: Cell<Option<usize>>,
     stack_limit: Cell<Option<usize>>,
     interrupts: RefCell<Option<Rc<Cell<InterruptState>>>>,
@@ -287,7 +292,13 @@ impl Context {
             // turned into a number of calls.
             limits.frames = (bytes / BYTES_PER_CALL).clamp(LEAST_CALLS, limits.frames);
         }
-        let engine = acro_ecma::Runtime::new(limits).map_err(|_| Error::Unavailable)?;
+        let mut engine = acro_ecma::Runtime::new(limits).map_err(|_| Error::Unavailable)?;
+        let mut name = |index: usize| {
+            let name = engine.keep_name(READ_PROPERTIES[index]);
+            name.map_err(|_| Error::Unavailable)
+        };
+        let names = [name(0)?, name(1)?, name(2)?];
+        shared.names.set(Some(names));
         *shared.engine.borrow_mut() = Some(engine);
         Ok(Self(runtime.clone()))
     }
@@ -380,7 +391,7 @@ enum Repr {
     Bool(bool),
     Number(f64),
     /// `None` stands for a string with a lone surrogate, which no Rust string can hold.
-    String(Option<Rc<str>>),
+    String(Option<Text>),
     Symbol,
     BigInt,
     Object(Held),
@@ -389,10 +400,11 @@ enum Repr {
 #[derive(Clone)]
 enum Held {
     Kept(Rc<Kept>),
-    /// What was read of an argument of a host function.
-    Read(Rc<Vec<(&'static str, Repr)>>),
+    /// What was read of an argument of a host function: `READ_PROPERTIES`, with NaN for what is
+    /// not a number.
+    Read([f64; READ_PROPERTIES.len()]),
     /// The properties of an object that is made when script gets it.
-    New(Rc<RefCell<Vec<(Text, Repr)>>>),
+    New(Rc<RefCell<Vec<(&'static str, Repr)>>>),
     /// The elements of an array that is made when script gets it.
     NewArray(Rc<RefCell<Vec<Repr>>>),
 }
@@ -413,7 +425,7 @@ pub(crate) enum Type {
 impl Held {
     /// An object of which nothing can be read.
     fn empty() -> Self {
-        Self::Read(Rc::default())
+        Self::Read([f64::NAN; READ_PROPERTIES.len()])
     }
 }
 
@@ -432,7 +444,7 @@ impl Repr {
             Completion::Number(value) => Self::Number(value),
             Completion::String(value) => {
                 let lone = value.contains(char::REPLACEMENT_CHARACTER) && lone()?;
-                Self::String((!lone).then(|| value.into()))
+                Self::String((!lone).then_some(value))
             }
             Completion::Symbol(_) => Self::Symbol,
             Completion::BigInt(_) => Self::BigInt,
@@ -440,29 +452,43 @@ impl Repr {
         })
     }
 
-    fn to_host(&self) -> HostValue {
+    /// This may drop the last use of a handle, which the engine releases when it is entered next.
+    /// `names` are the names that need not be looked up by their text.
+    fn into_host(self, names: Option<&ReadNames>) -> HostValue {
         match self {
             // Values of these kinds are not made here, and those of script are not passed on.
             Self::Undefined | Self::String(None) | Self::Symbol | Self::BigInt => {
                 HostValue::Undefined
             }
             Self::Null => HostValue::Null,
-            Self::Bool(value) => HostValue::Bool(*value),
-            Self::Number(value) => HostValue::Number(*value),
-            Self::String(Some(value)) => HostValue::String(value.to_string()),
+            Self::Bool(value) => HostValue::Bool(value),
+            Self::Number(value) => HostValue::Number(value),
+            Self::String(Some(value)) => HostValue::String(value),
             Self::Object(Held::Kept(kept)) => HostValue::Handle(kept.handle),
-            Self::Object(Held::Read(properties)) => HostValue::Object(
-                (properties.iter())
-                    .map(|(name, value)| ((*name).to_owned(), value.to_host()))
-                    .collect(),
-            ),
-            Self::Object(Held::New(properties)) => HostValue::Object(
-                (properties.borrow().iter())
-                    .map(|(name, value)| (name.clone(), value.to_host()))
-                    .collect(),
-            ),
+            // An argument is not passed on.
+            Self::Object(Held::Read(_)) => HostValue::Undefined,
+            Self::Object(Held::New(properties)) => {
+                let key = |name: &'static str| {
+                    let index = READ_PROPERTIES.iter().position(|known| *known == name);
+                    let known = index.and_then(|index| Some(names?[index]));
+                    known.map_or_else(|| HostKey::from(name), HostKey::from)
+                };
+                let properties = Rc::try_unwrap(properties)
+                    .map_or_else(|shared| shared.borrow().clone(), RefCell::into_inner);
+                HostValue::Object(
+                    (properties.into_iter())
+                        .map(|(name, value)| (key(name), value.into_host(names)))
+                        .collect(),
+                )
+            }
             Self::Object(Held::NewArray(elements)) => {
-                HostValue::Array(elements.borrow().iter().map(Self::to_host).collect())
+                let elements = Rc::try_unwrap(elements)
+                    .map_or_else(|shared| shared.borrow().clone(), RefCell::into_inner);
+                HostValue::Array(
+                    (elements.into_iter())
+                        .map(|element| element.into_host(names))
+                        .collect(),
+                )
             }
         }
     }
@@ -525,31 +551,31 @@ impl<'js> Value<'js> {
 
 /// A copy of a string of script. One with a lone surrogate cannot be turned into text.
 pub(crate) struct String<'js> {
-    text: Option<Rc<str>>,
+    text: Option<Text>,
     scope: PhantomData<&'js ()>,
 }
 
 impl String<'_> {
-    fn text(&self) -> Result<&Rc<str>> {
+    fn text(&self) -> Result<&Text> {
         self.text
             .as_ref()
             .ok_or(Error::Conversion("well-formed text"))
     }
 
     pub(crate) fn to_string(&self) -> Result<Text> {
-        Ok(self.text()?.to_string())
+        Ok(self.text()?.clone())
     }
 
-    pub(crate) fn to_cstring(&self) -> Result<CString> {
-        Ok(CString(Rc::clone(self.text()?)))
+    pub(crate) fn to_cstring(&self) -> Result<CString<'_>> {
+        Ok(CString(self.text()?))
     }
 }
 
-pub(crate) struct CString(Rc<str>);
+pub(crate) struct CString<'a>(&'a str);
 
-impl CString {
+impl CString<'_> {
     pub(crate) fn as_str(&self) -> &str {
-        &self.0
+        self.0
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -585,23 +611,28 @@ impl<'js> Object<'js> {
                 V::from_value(ctx.value(handle)?)
             }
             Held::Read(properties) => {
-                let found = properties.iter().find(|(own, _)| *own == name);
-                let (_, value) = found.ok_or(Error::Unavailable)?;
-                V::from_value(Value::of(value.clone()))
+                let index = READ_PROPERTIES.iter().position(|own| *own == name);
+                let number = properties[index.ok_or(Error::Unavailable)?];
+                V::from_value(Value::of(if number.is_nan() {
+                    Repr::Undefined
+                } else {
+                    Repr::Number(number)
+                }))
             }
             Held::New(_) | Held::NewArray(_) => Err(Error::Unavailable),
         }
     }
 
-    pub(crate) fn set<V: IntoValue<'js>>(&self, name: &str, value: V) -> Result<()> {
+    pub(crate) fn set<V: IntoValue<'js>>(&self, name: &'static str, value: V) -> Result<()> {
         let value = value.into_value().repr;
         match &self.0.repr {
             Repr::Object(Held::New(properties)) => {
-                properties.borrow_mut().push((name.to_owned(), value));
+                properties.borrow_mut().push((name, value));
                 Ok(())
             }
-            Repr::Object(Held::Kept(kept)) => Ctx::of(kept.shared.clone())
-                .enter(|engine| engine.set_property(kept.handle, name, &value.to_host())),
+            Repr::Object(Held::Kept(kept)) => Ctx::of(kept.shared.clone()).enter(|engine| {
+                engine.set_property(kept.handle, name, &value.clone().into_host(None))
+            }),
             _ => Err(Error::Unavailable),
         }
     }
@@ -676,9 +707,12 @@ impl<'js> Function<'js> {
     /// A function whose calls run `body` with their arguments. It lives as long as the engine.
     pub(crate) fn new<P, F: HostBody<'js, P> + 'static>(ctx: Ctx<'js>, body: F) -> Result<Self> {
         let shared = ctx.shared.clone();
+        let names = (shared.upgrade())
+            .and_then(|shared| shared.names.get())
+            .ok_or(Error::Unavailable)?;
         let handle = ctx.enter(|engine| {
-            let shared = shared.clone();
-            engine.keep_shared_host_function(move |call| body.run(&Ctx::of(shared.clone()), call))
+            let ctx = Ctx::of(shared.clone());
+            engine.keep_shared_host_function(move |call| body.run(&ctx, &names, call))
         })?;
         Ok(Self::of(Rc::new(Kept { handle, shared })))
     }
@@ -693,7 +727,10 @@ impl<'js> Function<'js> {
     pub(crate) fn call<A: Arguments<'js>, R: FromValue<'js>>(&self, args: A) -> Result<R> {
         let ctx = Ctx::of(self.kept.shared.clone());
         let values = args.into_values();
-        let args: Vec<HostValue> = values.iter().map(|value| value.repr.to_host()).collect();
+        // `values` keeps the handles alive until the call is over.
+        let args: Vec<HostValue> = (values.iter())
+            .map(|value| value.repr.clone().into_host(None))
+            .collect();
         let handle = ctx.enter(|engine| {
             engine.call_handle_task_kept(self.kept.handle, Receiver::Undefined, &args)
         })?;
@@ -758,7 +795,8 @@ impl<'js> FromValue<'js> for String<'js> {
 
 impl FromValue<'_> for Text {
     fn from_value(value: Value<'_>) -> Result<Self> {
-        String::from_value(value)?.to_string()
+        let text = String::from_value(value)?.text;
+        text.ok_or(Error::Conversion("well-formed text"))
     }
 }
 
@@ -829,7 +867,7 @@ impl<'js> IntoValue<'js> for &str {
 
 impl<'js> IntoValue<'js> for Text {
     fn into_value(self) -> Value<'js> {
-        Value::of(Repr::String(Some(self.into())))
+        Value::of(Repr::String(Some(self)))
     }
 }
 
@@ -890,6 +928,7 @@ impl<'js, T: IntoValue<'js>> IntoResult<'js> for Result<T> {
 pub(crate) struct Reader<'a, 'call, 'js> {
     call: &'a mut HostCall<'call>,
     ctx: &'a Ctx<'js>,
+    names: &'a ReadNames,
     next: usize,
 }
 
@@ -914,14 +953,13 @@ impl<'js> Parameter<'js> for Object<'js> {
         ) {
             return Err(Error::Conversion("an object").into());
         }
-        let mut read = Vec::with_capacity(READ_PROPERTIES.len());
-        for name in READ_PROPERTIES {
-            let value = reader.call.property(index, name)?;
-            // An object or malformed text in there is of no use to a host function.
-            let value = Repr::seen(value, || Ok::<_, HostError>(true), Held::empty)?;
-            read.push((name, value));
+        let mut read = [f64::NAN; READ_PROPERTIES.len()];
+        for (number, name) in read.iter_mut().zip(reader.names) {
+            if let Completion::Number(value) = reader.call.named_property(index, *name)? {
+                *number = value;
+            }
         }
-        Ok(Self::of(Held::Read(Rc::new(read))))
+        Ok(Self::of(Held::Read(read)))
     }
 }
 
@@ -993,6 +1031,7 @@ pub(crate) trait HostBody<'js, P> {
     fn run(
         &self,
         ctx: &Ctx<'js>,
+        names: &ReadNames,
         call: &mut HostCall<'_>,
     ) -> std::result::Result<HostValue, HostError>;
 }
@@ -1020,11 +1059,12 @@ macro_rules! tuples {
             fn run(
                 &self,
                 ctx: &Ctx<'js>,
+                names: &ReadNames,
                 call: &mut HostCall<'_>,
             ) -> std::result::Result<HostValue, HostError> {
-                let mut reader = Reader { call, ctx, next: 0 };
+                let mut reader = Reader { call, ctx, names, next: 0 };
                 $(let $name = $name::read(&mut reader)?;)+
-                Ok(self($($name),+).into_result()?.repr.to_host())
+                Ok(self($($name),+).into_result()?.repr.into_host(Some(names)))
             }
         }
 

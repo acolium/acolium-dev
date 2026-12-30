@@ -309,3 +309,44 @@ fn a_value_that_is_too_large_is_refused() {
     let length = runtime.keep_property(small, "length").expect("reads");
     assert_eq!(runtime.handle_value(length), Ok(Completion::Number(10.0)));
 }
+
+#[test]
+fn a_kept_name_outlives_every_use_of_it() {
+    let mut runtime = runtime();
+    let name = runtime.keep_name("onlyTheHostKnowsThis").expect("keeps");
+    let index = runtime.keep_name("7").expect("keeps");
+    let read = runtime
+        .keep_shared_host_function(move |call| {
+            let first = call.named_property(0, name)?;
+            let second = call.named_property(0, index)?;
+            assert_eq!((first, second), (Completion::Number(1.0), Completion::Null));
+            Ok(HostValue::Object(vec![
+                (name.into(), HostValue::Number(2.0)),
+                (index.into(), HostValue::Number(3.0)),
+                ("text".into(), HostValue::Number(4.0)),
+            ]))
+        })
+        .expect("keeps");
+    let global = runtime.keep_global().expect("keeps");
+    let read = HostValue::Handle(read);
+    runtime.set_property(global, "read", &read).expect("sets");
+    for round in 0..3 {
+        // New names take the places of those that a sweep frees.
+        let source = format!(
+            "for (let i = 0; i < 5000; i++) globalThis['n{round}_' + i] = 0;
+             for (const key of Object.keys(globalThis)) if (key[0] === 'n') delete globalThis[key];"
+        );
+        runtime.eval_task(&source, false).expect("evaluates");
+        runtime.collect_garbage();
+        assert_eq!(
+            text(
+                &mut runtime,
+                "JSON.stringify(read({ get onlyTheHostKnowsThis() { return 1; }, 7: null }))"
+            ),
+            r#"{"7":3,"onlyTheHostKnowsThis":2,"text":4}"#
+        );
+    }
+    let mut other = self::runtime();
+    let value = HostValue::Object(vec![(name.into(), HostValue::Null)]);
+    assert!(matches!(other.keep(&value), Err(EvalError::Internal(_))));
+}
