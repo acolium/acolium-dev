@@ -19,6 +19,7 @@ mod bigint_builtins;
 mod blocks;
 mod builtins;
 mod bytecode;
+mod chain_lookup;
 mod collections;
 mod compiler;
 mod data_view;

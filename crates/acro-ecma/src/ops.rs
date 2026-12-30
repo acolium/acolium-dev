@@ -5,6 +5,7 @@ use core::cell::Cell;
 use crate::bigint::{NumericOp, parse_bigint_text};
 use crate::bytecode::Code;
 use crate::bytecode::Compare;
+use crate::chain_lookup::End;
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
     Heap, Kind, NO_OBJECT, Object, names,
@@ -1134,11 +1135,38 @@ impl Vm {
 
     /// Whether `key` is an own or inherited property of `object`.
     pub fn has_in_chain(&mut self, object: ObjRef, key: Key) -> VmResult<bool> {
+        let name = if let Key::Atom(atom) = key {
+            if let Some(end) = self.known_end(object, self.heap.object(object)?, atom) {
+                return Ok(matches!(end, End::At { .. }));
+            }
+            Some(atom)
+        } else {
+            None
+        };
         let mut current = Some(object);
-        for _ in 0..MAX_PROTO_DEPTH {
+        for depth in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
+                if let Some(atom) = name {
+                    self.remember_end(object, atom, depth, None);
+                }
                 return Ok(false);
             };
+            let record = *self.heap.object(handle)?;
+            if matches!(record.kind, Kind::Ordinary | Kind::Closure { .. }) {
+                let present = match key {
+                    // No object has such a name.
+                    Key::Absent => false,
+                    Key::Atom(atom) if atom != names::PROTOTYPE => {
+                        self.heap.own_slot(&record, atom).is_some()
+                    }
+                    _ => self.has_own(handle, key)?,
+                };
+                if present {
+                    return Ok(true);
+                }
+                current = record.proto().as_object();
+                continue;
+            }
             if self.is_proxy(handle) {
                 match crate::proxy::has(self, handle, key)? {
                     ControlFlow::Break(answer) => return Ok(answer),
@@ -1154,7 +1182,7 @@ impl Vm {
             if self.has_own(handle, key)? {
                 return Ok(true);
             }
-            current = self.heap.object(handle)?.proto().as_object();
+            current = record.proto().as_object();
         }
         Err(self.native_stack_error())
     }
@@ -1742,6 +1770,28 @@ impl Vm {
         let receiver = *self.heap.object(start)?;
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
+            // With a site, the property is hardly ever one of the object itself.
+            if depth == usize::from(site.is_none()) {
+                match self.known_end(start, &receiver, atom) {
+                    Some(End::Absent) => return Ok(Value::UNDEFINED),
+                    Some(End::At {
+                        holder,
+                        slot,
+                        accessor,
+                    }) if !accessor || holder != self.realm.function_proto => {
+                        let record = *self.heap.object(holder)?;
+                        let value = self.own_value(holder, &record, slot, atom)?;
+                        if !accessor {
+                            return Ok(value);
+                        }
+                        return match self.accessor_functions(value)?.0 {
+                            Some(getter) => self.call_value(getter, target, &[]),
+                            None => Ok(Value::UNDEFINED),
+                        };
+                    }
+                    _ => {}
+                }
+            }
             let record = *self.heap.object(current)?;
             if matches!(record.kind, Kind::TypedArray { .. })
                 && crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some()
@@ -1760,6 +1810,10 @@ impl Vm {
                 .filter(|_| !virtual_length)
             {
                 let value = self.own_value(current, &record, slot, atom)?;
+                // The site has a place for those nearer.
+                if depth > 1 {
+                    self.remember_end(start, atom, depth + 1, Some((slot, attrs)));
+                }
                 if attrs & ATTR_ACCESSOR != 0 {
                     let Some(getter) = self.accessor_functions(value)?.0 else {
                         return Ok(Value::UNDEFINED);
@@ -1820,7 +1874,10 @@ impl Vm {
             }
             match record.proto().as_object() {
                 Some(next) => current = next,
-                None => return Ok(Value::UNDEFINED),
+                None => {
+                    self.remember_end(start, atom, depth + 1, None);
+                    return Ok(Value::UNDEFINED);
+                }
             }
         }
         Err(self.native_stack_error())

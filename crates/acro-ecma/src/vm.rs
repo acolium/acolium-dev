@@ -522,6 +522,8 @@ pub struct Vm {
     pub(crate) host_functions: Vec<crate::host::HostBody>,
     /// The values the host keeps (`HostHandle`); collector roots.
     pub(crate) host_handles: Vec<Option<Value>>,
+    /// Where lookups along the prototypes ended, or empty before the first of them.
+    pub(crate) chain_lookups: Vec<crate::chain_lookup::Entry>,
     /// The names the host keeps (`HostName`).
     pub(crate) host_names: Vec<Key>,
     /// The use of each `host_handles` slot, which a release advances; `u32::MAX` retires it.
@@ -686,6 +688,7 @@ struct VmRoots<'a> {
     free_modules: &'a mut Vec<u32>,
     host_handles: &'a mut [Option<Value>],
     host_names: &'a [Key],
+    chain_lookups: &'a mut Vec<crate::chain_lookup::Entry>,
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
     kept_alive: &'a mut [Value],
@@ -943,6 +946,8 @@ impl Roots for VmRoots<'_> {
     }
 
     fn forget_shapes(&mut self, names: &crate::heap::LiveNames) {
+        // The numbers of shapes and names that are free now get another meaning.
+        self.chain_lookups.clear();
         for site in self.codes.iter().flat_map(|code| &code.ics) {
             let entry = site.get();
             if !names.has_shape(entry.shape)
@@ -1120,6 +1125,7 @@ impl Vm {
             host_functions: Vec::new(),
             host_handles: Vec::new(),
             host_names: Vec::new(),
+            chain_lookups: Vec::new(),
             host_handle_generations: Vec::new(),
             free_host_handles: Vec::new(),
             host_runtime_id: crate::host::new_runtime_id(),
@@ -2173,6 +2179,7 @@ impl Vm {
             free_modules: &mut self.free_modules,
             host_handles: &mut self.host_handles,
             host_names: &self.host_names,
+            chain_lookups: &mut self.chain_lookups,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
             kept_alive: &mut self.kept_alive,
