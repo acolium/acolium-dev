@@ -2287,6 +2287,8 @@ impl Vm {
         Exn::THROWN
     }
 
+    #[cold]
+    #[inline(never)]
     pub fn throw_error(&mut self, kind: ErrorKind, message: &str) -> Exn {
         let proto = match kind {
             ErrorKind::Type => self.realm.type_error_proto,

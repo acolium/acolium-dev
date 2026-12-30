@@ -3525,7 +3525,7 @@ impl<'a> Parser<'a> {
             Tok::EscapedWord(_) if self.escaped_identifier().is_some() => {
                 let name = self
                     .escaped_identifier()
-                    .ok_or(self.syntax("expected identifier"))?;
+                    .ok_or_else(|| self.syntax("expected identifier"))?;
                 self.advance();
                 Ok(Expr::Ident(name, pos))
             }
