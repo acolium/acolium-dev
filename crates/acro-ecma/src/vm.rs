@@ -3007,7 +3007,12 @@ impl Vm {
             return Err(self.throw_error(ErrorKind::Type, "Cannot read properties of null"));
         };
         match self.lookup_key(key, proto)? {
-            Key::Atom(atom) => self.get_named_from(this, proto, atom, None),
+            Key::Atom(atom) => {
+                if key.as_string().is_some() {
+                    self.last_name = (atom, key);
+                }
+                self.get_named_from(this, proto, atom, None)
+            }
             // Index properties live in elements, not under named atoms.
             index @ Key::Index(_) => self.get_with_receiver(proto, index, this),
             Key::Absent => Ok(Value::UNDEFINED),
