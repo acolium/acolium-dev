@@ -767,7 +767,7 @@ fn short_decimal(value: f64) -> Option<(i64, i32)> {
 /// neighbouring integers are one apart, so all their digits are needed.
 #[inline]
 pub(crate) fn as_exact_integer(value: f64) -> Option<i64> {
-    (value.abs() < 9_007_199_254_740_992.0 && value.trunc() == value).then_some(value as i64)
+    (value.abs() < 9_007_199_254_740_992.0 && value as i64 as f64 == value).then_some(value as i64)
 }
 
 impl JsStr {
@@ -1127,6 +1127,19 @@ pub(crate) fn decimal_length(bytes: &[u8]) -> usize {
         }
     }
     end
+}
+
+/// ECMA-262 ToIntegerOrInfinity of a number: NaN and negative zero give +0. The cast there and
+/// back takes a few instructions, where `trunc` calls a function on targets without SSE4.1.
+#[inline]
+#[must_use]
+pub(crate) fn to_integer(value: f64) -> f64 {
+    let whole = value as i64 as f64;
+    // Values from 2^63 have no fraction, and the cast gives 0 for NaN.
+    if value.abs() >= 9_223_372_036_854_775_808.0 {
+        return value;
+    }
+    whole
 }
 
 /// ECMA-262 ToInt32.

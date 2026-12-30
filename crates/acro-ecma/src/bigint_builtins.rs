@@ -67,7 +67,7 @@ fn to_index(vm: &mut Vm, value: Value) -> VmResult<u64> {
         return Ok(0);
     }
     let number = vm.coerce_number(value)?;
-    let integer = if number.is_nan() { 0.0 } else { number.trunc() };
+    let integer = crate::string::to_integer(number);
     if !(0.0..=MAX_INDEX).contains(&integer) {
         return Err(vm.throw_error(
             ErrorKind::Range,
@@ -134,7 +134,7 @@ pub(crate) fn to_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         10.0
     } else {
         let number = vm.coerce_number(arg(args, 0))?;
-        if number.is_nan() { 0.0 } else { number.trunc() }
+        crate::string::to_integer(number)
     };
     if !(2.0..=36.0).contains(&radix) {
         return Err(vm.throw_error(

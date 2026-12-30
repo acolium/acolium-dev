@@ -16,7 +16,7 @@ pub(crate) fn to_index(vm: &mut Vm, value: Value, message: &str) -> VmResult<usi
         return Ok(0);
     }
     let number = vm.coerce_number(value)?;
-    let integer = if number.is_nan() { 0.0 } else { number.trunc() };
+    let integer = crate::string::to_integer(number);
     if !(0.0..=9_007_199_254_740_991.0).contains(&integer) {
         return Err(vm.throw_error(ErrorKind::Range, message));
     }
@@ -453,7 +453,7 @@ fn relative_index(vm: &mut Vm, value: Value, length: usize, default: usize) -> V
         return Ok(default);
     }
     let number = vm.coerce_number(value)?;
-    let number = if number.is_nan() { 0.0 } else { number.trunc() };
+    let number = crate::string::to_integer(number);
     let length = length as f64;
     Ok(if number < 0.0 {
         (length + number).max(0.0) as usize

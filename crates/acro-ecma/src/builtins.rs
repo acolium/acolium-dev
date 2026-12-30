@@ -4312,18 +4312,18 @@ fn number_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
 /// ToIntegerOrInfinity of an argument, with NaN as zero.
 fn integer_arg(vm: &mut Vm, args: &[Value], index: usize) -> VmResult<f64> {
     let value = number_arg(vm, args, index)?;
-    Ok(if value.is_nan() { 0.0 } else { value.trunc() })
+    Ok(crate::string::to_integer(value))
 }
 
 /// ToIntegerOrInfinity clamped to `[0, length]`.
 fn clamp_integer(value: f64, length: usize) -> usize {
-    let integer = if value.is_nan() { 0.0 } else { value.trunc() };
+    let integer = crate::string::to_integer(value);
     integer.clamp(0.0, length as f64) as usize
 }
 
 /// ToLength: a non-negative integer no larger than 2^53 - 1.
 fn to_length(value: f64) -> usize {
-    let integer = if value.is_nan() { 0.0 } else { value.trunc() };
+    let integer = crate::string::to_integer(value);
     integer.clamp(0.0, 9_007_199_254_740_991.0) as usize
 }
 
@@ -7719,7 +7719,7 @@ pub(crate) fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> Vm
     if length == f64::NEG_INFINITY {
         return Ok(Value::number(0.0));
     }
-    let integer = if length.is_nan() { 0.0 } else { length.trunc() };
+    let integer = crate::string::to_integer(length);
     let remaining = integer - bound_count as f64;
     Ok(Value::number(if remaining > 0.0 { remaining } else { 0.0 }))
 }
@@ -8393,11 +8393,7 @@ fn dispatch_native(
             if relative.is_infinite() {
                 return Ok(Value::UNDEFINED);
             }
-            let relative = if relative.is_nan() {
-                0.0
-            } else {
-                relative.trunc()
-            };
+            let relative = crate::string::to_integer(relative);
             let index = if relative < 0.0 {
                 length as f64 + relative
             } else {
@@ -8501,6 +8497,11 @@ fn dispatch_native(
             let proto = vm.realm.string_proto;
             Ok(Value::object(vm.wrap_primitive(proto, string)?))
         }
+        Native::StringFromCharCode if args.len() == 1 => {
+            let number = number_arg(vm, args, 0)?;
+            vm.charge_native_work(1)?;
+            vm.unit_string(crate::string::to_uint32(number) as u16)
+        }
         Native::StringFromCharCode | Native::StringFromCodePoint => {
             let capacity = args.len().checked_mul(2).ok_or(Exn::OUT_OF_MEMORY)?;
             if args.len() > vm.heap.stats().limit_bytes {
@@ -8515,12 +8516,7 @@ fn dispatch_native(
                 work.add(vm, 1)?;
                 let number = number_arg(vm, args, index)?;
                 if native == Native::StringFromCharCode {
-                    let unit = if number.is_finite() {
-                        number.trunc().rem_euclid(65536.0) as u16
-                    } else {
-                        0
-                    };
-                    units.push(unit);
+                    units.push(crate::string::to_uint32(number) as u16);
                 } else {
                     if !number.is_finite()
                         || number < 0.0
@@ -8545,11 +8541,7 @@ fn dispatch_native(
         Native::StringCharCodeAt => {
             let text = unread_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
-            let position = if position.is_nan() {
-                0.0
-            } else {
-                position.trunc()
-            };
+            let position = crate::string::to_integer(position);
             if position < 0.0 {
                 return Ok(Value::number(f64::NAN));
             }
@@ -8559,11 +8551,7 @@ fn dispatch_native(
         Native::StringCodePointAt => {
             let text = unread_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
-            let position = if position.is_nan() {
-                0.0
-            } else {
-                position.trunc()
-            };
+            let position = crate::string::to_integer(position);
             if position < 0.0 || position >= vm.heap.string_len(text)? as f64 {
                 return Ok(Value::UNDEFINED);
             }
@@ -8588,11 +8576,7 @@ fn dispatch_native(
             if relative.is_infinite() {
                 return Ok(Value::UNDEFINED);
             }
-            let relative = if relative.is_nan() {
-                0.0
-            } else {
-                relative.trunc()
-            };
+            let relative = crate::string::to_integer(relative);
             let length = vm.heap.string_len(text)? as f64;
             let index = if relative < 0.0 {
                 length + relative
@@ -8610,7 +8594,7 @@ fn dispatch_native(
             let text = this_text(vm, this)?;
             let search = flat_text(vm, arg(args, 0))?;
             let start = number_arg(vm, args, 1)?;
-            let start = if start.is_nan() { 0.0 } else { start.trunc() };
+            let start = crate::string::to_integer(start);
             let start = start.clamp(0.0, vm.heap.string(text)?.len() as f64) as usize;
             let found = find_text(vm, text, search, start)?;
             Ok(Value::number(found.map_or(-1.0, |index| index as f64)))
@@ -8909,7 +8893,7 @@ fn dispatch_native(
         Native::StringRepeat => {
             let string = this_string(vm, this)?;
             let count = number_arg(vm, args, 0)?;
-            let count = if count.is_nan() { 0.0 } else { count.trunc() };
+            let count = crate::string::to_integer(count);
             if count < 0.0 || count.is_infinite() {
                 return Err(vm.throw_error(ErrorKind::Range, "Invalid count value"));
             }
@@ -9286,7 +9270,7 @@ fn dispatch_native(
             // fromIndex is coerced only when present; NaN means 0, as ToIntegerOrInfinity does.
             let from = if args.len() > 1 {
                 let value = number_arg(vm, args, 1)?;
-                if value.is_nan() { 0.0 } else { value.trunc() }
+                crate::string::to_integer(value)
             } else {
                 (length - 1) as f64
             };

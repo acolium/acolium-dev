@@ -48,7 +48,7 @@ fn integer(vm: &mut Vm, value: Value) -> VmResult<f64> {
         return Ok(0.0);
     }
     let number = vm.coerce_number(value)?;
-    Ok(if number.is_nan() { 0.0 } else { number.trunc() })
+    Ok(crate::string::to_integer(number))
 }
 
 /// A relative index clamped to [0, length]: a negative value counts from the end.
