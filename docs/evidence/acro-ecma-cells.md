@@ -33,6 +33,8 @@ Times vary by a few percent between runs. No ratio from 0.97 to 1.03 is a certai
 
 **Memory of the process.** Small programs take about 5.0 MB where QuickJS-NG takes 3.7 MB. The private memory is about the same. The difference is pages of the program file, which are clean, shared between processes and can be dropped by the system. The program is 9.9 MB, as it holds `Intl`, `Temporal`, Unicode and time zone data, which QuickJS-NG lacks. An idle run touches 468 KB of code against 384 KB, but the kernel maps 64 KB around each place.
 
+**Without `Intl` and `Temporal`**, measured with a build that was not kept, in which nothing reaches their code. The program is 3.1 MB instead of 9.9, and the mean ratio of the peak memory of the process goes from 1.34 to 1.16, with 17 cells below 1.00 instead of 16. An idle process takes 4.4 MB instead of 5.0 (QuickJS-NG: 3.5). The mean time stays at 0.65. So most of the program file is their data, but leaving it out does not put small programs below QuickJS-NG: the engine itself has 2.2 MB of code against 1.1.
+
 **Order of the program file**, tried and not adopted. The linker can place the functions and tables that small programs use next to each other. Peak memory of the process in KB, the median of three:
 
 | | acro-ecma | in order | QuickJS-NG | in order |
