@@ -732,6 +732,12 @@ const DICT_FLAG: u32 = 1 << 31;
 pub(crate) const ROOT_SHAPE: u32 = 0;
 /// Objects with more named properties switch to a per-object dictionary.
 const DICTIONARY_THRESHOLD: u32 = 64;
+
+/// The most properties of an object that keeps a shape when it loses one of them.
+const REMOVAL_SLOTS: usize = 8;
+/// With so many shapes from removals since the last collection, objects become dictionaries again.
+/// Script that uses small objects as tables would make new shapes for each of its keys.
+const REMOVAL_SHAPES: u32 = 1024;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;
 /// The bytes in use below which only young collections run.
 const MIN_MAJOR_THRESHOLD: usize = 160 * 1024;
@@ -2099,6 +2105,8 @@ pub struct Heap {
     /// Shapes that were freed, for new ones. It has room for every shape.
     shape_index: ShapeIndex,
     free_shapes: Vec<u32>,
+    /// How many shapes the removal of properties has made since the last collection.
+    removal_shapes: u32,
     /// How many names and shapes were left after the last sweep.
     swept_names: usize,
     /// Whether the next collection has to sweep names.
@@ -2266,6 +2274,7 @@ impl Heap {
             }],
             shape_index: ShapeIndex::default(),
             free_shapes: Vec::new(),
+            removal_shapes: 0,
             far_keys: [const { Cell::new(FarKey::NONE) }; 64],
             swept_names: 0,
             sweep_due: false,
@@ -3307,6 +3316,9 @@ impl Heap {
                 self.object_mut(handle)?.shape = parent;
                 return Ok(true);
             }
+            if self.remove_slot(handle, slot as usize)? {
+                return Ok(true);
+            }
             self.convert_to_dictionary(handle)?;
         }
         self.set_slot_value(handle, slot, Value::UNDEFINED)?;
@@ -3330,6 +3342,52 @@ impl Heap {
         if dict.gaps > 8 && dict.gaps as usize > dict.keys.len() / 2 {
             self.close_gaps(handle)?;
         }
+        Ok(true)
+    }
+
+    /// Gives a small ordinary object the shape that it had if the property in `slot` had never been
+    /// added. The result is `false`, with nothing changed, if it is to become a dictionary.
+    fn remove_slot(&mut self, handle: ObjRef, slot: usize) -> HeapResult<bool> {
+        let object = *self.object(handle)?;
+        let count = self.slot_count(&object) as usize;
+        if !matches!(object.kind, Kind::Ordinary)
+            || count > REMOVAL_SLOTS
+            || self.removal_shapes >= REMOVAL_SHAPES
+        {
+            return Ok(false);
+        }
+        let start = object.slots as usize;
+        let mut values = [Value::UNDEFINED; REMOVAL_SLOTS];
+        let values = &mut values[..count];
+        values.copy_from_slice(
+            self.slots
+                .get(start..start + count)
+                .ok_or(Fault(&Failure::Internal("property slot out of range")))?,
+        );
+        // A shape with one of those belongs to a single object.
+        if values.iter().any(|value| value.is_lazy_native()) {
+            return Ok(false);
+        }
+        let mut later = [(Atom(0), 0); REMOVAL_SLOTS];
+        let mut shape = object.shape;
+        for place in (slot..count).rev() {
+            let node = self
+                .shapes
+                .get(shape as usize)
+                .ok_or(Fault(&Failure::Internal("bad shape")))?;
+            later[place] = (node.key, node.attrs);
+            shape = node.parent;
+        }
+        let before = self.shapes.len() - self.free_shapes.len();
+        for &(key, attrs) in &later[slot + 1..count] {
+            shape = self.shape_transition(shape, key, attrs)?;
+        }
+        let made = self.shapes.len() - self.free_shapes.len() - before;
+        self.removal_shapes += made as u32;
+        values.copy_within(slot + 1.., slot);
+        values[count - 1] = Value::UNDEFINED;
+        self.slots[start..start + count].copy_from_slice(values);
+        self.object_mut(handle)?.shape = shape;
         Ok(true)
     }
 
@@ -6339,6 +6397,7 @@ impl Heap {
         roots.forget_shapes(&names);
         self.forget_far_keys();
         self.free_shapes.clear();
+        self.removal_shapes = 0;
         let last = names.shapes.iter().rposition(|live| *live).unwrap_or(0);
         self.shapes.truncate(last + 1);
         if self.shapes.capacity() / 2 > self.shapes.len() + 64 {
