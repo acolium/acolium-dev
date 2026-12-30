@@ -2523,16 +2523,12 @@ impl Vm {
         let dense_count = u32::try_from(count)
             .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
         self.heap.reserve_element_capacity(object, dense_count)?;
-        for index in 0..count {
-            let value = self
-                .stack
-                .get(first + index)
-                .copied()
-                .unwrap_or(Value::UNDEFINED);
-            if !self.heap.set_element(object, index as u32, value)? {
-                return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
-            }
-        }
+        let values = self
+            .stack
+            .get(first..first + count)
+            .ok_or(Exn(&Failure::Internal("arguments out of range")))?;
+        self.heap.append_cells(object, values)?;
+        self.heap.reserve_properties(object, 3)?;
         let length = Value::number(count as f64);
         self.heap.add_property_with(
             object,
@@ -2549,7 +2545,7 @@ impl Vm {
             Value::object(self.realm.array_values),
             crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
         )?;
-        let callee_name = self.heap.intern_str("callee")?;
+        let callee_name = crate::heap::names::CALLEE;
         if let Some(realm) = self.unmapped_arguments_realm(callee) {
             // An unmapped arguments object, of strict code or a parameter list that is not
             // simple, has a callee that throws when read or written, and it is neither
@@ -2709,13 +2705,13 @@ impl Vm {
                 let dense_count = u32::try_from(extra_count)
                     .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
                 self.heap.reserve_element_capacity(array, dense_count)?;
-                for index in 0..extra_count {
-                    let source = window + 1 + param_count + index;
-                    let value = *self
+                let first = window + 1 + param_count;
+                if extra_count > 0 {
+                    let values = self
                         .stack
-                        .get(source)
+                        .get(first..first + extra_count)
                         .ok_or(Exn(&Failure::Internal("rest argument out of range")))?;
-                    crate::builtins::store_element(self, array, index as u32, value)?;
+                    self.heap.append_cells(array, values)?;
                 }
                 Some(Value::object(array))
             }
