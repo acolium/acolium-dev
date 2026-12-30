@@ -394,6 +394,20 @@ impl Expr {
         matches!(self, Self::Ident(..) | Self::Number(_) | Self::Str(..))
     }
 
+    /// At least as many as [`Self::push_children`] appends, if it can be many.
+    pub fn most_children(&self) -> usize {
+        match self {
+            Self::Array(items, _) | Self::Sequence(items) => items.len(),
+            Self::Object(properties, _) => properties.len() * 2,
+            Self::Class(class) => class.members.len() * 2,
+            Self::SuperCall(call) => call.args.len(),
+            Self::Template(template) => template.substitutions.len(),
+            Self::TaggedTemplate(template) => template.substitutions.len() + 1,
+            Self::Call(call) | Self::New(call) | Self::OptCall(call) => call.args.len() + 1,
+            _ => 0,
+        }
+    }
+
     /// Appends the direct sub-expressions of `self`. Function bodies are not included:
     /// callers that need them walk the function separately, and function nesting is bounded
     /// by the parser.
@@ -532,14 +546,20 @@ impl Expr {
             Self::InvokeStatic(callee) => take(callee),
             Self::DestructuringAssign { value, .. } => take(value),
             Self::Sloppy(literal) => take(literal),
-            Self::Array(items, _) | Self::Sequence(items) => items.iter_mut().for_each(take),
+            Self::Array(items, _) | Self::Sequence(items) => {
+                if items.iter().any(|item| !item.is_leaf()) {
+                    out.lists
+                        .push(List::Items(core::mem::take(items).into_iter()));
+                }
+            }
             Self::RegExp(_) | Self::BigInt(_) => {}
             Self::Object(properties, _) => {
-                for (key, value) in properties.iter_mut() {
-                    if let PropKey::Computed(key) = key {
-                        take(key);
-                    }
-                    take(value);
+                let is_leaf = |(key, value): &(PropKey, Expr)| {
+                    value.is_leaf() && !matches!(key, PropKey::Computed(_))
+                };
+                if !properties.iter().all(is_leaf) {
+                    out.lists
+                        .push(List::Properties(core::mem::take(properties).into_iter()));
                 }
             }
             Self::Class(class) => {
@@ -608,6 +628,14 @@ impl Expr {
 struct Pending {
     next: Option<Expr>,
     rest: Vec<Expr>,
+    /// The elements of literals, which can be as many as the source has room for. They stay where
+    /// they are until their turn comes, so that nothing has to be allocated for them.
+    lists: Vec<List>,
+}
+
+enum List {
+    Items(std::vec::IntoIter<Expr>),
+    Properties(std::vec::IntoIter<(PropKey, Expr)>),
 }
 
 impl Pending {
@@ -620,7 +648,32 @@ impl Pending {
     }
 
     fn pop(&mut self) -> Option<Expr> {
-        self.next.take().or_else(|| self.rest.pop())
+        if let Some(next) = self.next.take().or_else(|| self.rest.pop()) {
+            return Some(next);
+        }
+        while let Some(list) = self.lists.last_mut() {
+            match list {
+                List::Items(items) => {
+                    if let Some(item) = items.find(|item| !item.is_leaf()) {
+                        return Some(item);
+                    }
+                }
+                List::Properties(properties) => {
+                    for (key, value) in properties.by_ref() {
+                        if let PropKey::Computed(key) = key {
+                            self.next = Some(key);
+                            self.rest.push(value);
+                            return self.next.take();
+                        }
+                        if !value.is_leaf() {
+                            return Some(value);
+                        }
+                    }
+                }
+            }
+            self.lists.pop();
+        }
+        None
     }
 }
 

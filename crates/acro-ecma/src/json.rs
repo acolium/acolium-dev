@@ -659,7 +659,8 @@ fn internalize(
 
 /// JSON.parse(text, reviver).
 pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
+    // The values that it makes are part of the heap, which checks for itself.
+    let text = vm.coerce_text(args.first().copied().unwrap_or(Value::UNDEFINED), 0)?;
     let reviver = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     if !vm.is_callable(reviver) {
         return parse(vm, &text);

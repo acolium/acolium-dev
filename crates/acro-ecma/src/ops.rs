@@ -624,10 +624,15 @@ impl Vm {
     /// ToString, returning an owned copy of the result's code units. There is memory for about
     /// [`TEXT_WORK`] bytes more per unit, for what the caller makes of the text.
     pub fn coerce_js_string(&mut self, value: Value) -> VmResult<JsStr> {
+        self.coerce_text(value, TEXT_WORK)
+    }
+
+    /// As [`Self::coerce_js_string`], with memory for `work` bytes more per unit.
+    pub(crate) fn coerce_text(&mut self, value: Value, work: usize) -> VmResult<JsStr> {
         if let Some(string) = value.as_string() {
             self.charge_text(self.heap.string_len(string)?)?;
             let text = self.heap.flat(string)?;
-            return crate::string::room_for_work(text.len().saturating_mul(TEXT_WORK))
+            return crate::string::room_for_work(text.len().saturating_mul(work))
                 .and_then(|()| text.try_clone())
                 .ok_or(Exn::OUT_OF_MEMORY);
         }

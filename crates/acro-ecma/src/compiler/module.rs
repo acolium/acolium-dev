@@ -84,7 +84,7 @@ impl Compiler<'_> {
         for (name, pos) in vars {
             decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
         }
-        Self::lexical_decls(body, &mut decls, true);
+        Self::lexical_decls(body, &mut decls, true)?;
         self.open_scope(decls, ORIGIN)?;
         for binding in self.f().scopes[0].bindings.iter() {
             let place = match binding.loc {

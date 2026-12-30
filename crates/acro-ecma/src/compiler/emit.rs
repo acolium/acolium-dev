@@ -11,8 +11,8 @@ const MAX_LITERAL_ROOM: usize = 64;
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
     INITIALIZER, JumpContext, Loc, LoopIterator, NEW_TARGET, Names, ORIGIN, Resolved, Source, THIS,
-    WithScope, captured_names, collect_var_names, needs_arguments_object, needs_implicit_bindings,
-    too_large,
+    WithScope, captured_names, collect_var_names, insert, needs_arguments_object,
+    needs_implicit_bindings, push, too_large,
 };
 use crate::ast::{
     BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Dispose, Expr,
@@ -194,7 +194,7 @@ impl Compiler<'_> {
         for stmt in body {
             if let Stmt::Function(function) = stmt {
                 if let Some(name) = &function.name {
-                    vars.push((Rc::clone(name), function.pos));
+                    push(&mut vars, (Rc::clone(name), function.pos))?;
                 }
             }
         }
@@ -209,22 +209,22 @@ impl Compiler<'_> {
         for (index, (name, pos)) in vars.into_iter().enumerate() {
             self.poll(pos)?;
             let atom = self.intern(&name, pos)?;
-            if seen_globals.insert(atom, ()).is_some() {
+            if insert(&mut seen_globals, atom, ())?.is_some() {
                 continue;
             }
             let source = if local {
                 Source::Fresh
             } else {
-                self.f().globals.push(atom);
+                push(&mut self.f().globals, atom)?;
                 if index < function_names {
                     global_functions += 1;
                 }
                 Source::Global
             };
-            decls.push(Decl::new(name, BindingKind::Var, pos, source));
+            push(&mut decls, Decl::new(name, BindingKind::Var, pos, source))?;
         }
         let lexical_start = decls.len();
-        Self::lexical_decls(body, &mut decls, false);
+        Self::lexical_decls(body, &mut decls, false)?;
         // A lexical declaration of a non-configurable global property such as `undefined` is
         // not an early error: GlobalDeclarationInstantiation throws it when the script runs
         // (ECMA-262 16.1.7 step 3.d), which `declare_globals` does.
@@ -315,7 +315,7 @@ impl Compiler<'_> {
         for stmt in body {
             if let Stmt::Function(function) = stmt {
                 if let Some(name) = &function.name {
-                    vars.push((Rc::clone(name), function.pos));
+                    push(&mut vars, (Rc::clone(name), function.pos))?;
                 }
             }
         }
@@ -404,7 +404,7 @@ impl Compiler<'_> {
                 }
             }
         }
-        Self::lexical_decls(body, &mut decls, false);
+        Self::lexical_decls(body, &mut decls, false)?;
         self.open_scope(decls, ORIGIN)?;
         let fn_index = self.fns.len() - 1;
         if strict {
@@ -470,7 +470,12 @@ impl Compiler<'_> {
 
     /// Adds a block's `let` and `const` bindings and, when `functions` is set, its function
     /// declarations (script-level functions are global properties instead).
-    pub(super) fn lexical_decls(stmts: &[Stmt], decls: &mut Vec<Decl>, functions: bool) {
+    pub(super) fn lexical_decls(
+        stmts: &[Stmt],
+        decls: &mut Vec<Decl>,
+        functions: bool,
+    ) -> CResult<()> {
+        let mut add = |decl| push(decls, decl);
         for stmt in stmts {
             match stmt {
                 Stmt::Decl(kind @ (DeclKind::Let | DeclKind::Const), declarators) => {
@@ -485,23 +490,25 @@ impl Compiler<'_> {
                         for (name, pos) in names {
                             let mut decl = Decl::new(name, kind, pos, Source::Fresh);
                             decl.initialized_at = declarator.end;
-                            decls.push(decl);
+                            add(decl)?;
                         }
                     }
                 }
                 Stmt::Function(function) if functions => {
                     if let Some(name) = &function.name {
-                        decls.push(Decl::new(
+                        let source = Source::Fresh;
+                        add(Decl::new(
                             Rc::clone(name),
                             BindingKind::Var,
                             function.pos,
-                            Source::Fresh,
-                        ));
+                            source,
+                        ))?;
                     }
                 }
                 _ => {}
             }
         }
+        Ok(())
     }
 
     /// Creates closures for a block's function declarations before its statements run.
@@ -583,7 +590,7 @@ impl Compiler<'_> {
         }
         let state = self.f();
         let child = u16::try_from(state.children.len()).map_err(|_| too_large(function.pos))?;
-        state.children.push(template);
+        push(&mut state.children, template)?;
         self.emit(Instr::Closure(child));
         Ok(())
     }
@@ -697,7 +704,7 @@ impl Compiler<'_> {
                     match existing {
                         None => {
                             if let Some(index) = &mut private_name_index {
-                                index.insert(Rc::clone(name), private_names.len());
+                                insert(index, Rc::clone(name), private_names.len())?;
                             } else if private_names.len() == 8 {
                                 let mut index = FastMap::default();
                                 for (position, (seen, _, _)) in private_names.iter().enumerate() {
@@ -706,13 +713,16 @@ impl Compiler<'_> {
                                 index.insert(Rc::clone(name), private_names.len());
                                 private_name_index = Some(index);
                             }
-                            private_names.push((Rc::clone(name), member.is_static, bit));
-                            decls.push(Decl::new(
-                                Rc::clone(name),
-                                BindingKind::Const,
-                                ORIGIN,
-                                Source::Fresh,
-                            ));
+                            push(&mut private_names, (Rc::clone(name), member.is_static, bit))?;
+                            push(
+                                &mut decls,
+                                Decl::new(
+                                    Rc::clone(name),
+                                    BindingKind::Const,
+                                    ORIGIN,
+                                    Source::Fresh,
+                                ),
+                            )?;
                         }
                         Some(index) => {
                             let entry = &mut private_names[index];
@@ -726,31 +736,35 @@ impl Compiler<'_> {
                     }
                     if bit != FIELD && !member.is_static {
                         let kind = PrivateElementKind::of(&member.value);
-                        decls.push(Decl::new(
-                            private_element_name(kind, name),
-                            BindingKind::Const,
-                            ORIGIN,
-                            Source::Fresh,
-                        ));
+                        push(
+                            &mut decls,
+                            Decl::new(
+                                private_element_name(kind, name),
+                                BindingKind::Const,
+                                ORIGIN,
+                                Source::Fresh,
+                            ),
+                        )?;
                     }
                 }
                 PropKey::Computed(_) if member.kind == ClassMemberKind::Field => {
-                    decls.push(Decl::new(
-                        computed_field_name(computed_fields),
-                        BindingKind::Var,
-                        ORIGIN,
-                        Source::Fresh,
-                    ));
+                    push(
+                        &mut decls,
+                        Decl::new(
+                            computed_field_name(computed_fields),
+                            BindingKind::Var,
+                            ORIGIN,
+                            Source::Fresh,
+                        ),
+                    )?;
                     computed_fields += 1;
                 }
                 PropKey::Computed(_) if member.kind == ClassMemberKind::ComputedKey => {
                     if let Expr::Ident(hidden, _) = &member.value {
-                        decls.push(Decl::new(
-                            Rc::clone(hidden),
-                            BindingKind::Var,
-                            ORIGIN,
-                            Source::Fresh,
-                        ));
+                        push(
+                            &mut decls,
+                            Decl::new(Rc::clone(hidden), BindingKind::Var, ORIGIN, Source::Fresh),
+                        )?;
                     }
                 }
                 _ => {}
@@ -761,23 +775,19 @@ impl Compiler<'_> {
                 crate::ast::DECORATED_INSTANCE_EXTRA,
                 crate::ast::DECORATED_STATIC_EXTRA,
             ] {
-                decls.push(Decl::new(
-                    Rc::from(binding),
-                    BindingKind::Var,
-                    ORIGIN,
-                    Source::Fresh,
-                ));
+                push(
+                    &mut decls,
+                    Decl::new(Rc::from(binding), BindingKind::Var, ORIGIN, Source::Fresh),
+                )?;
             }
             for member in &class.members {
                 if let (ClassMemberKind::Field, Expr::Ident(record, _)) =
                     (member.kind, &member.value)
                 {
-                    decls.push(Decl::new(
-                        Rc::clone(record),
-                        BindingKind::Var,
-                        ORIGIN,
-                        Source::Fresh,
-                    ));
+                    push(
+                        &mut decls,
+                        Decl::new(Rc::clone(record), BindingKind::Var, ORIGIN, Source::Fresh),
+                    )?;
                 }
             }
         }
@@ -1465,7 +1475,7 @@ impl Compiler<'_> {
         name: Option<&Rc<[u16]>>,
     ) -> CResult<usize> {
         let index = self.templates.len();
-        self.templates.push(None);
+        push(&mut self.templates, None)?;
         let held_body = function.body.borrow();
         let whole_body = held_body.as_slice();
         // Register zero is reserved for `this`, so a full u16 parameter count is invalid.
@@ -1538,42 +1548,54 @@ impl Compiler<'_> {
             if needs_home {
                 let home = self.temp(function.pos)?;
                 self.f().home_reg = Some(home);
-                decls.push(Decl::new(
-                    super::implicit(HOME),
-                    BindingKind::Var,
-                    function.pos,
-                    Source::Reg(home),
-                ));
+                push(
+                    &mut decls,
+                    Decl::new(
+                        super::implicit(HOME),
+                        BindingKind::Var,
+                        function.pos,
+                        Source::Reg(home),
+                    ),
+                )?;
             }
             if needs_function {
-                decls.push(Decl::new(
-                    super::implicit(FUNCTION),
-                    BindingKind::Var,
-                    function.pos,
-                    Source::Callee,
-                ));
+                push(
+                    &mut decls,
+                    Decl::new(
+                        super::implicit(FUNCTION),
+                        BindingKind::Var,
+                        function.pos,
+                        Source::Callee,
+                    ),
+                )?;
             }
             if needs_new_target {
                 let new_target = self.temp(function.pos)?;
                 self.f().new_target_reg = Some(new_target);
-                decls.push(Decl::new(
-                    super::implicit(NEW_TARGET),
-                    BindingKind::Var,
-                    function.pos,
-                    Source::Reg(new_target),
-                ));
+                push(
+                    &mut decls,
+                    Decl::new(
+                        super::implicit(NEW_TARGET),
+                        BindingKind::Var,
+                        function.pos,
+                        Source::Reg(new_target),
+                    ),
+                )?;
             }
         }
         // The first temporary after the parameters receives the arguments object at entry.
         if needs_arguments {
             let arguments = self.temp(function.pos)?;
             self.f().arguments_reg = Some(arguments);
-            decls.push(Decl::new(
-                super::implicit(ARGUMENTS),
-                BindingKind::Var,
-                function.pos,
-                Source::Reg(arguments),
-            ));
+            push(
+                &mut decls,
+                Decl::new(
+                    super::implicit(ARGUMENTS),
+                    BindingKind::Var,
+                    function.pos,
+                    Source::Reg(arguments),
+                ),
+            )?;
         }
         // In a sloppy simple parameter list the last duplicate owns the binding. Walking
         // backwards also stops a captured copy from reading a shadowed argument register.
@@ -1668,18 +1690,21 @@ impl Compiler<'_> {
         for (name, pos) in vars {
             body_decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
         }
-        Self::lexical_decls(&whole_body[binding_count..], &mut body_decls, true);
+        Self::lexical_decls(&whole_body[binding_count..], &mut body_decls, true)?;
         if function.self_binding {
             if let Some(name) = &function.name {
                 // Parameters and body declarations shadow the function's own name.
                 let shadowed = decls.iter().chain(&body_decls).any(|d| d.name == *name);
                 if !shadowed {
-                    decls.push(Decl::new(
-                        Rc::clone(name),
-                        BindingKind::Callee,
-                        function.pos,
-                        Source::Callee,
-                    ));
+                    push(
+                        &mut decls,
+                        Decl::new(
+                            Rc::clone(name),
+                            BindingKind::Callee,
+                            function.pos,
+                            Source::Callee,
+                        ),
+                    )?;
                 }
             }
         }
@@ -1960,7 +1985,7 @@ impl Compiler<'_> {
     fn block(&mut self, stmts: &[Stmt], pos: Pos) -> CResult<()> {
         self.check_block_scope(&[stmts])?;
         let mut decls = Vec::new();
-        Self::lexical_decls(stmts, &mut decls, true);
+        Self::lexical_decls(stmts, &mut decls, true)?;
         let scoped = !decls.is_empty();
         if scoped {
             self.open_scope(decls, pos)?;
@@ -2105,7 +2130,7 @@ impl Compiler<'_> {
                 for (name, pos, kind) in entries {
                     match declared.get(&name) {
                         None => {
-                            declared.insert(name, kind);
+                            declared.insert(name, kind)?;
                         }
                         Some(previous) => {
                             let repeatable =
@@ -2874,9 +2899,9 @@ impl Compiler<'_> {
         let at = self.emit(Instr::Jump(0));
         let context = &mut self.f().jumps[index];
         if is_break {
-            context.breaks.push(at);
+            push(&mut context.breaks, at)?;
         } else {
-            context.continues.push(at);
+            push(&mut context.continues, at)?;
         }
         Ok(())
     }
@@ -2942,7 +2967,7 @@ impl Compiler<'_> {
             // not get the errors of this close.
             if index > 0 || self.f().try_depth > try_depth {
                 let end = self.pc();
-                self.f().handlers.push(Handler {
+                self.add_handler(Handler {
                     start,
                     end,
                     target: Handler::CLOSE,
@@ -2958,11 +2983,18 @@ impl Compiler<'_> {
         self.f().jumps.len().min(usize::from(u16::MAX)) as u16
     }
 
+    /// If there is no memory for it, the end of the unit reports that.
+    fn add_handler(&mut self, handler: Handler) {
+        if push(&mut self.f().handlers, handler).is_err() {
+            self.out_of_memory = true;
+        }
+    }
+
     /// Sends exceptions from the instructions in `region` to `target`, with the environment that
     /// `env_reg` holds. The handler counts as nested in the jump contexts that are open now.
     fn handle(&mut self, region: core::ops::Range<u32>, target: u32, env_reg: Reg) {
         let depth = self.depth();
-        self.f().handlers.push(Handler {
+        self.add_handler(Handler {
             start: region.start,
             end: region.end,
             target,
@@ -3298,7 +3330,7 @@ impl Compiler<'_> {
         self.check_block_scope(&bodies)?;
         let mut decls = Vec::new();
         for case in &node.cases {
-            Self::lexical_decls(&case.body, &mut decls, true);
+            Self::lexical_decls(&case.body, &mut decls, true)?;
         }
         for decl in &mut decls {
             decl.unordered = true;
@@ -3333,7 +3365,7 @@ impl Compiler<'_> {
                 Some(test) => {
                     self.expr(test)?;
                     self.emit(Instr::StrictEq(discriminant));
-                    matches.push((self.emit(Instr::JumpIfTrue(0)), index));
+                    push(&mut matches, (self.emit(Instr::JumpIfTrue(0)), index))?;
                 }
                 None => default = Some(index),
             }
@@ -3351,6 +3383,9 @@ impl Compiler<'_> {
             self.patch(at, body_starts[index]);
         }
         for (table, first, run) in tables {
+            // The cases with their targets, and what `SwitchTable::new` makes of them.
+            let bytes = run.len() * 2 * size_of::<(u64, CaseKey, u32)>();
+            crate::string::room(bytes).ok_or_else(SourceError::out_of_memory)?;
             let cases = run
                 .into_iter()
                 .map(|(key, index)| (key, body_starts[first + index]))
@@ -3382,7 +3417,7 @@ impl Compiler<'_> {
                     None => break,
                 },
             };
-            keys.push((key, index));
+            push(&mut keys, (key, index))?;
         }
         Ok(keys)
     }
@@ -3652,7 +3687,7 @@ impl Compiler<'_> {
         }
         let context = self.f().finallies.last_mut().expect("finally context");
         let id = (context.escapes.len() + 2) as i32;
-        context.escapes.push(escape);
+        push(&mut context.escapes, escape)?;
         self.emit(Instr::LdaSmi(id));
         self.emit(Instr::Star(kind));
         let pops = self.f().open_envs - open_envs;
@@ -4137,6 +4172,9 @@ impl<'a> Args<'a> {
 fn assigns_name(root: &Expr, name: &str) -> bool {
     let targets = |target: &Expr| matches!(target, Expr::Ident(target, _) if &**target == name);
     let mut pending = Vec::new();
+    if pending.try_reserve(root.most_children()).is_err() {
+        return true;
+    }
     root.push_children(&mut pending);
     let mut next = Some(root);
     while let Some(expr) = next {
@@ -4152,6 +4190,10 @@ fn assigns_name(root: &Expr, name: &str) -> bool {
         }
         next = pending.pop();
         if let Some(child) = next {
+            if pending.try_reserve(child.most_children()).is_err() {
+                // It may, and not to know costs one move.
+                return true;
+            }
             child.push_children(&mut pending);
         }
     }
@@ -4855,7 +4897,7 @@ impl Compiler<'_> {
         let mut spine: Vec<(BinOp, &Expr)> = Vec::new();
         let mut leaf = root;
         while let Expr::Binary(op, left, right) = leaf {
-            spine.push((*op, right));
+            push(&mut spine, (*op, right))?;
             leaf = left;
         }
         let mut levels = spine.iter().rev();
@@ -4907,7 +4949,7 @@ impl Compiler<'_> {
         let mut spine: Vec<(LogicOp, &Expr)> = Vec::new();
         let mut leaf = root;
         while let Expr::Logical(op, left, right) = leaf {
-            spine.push((*op, right));
+            push(&mut spine, (*op, right))?;
             leaf = left;
         }
         self.expr(leaf)?;
@@ -5595,6 +5637,8 @@ impl Compiler<'_> {
     fn tagged_template(&mut self, template: &TaggedTemplate) -> CResult<()> {
         let index = self.f().templates.len();
         let id = next_template_id();
+        let parts = template.raw.len() * size_of::<Option<Rc<[u16]>>>();
+        crate::string::room(parts * 2).ok_or_else(SourceError::out_of_memory)?;
         self.f().templates.push(TemplateSite {
             id,
             cooked: template.cooked.clone(),

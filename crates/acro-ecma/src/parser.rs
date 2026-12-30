@@ -105,6 +105,16 @@ impl Ahead {
         self.len += 1;
     }
 
+    /// Whether there is memory for one more token.
+    fn can_grow(&mut self) -> bool {
+        self.later.len() < self.later.capacity() || self.later.try_reserve(1).is_ok()
+    }
+
+    /// Ends the stream with `eof`, in place of the last of at least two tokens.
+    fn end_with(&mut self, eof: Token) {
+        *self.later.back_mut().unwrap_or(&mut self.next) = eof;
+    }
+
     /// Takes the current token. There must be one after it.
     fn pop(&mut self) -> Token {
         self.len -= 1;
@@ -311,23 +321,42 @@ struct Params {
 }
 
 impl Params {
-    fn add(&mut self, name: (Name, Pos), default: Option<Expr>) {
+    fn add(&mut self, name: (Name, Pos), default: Option<Expr>) -> PResult<()> {
         // The list of defaults stays empty as long as there is none.
         if default.is_some() || !self.defaults.is_empty() {
             self.defaults.resize_with(self.names.len(), || None);
-            self.defaults.push(default);
+            push(&mut self.defaults, default)?;
         }
-        add(&mut self.names, name);
+        add(&mut self.names, name)
     }
 }
 
 /// Adds `item` to a list of the tree. Most lists have one item, and a vector starts with room for
 /// four.
-fn add<T>(list: &mut Vec<T>, item: T) {
+fn add<T>(list: &mut Vec<T>, item: T) -> PResult<()> {
     if list.capacity() == 0 {
         list.reserve_exact(1);
     }
+    push(list, item)
+}
+
+/// An empty list with room for `len` items.
+fn list_of<T>(len: usize) -> PResult<Vec<T>> {
+    let mut list = Vec::new();
+    match list.try_reserve_exact(len) {
+        Ok(()) => Ok(list),
+        Err(_) => Err(SourceError::out_of_memory()),
+    }
+}
+
+/// Adds `item` to a list that can be as long as the source.
+#[inline]
+fn push<T>(list: &mut Vec<T>, item: T) -> PResult<()> {
+    if !crate::string::can_grow(list) {
+        return Err(SourceError::out_of_memory());
+    }
     list.push(item);
+    Ok(())
 }
 
 /// A list of the tree without the room that it has left over from growing. Most lists are short,
@@ -704,7 +733,7 @@ impl<'a> Parser<'a> {
         let mut result = Ok(());
         while !self.at(&Tok::Eof) {
             match self.statement() {
-                Ok(statement) => body.push(statement),
+                Ok(statement) => push(&mut body, statement)?,
                 Err(error) => {
                     result = Err(error);
                     break;
@@ -734,20 +763,27 @@ impl<'a> Parser<'a> {
     /// Lexes until the token at `offset` past the current one is buffered or the stream ends.
     /// A lexer error ends the stream with `Eof` and is recorded for `parse_script`.
     fn fill(&mut self, offset: usize) {
+        let eof = |start| Token {
+            tok: Tok::Eof,
+            newline_before: false,
+            start,
+            end: 0,
+            legacy: false,
+            escaped: false,
+        };
         while self.ahead.len <= offset && !self.exhausted {
+            if self.ahead.len > 1 && !self.ahead.can_grow() {
+                self.lex_error = Some(SourceError::out_of_memory());
+                self.exhausted = true;
+                self.ahead.end_with(eof(0));
+                return;
+            }
             let token = match self.lexer.next_token() {
                 Ok(token) => token,
                 Err(error) => {
-                    let eof = Token {
-                        tok: Tok::Eof,
-                        newline_before: false,
-                        start: error.column,
-                        end: 0,
-                        legacy: false,
-                        escaped: false,
-                    };
+                    let start = error.column;
                     self.lex_error = Some(error);
-                    eof
+                    eof(start)
                 }
             };
             self.exhausted = matches!(token.tok, Tok::Eof);
@@ -920,11 +956,11 @@ impl<'a> Parser<'a> {
         let mut opening = self.current().clone();
         loop {
             let (units, tail) = self.template_chunk(&opening)?;
-            quasis.push(units.into());
+            push(&mut quasis, units.into())?;
             if tail {
                 break;
             }
-            substitutions.push(self.expression(true)?);
+            push(&mut substitutions, self.expression(true)?)?;
             if !self.at_punct(P::RBrace) {
                 return Err(self.syntax("expected '}' in template literal"));
             }
@@ -944,12 +980,15 @@ impl<'a> Parser<'a> {
         let mut opening = self.current().clone();
         loop {
             let (chunk_cooked, chunk_raw, tail) = self.tagged_chunk(&opening)?;
-            cooked.push(chunk_cooked.map(|units| -> Rc<[u16]> { units.into() }));
-            raw.push(Rc::from(chunk_raw));
+            push(
+                &mut cooked,
+                chunk_cooked.map(|units| -> Rc<[u16]> { units.into() }),
+            )?;
+            push(&mut raw, Rc::from(chunk_raw))?;
             if tail {
                 break;
             }
-            substitutions.push(self.expression(true)?);
+            push(&mut substitutions, self.expression(true)?)?;
             if !self.at_punct(P::RBrace) {
                 return Err(self.syntax("expected '}' in template literal"));
             }
@@ -1471,7 +1510,7 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("expected '}'"));
                 }
                 match self.statement() {
-                    Ok(statement) => body.push(statement),
+                    Ok(statement) => push(&mut body, statement)?,
                     Err(error) => {
                         self.using_allowed = saved_using;
                         return Err(error);
@@ -1479,10 +1518,8 @@ impl<'a> Parser<'a> {
                 }
             }
             self.using_allowed = saved_using;
-            cases.push(SwitchCase {
-                test,
-                body: exact(body),
-            });
+            let body = exact(body);
+            push(&mut cases, SwitchCase { test, body })?;
         }
         self.switch_depth -= 1;
         Ok(Stmt::Switch(Box::new(SwitchStmt {
@@ -1508,7 +1545,7 @@ impl<'a> Parser<'a> {
                 return Err(self.syntax("expected '}'"));
             }
             let statement = self.statement()?;
-            add(&mut body, statement);
+            add(&mut body, statement)?;
         }
         Ok(exact(body))
     }
@@ -1559,13 +1596,14 @@ impl<'a> Parser<'a> {
                 return Err(self.syntax("missing initializer in destructuring declaration"));
             }
             let end = self.pos().offset;
-            declarators.push(Declarator {
+            let declarator = Declarator {
                 target,
                 init,
                 pos,
                 end,
                 dispose,
-            });
+            };
+            push(&mut declarators, declarator)?;
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -1878,7 +1916,7 @@ impl<'a> Parser<'a> {
         let mut lexical = Vec::new();
         match &target {
             ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, pos) => {
-                lexical.push((Rc::clone(name), *pos));
+                push(&mut lexical, (Rc::clone(name), *pos))?;
             }
             ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, pattern) => {
                 pattern.bound_names(&mut lexical);
@@ -2186,9 +2224,9 @@ impl<'a> Parser<'a> {
                 if is_rest {
                     params.rest = Some((Rc::clone(&hidden), pos));
                 } else {
-                    params.add((Rc::clone(&hidden), pos), default);
+                    params.add((Rc::clone(&hidden), pos), default)?;
                 }
-                params.patterns.push((pattern, hidden, pos));
+                push(&mut params.patterns, (pattern, hidden, pos))?;
             } else if is_rest {
                 params.rest = Some(self.identifier()?);
             } else {
@@ -2198,7 +2236,7 @@ impl<'a> Parser<'a> {
                 } else {
                     None
                 };
-                params.add(name, default);
+                params.add(name, default)?;
             }
             if is_rest {
                 if !self.at_punct(P::RParen) {
@@ -2240,7 +2278,7 @@ impl<'a> Parser<'a> {
             let mut rest = None;
             while !self.at_punct(P::RBracket) {
                 if self.eat_punct(P::Comma) {
-                    elements.push(None);
+                    push(&mut elements, None)?;
                     continue;
                 }
                 if self.eat_punct(P::Ellipsis) {
@@ -2250,7 +2288,7 @@ impl<'a> Parser<'a> {
                     }
                     break;
                 }
-                elements.push(Some(self.binding_element()?));
+                push(&mut elements, Some(self.binding_element()?))?;
                 if !self.at_punct(P::RBracket) {
                     self.expect_punct(P::Comma, "expected ',' in array pattern")?;
                 }
@@ -2291,7 +2329,7 @@ impl<'a> Parser<'a> {
                         target
                     }
                 };
-                properties.push((key, target));
+                push(&mut properties, (key, target))?;
                 if !self.at_punct(P::RBrace) {
                     self.expect_punct(P::Comma, "expected ',' in object pattern")?;
                 }
@@ -2441,7 +2479,7 @@ impl<'a> Parser<'a> {
         }
         let mut items = vec![first];
         while self.eat_punct(P::Comma) {
-            items.push(self.assignment(allow_in)?);
+            push(&mut items, self.assignment(allow_in)?)?;
         }
         Ok(Expr::Sequence(items.into()))
     }
@@ -3000,12 +3038,12 @@ impl<'a> Parser<'a> {
                 let count = items.len();
                 for (index, item) in items.iter_mut().enumerate() {
                     match item {
-                        Expr::Hole => elements.push(None),
+                        Expr::Hole => push(&mut elements, None)?,
                         Expr::Spread(inner) if index + 1 == count => {
                             rest = Some(Box::new(self.rest_pattern(inner, false)?));
                         }
                         Expr::Spread(_) => return Err(self.syntax("rest element must be last")),
-                        item => elements.push(Some(self.assignment_pattern(item)?)),
+                        item => push(&mut elements, Some(self.assignment_pattern(item)?))?,
                     }
                 }
                 Ok(Pattern::Array(elements, rest))
@@ -3024,7 +3062,10 @@ impl<'a> Parser<'a> {
                             rest = Some(Box::new(self.rest_pattern(value, true)?));
                         }
                         PropKey::Spread => return Err(self.syntax("rest element must be last")),
-                        key => pattern_properties.push((key, self.assignment_pattern(value)?)),
+                        key => push(
+                            &mut pattern_properties,
+                            (key, self.assignment_pattern(value)?),
+                        )?,
                     }
                 }
                 Ok(Pattern::Object(pattern_properties, rest))
@@ -3215,10 +3256,10 @@ impl<'a> Parser<'a> {
         while !self.at_punct(P::RParen) {
             if self.eat_punct(P::Ellipsis) {
                 let spread = Expr::Spread(Box::new(self.assignment(true)?));
-                add(&mut args, spread);
+                add(&mut args, spread)?;
             } else {
                 let argument = self.assignment(true)?;
-                add(&mut args, argument);
+                add(&mut args, argument)?;
             }
             if !self.eat_punct(P::Comma) {
                 break;
@@ -3372,7 +3413,7 @@ impl<'a> Parser<'a> {
         self.advance();
         let mut args = Vec::new();
         while !self.at_punct(P::RParen) && args.len() < 2 {
-            args.push(self.assignment(true)?);
+            push(&mut args, self.assignment(true)?)?;
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -3663,7 +3704,7 @@ impl<'a> Parser<'a> {
             comma_after_rest = false;
             // A comma where an element belongs is an elision, which leaves a hole.
             if self.eat_punct(P::Comma) {
-                items.push(Expr::Hole);
+                push(&mut items, Expr::Hole)?;
                 continue;
             }
             let rest = self.eat_punct(P::Ellipsis);
@@ -3671,9 +3712,9 @@ impl<'a> Parser<'a> {
             let item = self.assignment(true)?;
             unpatternable |= self.blocks_pattern(start, &item);
             if rest {
-                items.push(Expr::Spread(Box::new(item)));
+                push(&mut items, Expr::Spread(Box::new(item)))?;
             } else {
-                items.push(item);
+                push(&mut items, item)?;
             }
             if !self.eat_punct(P::Comma) {
                 break;
@@ -3845,7 +3886,7 @@ impl<'a> Parser<'a> {
             if self.eat_punct(P::LParen) {
                 let expr = self.expression(true)?;
                 self.expect_punct(P::RParen, "expected ')'")?;
-                decorators.push(expr);
+                push(&mut decorators, expr)?;
                 continue;
             }
             if !matches!(self.current().tok, Tok::Ident(_) | Tok::Keyword(Kw::Yield)) {
@@ -3882,7 +3923,7 @@ impl<'a> Parser<'a> {
                     eval: None,
                 }));
             }
-            decorators.push(expr);
+            push(&mut decorators, expr)?;
         }
         Ok(decorators)
     }
@@ -3971,7 +4012,7 @@ impl<'a> Parser<'a> {
             if self.eat_punct(P::Semicolon) {
                 continue;
             }
-            members.push(self.class_member(derived)?);
+            push(&mut members, self.class_member(derived)?)?;
         }
         self.close_private_scope()?;
         // The class's text is the constructor's text (ECMA-262 15.7.14 step 13).
@@ -3980,7 +4021,7 @@ impl<'a> Parser<'a> {
             .iter()
             .any(|member| member.kind == ClassMemberKind::AutoAccessor)
         {
-            members = expand_auto_accessors(members, pos);
+            members = expand_auto_accessors(members, pos)?;
         }
         let constructors = members
             .iter()
@@ -4066,7 +4107,7 @@ impl<'a> Parser<'a> {
         let decorated =
             !decorators.is_empty() || members.iter().any(|member| !member.decorators.is_empty());
         let mut decorated_fields = 0;
-        let mut kept = Vec::with_capacity(members.len());
+        let mut kept = list_of(members.len())?;
         let mut instance_body = Vec::new();
         let mut instance_methods = Vec::new();
         let mut static_body = Vec::new();
@@ -4113,9 +4154,11 @@ impl<'a> Parser<'a> {
                     } else {
                         &mut instance_body
                     };
-                    body.push(field);
-                    body.extend(extra);
-                    kept.push(member);
+                    push(body, field)?;
+                    if let Some(extra) = extra {
+                        push(body, extra)?;
+                    }
+                    push(&mut kept, member)?;
                 }
                 ClassMemberKind::Method | ClassMemberKind::Accessor
                     if !member.is_static && matches!(member.key, PropKey::Private(_)) =>
@@ -4124,15 +4167,21 @@ impl<'a> Parser<'a> {
                         let kind = PrivateElementKind::of(&member.value);
                         let hidden = private_element_name(kind, name);
                         let install = (kind, Rc::clone(name), hidden);
-                        instance_methods.push(Stmt::Expr(Expr::InitPrivate(Box::new(install))));
+                        push(
+                            &mut instance_methods,
+                            Stmt::Expr(Expr::InitPrivate(Box::new(install))),
+                        )?;
                     }
-                    kept.push(member);
+                    push(&mut kept, member)?;
                 }
                 ClassMemberKind::StaticBlock => {
                     let block = std::mem::replace(&mut member.value, Expr::Hole);
-                    static_body.push(Stmt::Expr(Expr::InvokeStatic(Box::new(block))));
+                    push(
+                        &mut static_body,
+                        Stmt::Expr(Expr::InvokeStatic(Box::new(block))),
+                    )?;
                 }
-                _ => kept.push(member),
+                _ => push(&mut kept, member)?,
             }
         }
         if decorated {
@@ -4145,17 +4194,27 @@ impl<'a> Parser<'a> {
                     pos,
                 ))
             };
-            instance_methods.push(run(crate::ast::DECORATED_INSTANCE_EXTRA));
+            push(
+                &mut instance_methods,
+                run(crate::ast::DECORATED_INSTANCE_EXTRA),
+            )?;
             static_body.insert(0, run(crate::ast::DECORATED_STATIC_EXTRA));
         }
         // Private methods and accessors are installed before any field is initialized.
-        instance_methods.append(&mut instance_body);
+        if instance_methods.is_empty() {
+            instance_methods = instance_body;
+        } else {
+            if instance_methods.try_reserve(instance_body.len()).is_err() {
+                return Err(SourceError::out_of_memory());
+            }
+            instance_methods.append(&mut instance_body);
+        }
         let has_instance = !instance_methods.is_empty();
         if has_instance {
-            kept.push(initializer(false, instance_methods));
+            push(&mut kept, initializer(false, instance_methods))?;
         }
         if !static_body.is_empty() {
-            kept.push(initializer(true, static_body));
+            push(&mut kept, initializer(true, static_body))?;
         }
         if has_instance && !derived {
             for member in &mut kept {
@@ -4433,7 +4492,7 @@ impl<'a> Parser<'a> {
                 let start = self.current().start;
                 let value = self.assignment(true)?;
                 unpatternable |= self.blocks_pattern(start, &value);
-                properties.push((PropKey::Spread, value));
+                push(&mut properties, (PropKey::Spread, value))?;
                 if !self.eat_punct(P::Comma) {
                     break;
                 }
@@ -4596,7 +4655,7 @@ impl<'a> Parser<'a> {
                 let units: Rc<[u16]> = "__proto__".encode_utf16().collect::<Vec<u16>>().into();
                 key = PropKey::Computed(Expr::Str(units, false));
             }
-            properties.push((key, value));
+            push(&mut properties, (key, value))?;
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -4633,12 +4692,12 @@ fn labelled(name: Name, body: Stmt) -> Stmt {
 /// takes its initializer and decorators, then a getter and a setter of its name that read and
 /// write that storage (ECMA-262 ClassElement : `accessor` ClassElementName Initializer). A computed name is
 /// evaluated once, into a hidden binding that both read.
-fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember> {
-    let mut expanded = Vec::with_capacity(members.len() + 2);
+fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> PResult<Vec<ClassMember>> {
+    let mut expanded = list_of(members.len() + 2)?;
     let mut count = 0;
     for member in members {
         if member.kind != ClassMemberKind::AutoAccessor {
-            expanded.push(member);
+            push(&mut expanded, member)?;
             continue;
         }
         // No source name contains `%`, so neither name can clash with one.
@@ -4718,7 +4777,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
             });
         }
     }
-    expanded
+    Ok(expanded)
 }
 
 #[cfg(test)]

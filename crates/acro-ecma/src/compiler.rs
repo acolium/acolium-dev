@@ -297,13 +297,14 @@ impl<T> Names<T> {
     }
 
     /// Adds a name that is not there yet.
-    fn insert(&mut self, name: Name, value: T) {
-        self.list.push((name, value));
+    fn insert(&mut self, name: Name, value: T) -> CResult<()> {
+        push(&mut self.list, (name, value))?;
         if self.list.len() > SCOPE_INDEX_THRESHOLD {
             for (place, (name, _)) in self.list.iter().enumerate().skip(self.index.len()) {
-                self.index.insert(Rc::clone(name), place as u32);
+                insert(&mut self.index, Rc::clone(name), place as u32)?;
             }
         }
+        Ok(())
     }
 }
 
@@ -316,8 +317,16 @@ struct BoundScope {
 }
 
 impl BoundScope {
-    fn new(names: Vec<Name>) -> Self {
-        let index = (names.len() > SCOPE_INDEX_THRESHOLD).then(|| names.iter().cloned().collect());
+    fn new(cache: &mut NameCache, names: Vec<Name>) -> Self {
+        let index = (names.len() > SCOPE_INDEX_THRESHOLD).then(|| {
+            let mut index = NameSet::default();
+            if index.try_reserve(names.len()).is_ok() {
+                index.extend(names.iter().cloned());
+            } else {
+                cache.out_of_memory = true;
+            }
+            index
+        });
         Self { names, index }
     }
 
@@ -348,8 +357,13 @@ impl<'a> FreeNames<'_, 'a> {
 
     fn reference(&mut self, name: &Name) {
         if !self.bound(name) {
-            self.free.insert(Rc::clone(name));
+            self.cache.add(&mut self.free, name);
         }
+    }
+
+    fn push_scope(&mut self, names: Vec<Name>) {
+        let scope = BoundScope::new(self.cache, names);
+        self.scopes.push(scope);
     }
 
     fn function(&mut self, function: &FunctionNode) {
@@ -369,7 +383,7 @@ impl<'a> FreeNames<'_, 'a> {
     }
 
     fn stmts(&mut self, stmts: &'a [Stmt]) {
-        self.scopes.push(BoundScope::new(lexical_names(stmts)));
+        self.push_scope(lexical_names(stmts));
         for stmt in stmts {
             self.stmt(stmt);
         }
@@ -420,7 +434,7 @@ impl<'a> FreeNames<'_, 'a> {
                 if let Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) = init {
                     declarators.iter().for_each(|d| d.names(&mut names));
                 }
-                self.scopes.push(BoundScope::new(names));
+                self.push_scope(names);
                 match init {
                     Some(ForInit::Decl(_, declarators)) => {
                         for declarator in declarators {
@@ -459,9 +473,7 @@ impl<'a> FreeNames<'_, 'a> {
                     if let Some(param) = param {
                         param.bound_names(&mut bound);
                     }
-                    self.scopes.push(BoundScope::new(
-                        bound.into_iter().map(|(name, _)| name).collect(),
-                    ));
+                    self.push_scope(bound.into_iter().map(|(name, _)| name).collect());
                     self.stmts(handler);
                     self.scopes.pop();
                 }
@@ -476,7 +488,7 @@ impl<'a> FreeNames<'_, 'a> {
                     .iter()
                     .flat_map(|case| lexical_names(&case.body))
                     .collect();
-                self.scopes.push(BoundScope::new(names));
+                self.push_scope(names);
                 for case in &node.cases {
                     if let Some(test) = &case.test {
                         self.expr(test);
@@ -520,7 +532,7 @@ impl<'a> FreeNames<'_, 'a> {
                         Vec::new()
                     }
                 };
-                self.scopes.push(BoundScope::new(names));
+                self.push_scope(names);
                 self.stmt(&node.body);
                 self.scopes.pop();
             }
@@ -543,7 +555,7 @@ impl<'a> FreeNames<'_, 'a> {
                         && self.bound(EVAL) =>
                 {
                     self.free.insert(Rc::from(BOUND_EVAL_CALL));
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::This(_) => self.reference(&implicit(THIS)),
                 Expr::NewTarget(_) => self.reference(&implicit(NEW_TARGET)),
@@ -552,11 +564,11 @@ impl<'a> FreeNames<'_, 'a> {
                     self.reference(&implicit(NEW_TARGET));
                     self.reference(&implicit(THIS));
                     self.reference(&Rc::from(INITIALIZER));
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::PrivateMember(member) | Expr::OptPrivateMember(member) => {
                     self.reference(&member.1);
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::PrivateName(name) => self.reference(name),
                 Expr::InitField(field) => {
@@ -564,7 +576,7 @@ impl<'a> FreeNames<'_, 'a> {
                         self.reference(name);
                     }
                     self.reference(&implicit(THIS));
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::InitFields => {
                     self.reference(&implicit(THIS));
@@ -577,12 +589,12 @@ impl<'a> FreeNames<'_, 'a> {
                     for (name, _) in &names {
                         self.reference(name);
                     }
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::InvokeStatic(_) => {
                     self.reference(&implicit(THIS));
                     self.reference(&implicit(HOME));
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::InitPrivate(element) => {
                     self.reference(&element.1);
@@ -592,7 +604,7 @@ impl<'a> FreeNames<'_, 'a> {
                 Expr::SuperMember(..) => {
                     self.reference(&implicit(HOME));
                     self.reference(&implicit(THIS));
-                    expr.push_children(&mut pending);
+                    self.cache.push_children(expr, &mut pending);
                 }
                 Expr::Function(function) | Expr::Accessor { function, .. } => {
                     self.function(function)
@@ -612,7 +624,7 @@ impl<'a> FreeNames<'_, 'a> {
                     next = Some(rest);
                     continue;
                 }
-                _ => expr.push_children(&mut pending),
+                _ => self.cache.push_children(expr, &mut pending),
             }
             next = pending.pop();
         }
@@ -732,14 +744,57 @@ struct FunctionNames {
     compiled: bool,
 }
 
+/// Adds `item` to a list that can be as long as the source.
+#[inline]
+fn push<T>(list: &mut Vec<T>, item: T) -> CResult<()> {
+    if !crate::string::can_grow(list) {
+        return Err(SourceError::out_of_memory());
+    }
+    list.push(item);
+    Ok(())
+}
+
+/// The same for a table.
+#[inline]
+fn insert<K: Eq + std::hash::Hash, V, S: std::hash::BuildHasher>(
+    table: &mut std::collections::HashMap<K, V, S>,
+    key: K,
+    value: V,
+) -> CResult<Option<V>> {
+    if !crate::string::can_insert(table) {
+        return Err(SourceError::out_of_memory());
+    }
+    Ok(table.insert(key, value))
+}
+
 /// The names of each function by the address of its node, which does not move.
 #[derive(Default)]
 struct NameCache {
     functions: FastMap<usize, FunctionNames>,
+    /// Set when `functions` could not grow. Names are then wrong, and nothing may be compiled.
+    out_of_memory: bool,
     /// What the many functions without free names share.
     none: Rc<NameSet>,
     /// Empty lists of functions that are analyzed, for the next ones: as many as were nested.
     spare: Vec<(Vec<BoundScope>, Vec<Name>)>,
+}
+
+impl NameCache {
+    fn add(&mut self, names: &mut NameSet, name: &Name) {
+        if names.len() == names.capacity() && names.try_reserve(1).is_err() {
+            self.out_of_memory = true;
+            return;
+        }
+        names.insert(Rc::clone(name));
+    }
+
+    fn push_children<'a>(&mut self, expr: &'a Expr, pending: &mut Vec<&'a Expr>) {
+        if pending.try_reserve(expr.most_children()).is_err() {
+            self.out_of_memory = true;
+            return;
+        }
+        expr.push_children(pending);
+    }
 }
 
 /// Names a function references that are not bound inside it.
@@ -752,6 +807,17 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
     if let Some(names) = cache.functions.get(&key) {
         return names.clone();
     }
+    if cache.out_of_memory {
+        return FunctionNames {
+            free: Rc::clone(&cache.none),
+            arguments: false,
+            home: false,
+            function: false,
+            new_target: false,
+            nests: false,
+            compiled: false,
+        };
+    }
     // Without the implicit bindings in scope, the walk finds the references to them.
     let (mut scopes, mut scope) = cache.spare.pop().unwrap_or_default();
     function_scope_names(function, false, &mut scope);
@@ -759,7 +825,7 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         scope.retain(|name| !matches!(&**name, ARGUMENTS | HOME | FUNCTION | NEW_TARGET));
     }
     let body = function.body.borrow();
-    scopes.push(BoundScope::new(scope));
+    scopes.push(BoundScope::new(cache, scope));
     let mut analyzer = FreeNames {
         cache: &mut *cache,
         scopes,
@@ -796,6 +862,10 @@ fn function_names(cache: &mut NameCache, function: &FunctionNode) -> FunctionNam
         nests,
         compiled: false,
     };
+    if !crate::string::can_insert(&mut cache.functions) {
+        cache.out_of_memory = true;
+        return names;
+    }
     cache.functions.insert(key, names.clone());
     names
 }
@@ -818,9 +888,10 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
     let mut names = Vec::new();
     function_scope_names(function, true, &mut names);
     let body = function.body.borrow();
+    let scope = BoundScope::new(cache, names);
     let mut analyzer = FreeNames {
         cache,
-        scopes: vec![BoundScope::new(names)],
+        scopes: vec![scope],
         free: NameSet::default(),
         skip_nested: true,
         nests: false,
@@ -837,9 +908,10 @@ fn calls_eval_directly(cache: &mut NameCache, function: &FunctionNode) -> bool {
 
 /// Whether a script body references `eval` freely, directly or from a nested function.
 fn body_may_call_eval(cache: &mut NameCache, body: &[Stmt]) -> bool {
+    let scope = BoundScope::new(cache, Vec::new());
     let mut analyzer = FreeNames {
         cache,
-        scopes: vec![BoundScope::new(Vec::new())],
+        scopes: vec![scope],
         free: NameSet::default(),
         skip_nested: false,
         nests: false,
@@ -861,7 +933,9 @@ fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>
     impl<'a> Collector<'_, 'a> {
         fn function(&mut self, function: &FunctionNode) {
             let free = free_names(self.cache, function);
-            self.out.extend(free.iter().cloned());
+            for name in free.iter() {
+                self.cache.add(&mut self.out, name);
+            }
         }
         fn stmt(&mut self, stmt: &'a Stmt) {
             match stmt {
@@ -983,7 +1057,7 @@ fn captured_names(cache: &mut NameCache, body: &[Stmt], defaults: &[Option<Expr>
                     Expr::Function(function) | Expr::Accessor { function, .. } => {
                         self.function(function)
                     }
-                    _ => expr.push_children(&mut pending),
+                    _ => self.cache.push_children(expr, &mut pending),
                 }
                 next = pending.pop();
             }
@@ -1166,13 +1240,14 @@ impl Scope {
         scope
     }
 
-    fn push(&mut self, binding: Binding) {
+    fn push(&mut self, binding: Binding) -> CResult<()> {
         let position = self.bindings.len() as u32;
         if let Some(index) = &mut self.index {
-            index.insert(Rc::clone(&binding.name), position);
+            insert(index, Rc::clone(&binding.name), position)?;
         }
-        self.bindings.own().push(binding);
+        push(self.bindings.own(), binding)?;
         self.make_index();
+        Ok(())
     }
 
     fn make_index(&mut self) {
@@ -1832,13 +1907,16 @@ fn compile_templates(
         free_cache: NameCache::default(),
     };
     let script = match unit(&mut compiler) {
-        Ok(script) => script,
         Err(_) if compiler.interrupted.is_some() => {
             return Err(CompileError::Interrupted(
                 compiler.interrupted.unwrap_or(InterruptReason::Terminated),
             ));
         }
-        Err(_) if compiler.out_of_memory => return Err(CompileError::OutOfMemory),
+        Ok(_) | Err(_) if compiler.out_of_memory || compiler.free_cache.out_of_memory => {
+            return Err(CompileError::OutOfMemory);
+        }
+        Err(error) if error.is_out_of_memory() => return Err(CompileError::OutOfMemory),
+        Ok(script) => script,
         Err(error) => return Err(CompileError::Source(error)),
     };
     compiler.templates[0] = Some(script);
@@ -1990,11 +2068,22 @@ impl Compiler<'_> {
     fn note(&mut self, pos: Pos) {
         let state = self.f();
         let pc = state.instrs.len() as u32;
+        if !crate::string::can_grow(&mut state.notes) {
+            self.out_of_memory = true;
+            return;
+        }
         state.notes.push((pc, pos.offset));
     }
 
+    /// Appends an instruction, and returns its index. If there is no memory for it, the next
+    /// [`Self::poll`] or the end of the unit reports that.
     fn emit(&mut self, instr: Instr) -> usize {
         let instrs = &mut self.f().instrs;
+        if !crate::string::can_grow(instrs) {
+            let end = instrs.len();
+            self.out_of_memory = true;
+            return end;
+        }
         instrs.push(instr);
         instrs.len() - 1
     }
@@ -2068,6 +2157,9 @@ impl Compiler<'_> {
 
     /// Counts one compilation step and checks for cancellation every `POLL_INTERVAL` steps.
     fn poll(&mut self, pos: Pos) -> CResult<()> {
+        if self.out_of_memory || self.free_cache.out_of_memory {
+            return Err(SourceError::out_of_memory());
+        }
         self.poll_countdown -= 1;
         if self.poll_countdown > 0 {
             return Ok(());
@@ -2104,8 +2196,8 @@ impl Compiler<'_> {
             return Ok(index);
         }
         let index = u16::try_from(state.names.len()).map_err(|_| too_large(pos))?;
-        state.names.push(atom);
-        state.name_index.insert(atom, index);
+        push(&mut state.names, atom)?;
+        insert(&mut state.name_index, atom, index)?;
         Ok(index)
     }
 
@@ -2139,8 +2231,8 @@ impl Compiler<'_> {
             index
         } else {
             let index = u32::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
-            state.constants.push(constant);
-            state.number_constants.insert(bits, index);
+            push(&mut state.constants, constant)?;
+            insert(&mut state.number_constants, bits, index)?;
             index
         };
         self.load_constant(index);
@@ -2180,7 +2272,7 @@ impl Compiler<'_> {
         let units = crate::bigint::literal_units(digits);
         let constants = &mut self.f().constants;
         let index = u32::try_from(constants.len()).map_err(|_| too_large(pos))?;
-        constants.push(Constant::String(JsStr::from_units(&units)));
+        push(constants, Constant::String(JsStr::from_units(&units)))?;
         self.emit(Instr::BigIntLiteral(index));
         Ok(())
     }
@@ -2199,10 +2291,10 @@ impl Compiler<'_> {
             index
         } else {
             let index = u32::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
-            state
-                .constants
-                .push(Constant::String(JsStr::from_units(units)));
-            state.string_constants.insert(Rc::clone(units), index);
+            crate::string::room(units.len() * 2).ok_or_else(SourceError::out_of_memory)?;
+            let constant = Constant::String(JsStr::from_units(units));
+            push(&mut state.constants, constant)?;
+            insert(&mut state.string_constants, Rc::clone(units), index)?;
             index
         };
         Ok(index)
@@ -2273,7 +2365,7 @@ impl Compiler<'_> {
                 } else {
                     decl.initialized_at
                 },
-            });
+            })?;
         }
         if bindings.capacity() <= SPARE_ENTRIES {
             self.spare_decls = bindings;

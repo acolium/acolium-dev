@@ -900,6 +900,7 @@ impl<'a> Lexer<'a> {
         self.position += 1;
         let is_end = |byte| byte == quote || matches!(byte, b'\\' | b'\n' | b'\r');
         let plain = self.plain_run(is_end);
+        crate::string::room(plain.len() * 2).ok_or_else(SourceError::out_of_memory)?;
         if self.peek_byte(plain.len()) == Some(quote) {
             self.position += plain.len() + 1;
             return Ok(Tok::Str(
@@ -909,6 +910,9 @@ impl<'a> Lexer<'a> {
         let mut units: Vec<u16> = Vec::new();
         loop {
             let plain = self.plain_run(is_end);
+            if units.try_reserve(plain.len()).is_err() {
+                return Err(SourceError::out_of_memory());
+            }
             units.extend(plain.iter().map(|&byte| u16::from(byte)));
             self.position += plain.len();
             let Some(character) = self.peek_char() else {
@@ -941,6 +945,9 @@ impl<'a> Lexer<'a> {
         let mut units: Vec<u16> = Vec::new();
         loop {
             let plain = self.plain_run(|byte| matches!(byte, b'`' | b'$' | b'\\' | b'\n' | b'\r'));
+            if units.try_reserve(plain.len()).is_err() {
+                return Err(SourceError::out_of_memory());
+            }
             units.extend(plain.iter().map(|&byte| u16::from(byte)));
             self.position += plain.len();
             let Some(character) = self.peek_char() else {

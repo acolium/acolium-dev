@@ -98,7 +98,8 @@ void *calloc(size_t count, size_t size) {
 void *realloc(void *old, size_t size) {
     size_t before = old ? malloc_usable_size(old) : 0;
     if (size > before) take(size - before);
-    if (fails(size)) return 0;
+    /* To shrink a block never fails: the allocators of the systems in question do it in place. */
+    if (size > before && fails(size)) return 0;
     void *block = __libc_realloc(old, size);
     if (block || !size) held -= before;
     return given(block);

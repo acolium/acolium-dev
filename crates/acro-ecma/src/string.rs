@@ -5,7 +5,7 @@
 //! derived equality and hashing are JavaScript string equality.
 
 use core::fmt::Write as _;
-use core::hash::{BuildHasherDefault, Hasher};
+use core::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 
 /// Blocks from this size on are only asked for where it can be told that there is no memory. A
 /// system that is out of memory refuses large blocks first, and scripts can ask for many of those.
@@ -23,6 +23,23 @@ pub(crate) fn room(bytes: usize) -> Option<()> {
         return Some(());
     }
     probe(bytes)
+}
+
+/// Whether `list` can take one more item. Lists that grow by what a script has are asked before each
+/// `push`, which then cannot fail.
+#[inline]
+pub(crate) fn can_grow<T>(list: &mut Vec<T>) -> bool {
+    list.len() < list.capacity() || list.try_reserve(1).is_ok()
+}
+
+/// Whether `table` can take one more entry.
+#[inline]
+pub(crate) fn can_insert<K, V, S>(table: &mut std::collections::HashMap<K, V, S>) -> bool
+where
+    K: Eq + Hash,
+    S: BuildHasher,
+{
+    table.len() < table.capacity() || table.try_reserve(1).is_ok()
 }
 
 /// As [`room`], for code that allocates about `bytes` in parts.
@@ -647,15 +664,11 @@ impl TextBuilder {
         }
     }
 
-    /// The string, or `None` when there is no memory for it: it is moved to a block of its size.
+    /// The string, or `None` when there is no memory for it. Bytes stay in their block, which only
+    /// gets smaller. Units are copied, since they may all fit in bytes.
     pub(crate) fn finish(self) -> Option<JsStr> {
         Some(match self {
-            Self::Latin1(bytes) => {
-                if bytes.len() < bytes.capacity() {
-                    room(bytes.len())?;
-                }
-                JsStr::Latin1(bytes.into())
-            }
+            Self::Latin1(bytes) => JsStr::Latin1(bytes.into()),
             Self::Utf16(units) => {
                 room(units.len() * 2)?;
                 JsStr::from_units(&units)

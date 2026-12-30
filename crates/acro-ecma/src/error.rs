@@ -19,6 +19,9 @@ pub struct SourceError {
     pub column: u32,
 }
 
+/// The message of [`SourceError::out_of_memory`].
+const OUT_OF_MEMORY: &str = "out of memory";
+
 impl SourceError {
     /// An error at a byte offset of the source. Until [`SourceError::placed`] has the source to
     /// look for the lines, its line is zero and its column is the offset.
@@ -29,6 +32,16 @@ impl SourceError {
             line: 0,
             column: offset,
         }
+    }
+
+    /// What parsing and compiling end with when there is no memory for the lists that they make. It
+    /// is reported as [`EvalError::OutOfMemory`], never as an error of the source.
+    pub(crate) fn out_of_memory() -> Self {
+        Self::at(SourceErrorKind::Unsupported, OUT_OF_MEMORY, 0)
+    }
+
+    pub(crate) fn is_out_of_memory(&self) -> bool {
+        self.message == OUT_OF_MEMORY
     }
 
     /// The error with its line and column in `source`.
@@ -112,6 +125,9 @@ impl std::error::Error for EvalError {}
 
 impl From<SourceError> for EvalError {
     fn from(error: SourceError) -> Self {
+        if error.is_out_of_memory() {
+            return Self::OutOfMemory;
+        }
         Self::Source(error)
     }
 }

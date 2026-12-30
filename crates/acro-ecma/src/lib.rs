@@ -1695,8 +1695,9 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>
 /// A source text, and where it has lone surrogates.
 pub(crate) type SourceText = (String, Vec<(u32, u16)>);
 
-/// A script's tree and its code can take about this many bytes for each byte of a long source.
-pub(crate) const SOURCE_WORK: usize = 24;
+/// The tree and the code of a script take at least about this many bytes for each byte of a long
+/// source, in many small blocks. The lists that can become large are checked as they grow.
+pub(crate) const SOURCE_WORK: usize = 8;
 
 /// Fails if there is not enough memory to parse and compile `source`.
 fn source_room(source: &str) -> Result<(), EvalError> {

@@ -3300,6 +3300,9 @@ impl Vm {
     /// The error of source text that did not parse. Text that is nested so deeply that it needs
     /// more native stack than there is left has a SyntaxError only if little was in use before it.
     pub(crate) fn source_failure(&mut self, error: crate::SourceError, source: &str) -> Exn {
+        if error.is_out_of_memory() {
+            return Exn::OUT_OF_MEMORY;
+        }
         let message = error.message;
         if message == NESTING_TOO_DEEP
             && self.native_stack_used() > self.limits.native_stack_bytes / 4
