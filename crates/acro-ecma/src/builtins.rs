@@ -2208,7 +2208,7 @@ impl<'h> Builder<'h> {
             "has" => Some(11),
             "delete" => Some(12),
             "set" => Some(13),
-            // Seven standard species accessors share this immutable getter name.
+            // The standard species accessors share this immutable getter name.
             // Reuse it instead of a three-use short name without growing the cache.
             "get [Symbol.species]" => Some(14),
             "concat" => Some(15),
@@ -3480,6 +3480,13 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         "SharedArrayBuffer",
         Native::SharedArrayBufferCtor,
         shared_array_buffer_proto,
+    )?;
+    b.accessor_under(
+        shared_array_buffer_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayBufferSpecies,
+        None,
     )?;
     b.getter(
         shared_array_buffer_proto,

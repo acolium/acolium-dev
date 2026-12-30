@@ -45,3 +45,19 @@ fn bad_species_results_throw() {
         );
     }
 }
+
+/// ECMA-262 25.2.4 and 25.2.5.6: shared buffers have the same accessor and use it.
+#[test]
+fn shared_buffers_have_a_species() {
+    evaluates_to(
+        "class S extends SharedArrayBuffer {} var s = new S(4).slice(0, 1); \
+         (s instanceof S) + ' ' + s.byteLength",
+        "true 1",
+    );
+    evaluates_to(
+        "var d = Object.getOwnPropertyDescriptor(SharedArrayBuffer, Symbol.species); \
+         [d.get.name, d.get.length, d.set, d.enumerable, d.configurable, d.get.call(7), \
+          SharedArrayBuffer[Symbol.species] === SharedArrayBuffer].join()",
+        "get [Symbol.species],0,,false,true,7,true",
+    );
+}
