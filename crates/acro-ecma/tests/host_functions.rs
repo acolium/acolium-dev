@@ -234,3 +234,54 @@ fn a_tick_budget_can_be_set_for_each_entry() {
         Ok(Completion::Number(49_995_000.0))
     );
 }
+
+#[test]
+fn a_queued_call_runs_in_turn_and_reports_what_it_throws() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime
+        .eval_task(
+            "var order = []; Promise.resolve().then(() => order.push('first'));",
+            false,
+        )
+        .expect("runs");
+    let fails = runtime
+        .eval_task_kept(
+            "() => { order.push('second'); throw new TypeError('no'); }",
+            false,
+        )
+        .expect("keeps");
+    runtime.queue_call(fails).expect("queues");
+    runtime.release_handle(fails);
+    runtime
+        .eval_task("Promise.resolve().then(() => order.push('third'));", false)
+        .expect("runs");
+    runtime.collect_garbage();
+    assert_eq!(runtime.run_one_job(), Ok(true));
+    let thrown = runtime.run_one_job();
+    assert!(matches!(thrown, Err(EvalError::Thrown { name, .. }) if name == "TypeError"));
+    assert_eq!(runtime.run_one_job(), Ok(true));
+    assert_eq!(runtime.run_one_job(), Ok(false));
+    assert_eq!(
+        runtime.eval("order.join()"),
+        Ok(Completion::String("first,second,third".into()))
+    );
+}
+
+#[test]
+fn a_host_can_tell_a_lone_surrogate_from_a_replacement_character() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime
+        .define_host_function("lone", |call| {
+            Ok(HostValue::Bool(call.has_lone_surrogate(0)?))
+        })
+        .expect("defines");
+    let source = r"[lone('\uFFFD'), lone('\uD800'), lone('a\uDC00\uD800'), lone('\u{1F600}'), lone(1)].join()";
+    assert_eq!(
+        runtime.eval(source),
+        Ok(Completion::String("false,true,true,false,false".into()))
+    );
+    let kept = runtime
+        .eval_task_kept(r"'\uD83D' + 'x'", false)
+        .expect("keeps");
+    assert_eq!(runtime.has_lone_surrogate(kept), Ok(true));
+}

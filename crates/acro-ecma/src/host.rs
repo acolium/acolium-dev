@@ -197,6 +197,12 @@ impl HostCall<'_> {
         Ok(self.vm.completion_of(self.arg(index))?)
     }
 
+    /// Whether argument `index` is a string with a lone surrogate, for which a Rust string has
+    /// U+FFFD instead.
+    pub fn has_lone_surrogate(&mut self, index: usize) -> Result<bool, HostError> {
+        Ok(self.vm.has_lone_surrogate(self.arg(index))?)
+    }
+
     /// The property `name` of argument `index`, which may call a getter.
     pub fn property(&mut self, index: usize, name: &str) -> Result<Completion, HostError> {
         let value = self.vm.host_property(self.arg(index), name)?;
@@ -360,6 +366,10 @@ impl Vm {
     }
 
     fn host_key(&mut self, name: &str) -> VmResult<Key> {
+        // Only text that starts with a digit can be an array index.
+        if !name.starts_with(|first: char| first.is_ascii_digit()) {
+            return Ok(Key::Atom(self.heap.intern_str(name)?));
+        }
         let name = self.text_value(name)?;
         self.property_key(name, true)
     }
@@ -420,6 +430,20 @@ impl Vm {
         } else {
             self.call_value(function, this, &values)
         }
+    }
+
+    pub(crate) fn has_lone_surrogate(&mut self, value: Value) -> VmResult<bool> {
+        let Some(string) = value.as_string() else {
+            return Ok(false);
+        };
+        let length = self.heap.string_len(string)?;
+        self.charge_text(length)?;
+        Ok(match self.heap.flat(string)? {
+            JsStr::Latin1(_) => false,
+            JsStr::Utf16(units) => {
+                char::decode_utf16(units.iter().copied()).any(|unit| unit.is_err())
+            }
+        })
     }
 
     /// What the host gets to see of `value`.

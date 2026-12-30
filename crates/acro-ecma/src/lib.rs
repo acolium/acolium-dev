@@ -786,6 +786,14 @@ impl Runtime {
         self.outcome(value)
     }
 
+    /// Whether the value under `handle` is a string with a lone surrogate, for which
+    /// [`Completion::String`] has U+FFFD instead.
+    pub fn has_lone_surrogate(&mut self, handle: HostHandle) -> Result<bool, EvalError> {
+        let value = self.vm.live_host_value(handle);
+        let found = value.and_then(|value| self.vm.has_lone_surrogate(value));
+        found.map_err(|error| self.execution_error(error))
+    }
+
     /// Keeps the property `name` of the value under `handle`. A getter runs as a task: the promise
     /// jobs that it queues stay queued.
     pub fn keep_property(
@@ -1025,6 +1033,16 @@ impl Runtime {
     #[must_use]
     pub fn has_pending_jobs(&self) -> bool {
         self.vm.has_pending_jobs()
+    }
+
+    /// Queues a call of the function under `handle` after the promise jobs that wait, as
+    /// `queueMicrotask` of a browser does. [`Runtime::run_one_job`] reports what it throws.
+    pub fn queue_call(&mut self, handle: HostHandle) -> Result<(), EvalError> {
+        let queued = self
+            .vm
+            .live_host_value(handle)
+            .and_then(|function| self.vm.queue_host_call(function));
+        queued.map_err(|error| self.execution_error(error))
     }
 
     /// Runs the oldest queued promise job, with a tick budget of its own, and gives whether there

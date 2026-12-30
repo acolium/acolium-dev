@@ -14,6 +14,8 @@ pub const REJECTED: u32 = 2;
 const FULFILL_REACTION: f64 = 0.0;
 const REJECT_REACTION: f64 = 1.0;
 const THENABLE: f64 = 2.0;
+/// A function that the host queued. What it throws goes to the host.
+const HOST_CALL: f64 = 3.0;
 
 /// How a reaction handler ended.
 enum Outcome {
@@ -301,6 +303,11 @@ impl Vm {
         store_element(self, queue, index, job)
     }
 
+    /// Queues a call of `function`, which has no arguments.
+    pub(crate) fn queue_host_call(&mut self, function: Value) -> VmResult<()> {
+        self.enqueue_job(HOST_CALL, function, Value::UNDEFINED, Value::UNDEFINED)
+    }
+
     /// Runs queued jobs in order until none remain, including the jobs they queue.
     pub fn run_jobs(&mut self) -> VmResult<()> {
         // A nested checkpoint could otherwise remove and unroot the running
@@ -414,6 +421,11 @@ impl Vm {
         let handler = self.array_entry(job, 1)?;
         let argument = self.array_entry(job, 2)?;
         let mut derived = self.array_entry(job, 3)?;
+        if kind == HOST_CALL {
+            return self
+                .call_value_from_host(handler, Value::UNDEFINED, &[])
+                .map(drop);
+        }
         if kind == THENABLE {
             let promise = derived
                 .as_object()
