@@ -25,6 +25,7 @@ import math
 import os
 import pathlib
 import re
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -91,6 +92,18 @@ def generated():
     }
 
 
+def prepared(program, folder, side):
+    """A copy of the program that the kernel has read in one way. How a file came into the page cache
+    decides how much of it a process maps, which changes the peak by up to 15%."""
+    copy = pathlib.Path(folder, f"program{side}")
+    shutil.copy(program, copy)
+    with open(copy, "rb") as file:
+        os.fsync(file.fileno())
+        os.posix_fadvise(file.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    copy.read_bytes()
+    return copy
+
+
 def run(program, script, seconds, env=None):
     done = subprocess.run(
         [program, script, str(seconds)], capture_output=True, text=True, env=env, timeout=300
@@ -153,7 +166,7 @@ def main():
         shim = os.path.join(folder, "heap_peak.so")
         source = ROOT / "scripts/acro-ecma-heap-peak.c"
         subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", shim, source], check=True)
-        pair = (options.acro, options.base)
+        pair = [prepared(path, folder, side) for side, path in enumerate((options.acro, options.base))]
 
         def cell(script):
             return measure(pair, script, options.rounds, options.seconds, shim, folder)
