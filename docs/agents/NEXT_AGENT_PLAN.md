@@ -1,4 +1,51 @@
-## A comparison with QuickJS-NG, both built alike — 2026-12-30 (latest)
+## Audit, and the engine in the browser, off by default — 2026-12-30 (latest)
+
+**Target:** what the owner asked for: check all code of the engine again for robustness and memory safety, then connect it to the browser, switched off by default. **State:** done. QuickJS-NG stays the default.
+
+- [The audit](../evidence/acro-ecma-safety-audit.md): what was checked, what was found and fixed, and what is not covered.
+- [The connection](../architecture/07-acro-ecma-engine.md#in-acro-script): `cargo test -p acro-script --no-default-features --features acro-engine` runs script with acro-ecma and has no C code for script in the program. For the macOS demo, add `--features acro-script/acro-engine`, which keeps QuickJS-NG in the program, unused.
+
+**Commits** after `bb22cfa`, fast-forward on `acro-ecma/engine-2026-11`:
+
+| Commit | Change |
+|---|---|
+| `6a8cdac` | Internal slots are not looked for along the prototypes |
+| `978f977` | Fewer collections when the heap is nearly full |
+| `250a573` | Long patterns and sources compile in linear time, and a long class of a `v` pattern no longer overflows the stack |
+| `099ceb2` | `scripts/acro-ecma-stress.sh` |
+| `37f4895` | Built-ins count their work and check large allocations |
+| `a780d2b`, `cd7db01` | What a browser needs of the host API |
+| `bf6efb9` | The click on a checkbox in two host calls, for both engines |
+| `fbd3d9c` | The feature `acro-engine` |
+| `78637b2` | The lists of the parser and compiler report that there is no memory, and `scripts/acro-ecma-alloc-levels.py` |
+
+**Verification** at `78637b2`, on Linux x86-64:
+- Test262: 54,022 of 54,022 with overflow checks and debug assertions, 45,962 of 45,962 for the matched release build. No parity gap, no regression.
+- `cargo test -p acro-ecma` in the audit profile: 1,366 with both features, 1,250 with neither, 1,305 with `temporal`. Clippy in the three configurations, Rust 1.87.
+- Stress: 6,000 random programs, 3,000 with a collection at every safepoint, 12,000 with refused allocations, 4,297 runs of long scripts with refused allocations. No finding.
+- `cargo test -p acro-script`: 264 with QuickJS-NG, 269 with acro-ecma, also with both in the build, and in a release build. Clippy with `-A deprecated`, Rust 1.87.
+- `cargo test --workspace`: 3,278. The speed gate on the matched build, 5 samples: 188 of 188.
+- Connected engine and `acro-ecma`: `cargo check` for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`.
+- [106 cells](../evidence/acro-ecma-matched.md), three runs. Before and after the audit: run time 0.73 and 0.73, heap 0.53 and 0.53, below in all 106 cells, process memory 1.09 and 1.12.
+- `benches/pointermove`: 19.7 µs for each event with acro-ecma, 20.0 with QuickJS-NG. An evaluation 9.2 against 10.2 µs. `querySelector` of a near node takes 10.3 against 8.8 µs, and 16.4 against 13.9 with a sibling selector, so there acro-ecma is slower (medians of five, both noisy).
+
+**Not verified:** the macOS demo and Windows, which were not run; the whole Test262 with forced collections after the last changes; fuzzing guided by coverage.
+
+**Known risks:**
+- An allocation of less than 64 KiB that fails still ends the process.
+- `error.stack` is in the diagnostics with acro-ecma and not with QuickJS-NG. Calls in tail position of strict code use no stack.
+- A host function cannot call script. A new binding that has to needs two host functions with script between them, as `beginCheckableInputClick` and `finishCheckableInputClick`.
+- Two `fetch_update` calls in `acro-script` are deprecated in the installed Rust, but their replacement is newer than 1.87. This was so before.
+
+**Why work stopped:** the target is reached.
+
+**Next target:** run the macOS demo with `acro-script/acro-engine` on a Mac, for a while and with real pages of the fixtures. Then the slower `querySelector` path: most of its instructions in the engine are in `Vm::dispatch` and in making the wrapper of the node. Invariants: both engines pass the tests of `acro-script`, no unsafe code, QuickJS-NG stays the default. After that the cells of the section below.
+
+**Waiting for the owner:** when acro-ecma becomes the default, and when `vendor/rquickjs` goes (E9).
+
+**PR and CI:** do not open another pull request without being told to, do not force-push, and keep `.github/workflows/` absent.
+
+## A comparison with QuickJS-NG, both built alike — 2026-12-30
 
 **Target:** a build that can be compared with QuickJS-NG fairly, which still passes all of the Test262 that applies, and is below QuickJS-NG in every cell. **State:** the build exists and passes. It is below QuickJS-NG in every cell for the heap only.
 
@@ -46,7 +93,7 @@
 
 **Next target:** the cells that are furthest behind, in this order: the initializer of class fields as a frame of the same interpreter loop instead of `call_value` (`class_fields`); the table of a Map or Set found by the shape of its object, as `view_shape` does for DataView (`map_only`, `weakmap`, `map_order`); the cost of a bytecode (`dataview`, `finally_return`, `array_backward`). Invariants: Test262 in both builds, no higher heap in any cell, collections only at safepoints, no unsafe code. For process memory, look for code of the parser and the compiler that is generated more than once.
 
-**Waiting for the owner:** whether to connect the engine to the browser, off by default. `crates/acro-script` must not change before that.
+**The owner agreed** to connect the engine to the browser, off by default. See the section above.
 
 **PR and CI:** do not open another pull request without being told to, do not force-push, and keep `.github/workflows/` absent.
 

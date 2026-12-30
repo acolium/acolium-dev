@@ -1,10 +1,11 @@
 # `acro-ecma`: Acrolium's pure-Rust ECMAScript engine
 
-Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. `acro-script` still runs the frozen QuickJS-NG engine through `vendor/rquickjs`, unless it is built with the feature `acro-engine` (see [below](#in-acro-script)), which is off by default.
 
 ## Status 2026-12-30
 
-- **Against QuickJS-NG,** both with the same features and the same kind of build, in 106 cells: the heap peak is lower in all (0.53 on average), and the run time in 87 (0.73). The peak memory of the process is not lower in 88 (1.09), because more of the program's code runs. See the [matched comparison](../evidence/acro-ecma-matched.md), the older [cells](../evidence/acro-ecma-cells.md) with `Intl` and `Temporal` built in, and the [decision](#process-memory-of-small-programs) on process memory.
+- **Against QuickJS-NG,** both with the same features and the same kind of build, in 106 cells: the heap peak is lower in all (0.53 on average), and the run time in 85 (0.73). The peak memory of the process is not lower in 88 (1.12), because more of the program's code runs. See the [matched comparison](../evidence/acro-ecma-matched.md), the older [cells](../evidence/acro-ecma-cells.md) with `Intl` and `Temporal` built in, and the [decision](#process-memory-of-small-programs) on process memory.
+- **Robustness:** all code was [audited](../evidence/acro-ecma-safety-audit.md) before the browser uses it. Lists that grow with a source or with what script gives a built-in are asked for room first (`string::can_grow`, `room`, `push_within`), because Rust ends the process when a plain `push` finds no memory. New code has to do the same. Native loops count their work (`charge_native_work`).
 - **Built-ins** are made when they are first used, and their names are part of the program (`known_names.rs`). A new runtime takes 42 KB.
 - **Collections** can look at new objects only. There is no write barrier: such a collection scans the older cells for references to newer ones.
 - **Large buffers** are separate blocks (`blocks.rs`), outside the arena that the collector compacts. Half of the new bytes count toward a collection.
@@ -15,6 +16,21 @@ Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 - **Values of a host:** a host holds script values by `HostHandle` and never sees a raw value, which a collection may move. A handle can be an argument, a receiver or a result, and its properties can be read and assigned. A handle that was released, or is of another runtime, is refused. The host has to release what it keeps; `kept_handles` counts it.
 - **Compiling:** the state of a function that is done (`FnState`) goes to the next one, emptied by `FnState::reset`. That names every field, so a new field does not compile until it is reset too. The parser keeps the current token and the next one outside its queue (`Ahead`). `new Function` compiles its function as a unit of its own, without a script around it. All direct evals in a scope share one list of what is visible there.
 - **The instruction loop is sensitive to where its code lies.** An unrelated new instruction once made other loops up to 19% slower with the same instruction counts. Members of classes are therefore defined by one function outside it (`define_member`), and throwing is marked as cold. After a change to `Vm::dispatch`, compare times, not only instruction counts.
+
+### In `acro-script`
+
+`acro-script` has a module `engine` with the names that its bindings use. `engine/quickjs.rs` takes them from `rquickjs`. `engine/acro.rs` provides the same names over the host API of `acro-ecma`. A Cargo feature decides:
+
+| Build of `acro-script` | Engine | QuickJS-NG in the program |
+|---|---|---|
+| default | QuickJS-NG | yes |
+| `--features acro-engine` | acro-ecma | yes, but unused |
+| `--no-default-features --features acro-engine` | acro-ecma | no, so no C code for script |
+
+- **Host functions do not call script.** They get their arguments and make a result. Where the browser has to act, call listeners and act again (the click on a checkbox), two host functions have script between them. `cancel_unfinished_clicks` undoes the first if script was stopped before the second.
+- **A handle lives as long as the Rust value that holds it.** Dropping the value puts the handle in a list, which is released at the next use of the engine. A value of another runtime is refused.
+- **Limits:** the memory limit is that of the heap. An interrupt check counts for 10,000 ticks. The stack limit bounds the number of nested calls, and the native stack has the engine's own limit.
+- **Differences that a page can see:** calls in tail position of strict code need no stack, as ECMA-262 asks, and `error.stack` is there to be read by the diagnostics.
 
 ## Status 2026-12-27
 
@@ -207,17 +223,17 @@ Progress against this plan is recorded in the 2026-11-05 status, not in the tabl
 
 | Milestone | Scope |
 |---|---|
-| E0 | Host contract extracted from `acro-script`, plus a recorded frozen baseline. Not started on this branch, because `acro-script` is under active development elsewhere. |
+| E0 | Host contract extracted from `acro-script`, plus a recorded frozen baseline. **The contract is the module `engine` of `acro-script`, and both engines pass its tests.** No baseline was recorded. |
 | E1–E2 | Core heap, collector, parser, compiler and interpreter. **The staged slice is implemented here.** |
 | E3–E4 | Built-in library breadth, RegExp, Date, typed arrays, Proxy and modules. |
 | E5 | Performance tiers. Inline caches and ropes are started here. |
 | E6 | Native DOM host kinds behind the E0 contract. |
 | E7–E8 | ES2026 long tail, hardening, fuzzing, and the full switching gates. |
-| E9 | Switch `acro-script`, delete `vendor/rquickjs`, update `05-javascript-runtime.md`. |
+| E9 | Switch `acro-script`, delete `vendor/rquickjs`, update `05-javascript-runtime.md`. **The feature `acro-engine` switches; the default has not changed.** |
 
 Switching gates (all required):
 - Every Test262 test QuickJS-NG passes also passes on `acro-ecma`.
 - At least 1.3× QuickJS-NG geometric-mean throughput, with no workload below 1.0×.
-- Peak heap at most QuickJS-NG's, and a clean result from fuzzing and fault injection.
+- Peak heap at most QuickJS-NG's, and a clean result from fuzzing and fault injection. Fault injection is clean since the [audit](../evidence/acro-ecma-safety-audit.md). Fuzzing guided by coverage was not done.
 
 See [`docs/evidence/acro-ecma-engine.md`](../evidence/acro-ecma-engine.md) for the measurements.
