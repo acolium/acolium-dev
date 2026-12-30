@@ -87,3 +87,63 @@ fn values_survive_collections_inside_callbacks() {
     // 7 * (3 + ... + 302) + 300 * 40
     assert_eq!(runtime.eval(source), Ok(Completion::Number(332_250.0)));
 }
+
+/// Consumers look at the helpers below them once for many steps, so these walks are longer than
+/// that, and leave garbage of which the heap has no room for all.
+#[test]
+fn long_walks_collect_what_their_callbacks_leave() {
+    let limits = Limits {
+        heap_bytes: 2 * 1024 * 1024,
+        ..Limits::default()
+    };
+    let source = "
+        function* count(n) { for (let i = 0; i < n; i++) yield { i, pad: [i, i, i, i] }; }
+        const kept = [];
+        const even = n => count(n).map(o => ({ v: o.i, pad: [o] })).filter(o => o.v % 2 === 0);
+        const sum = even(30000).reduce((p, o) => ({ s: p.s + o.v }), { s: 0 }).s;
+        let seen = 0;
+        even(30000).forEach((o, index) => { seen += o.v === index * 2 ? 1 : 0; if (index % 1000 === 0) kept.push(o); });
+        const found = even(30000).find(o => o.v === 20000);
+        const plain = { __proto__: Iterator.prototype, n: 0, next() { return { done: this.n >= 9000, value: { n: this.n++ } }; } };
+        [sum, seen, kept.length, kept.every((o, k) => o.v === k * 2000 && o.pad[0].i === o.v),
+         found.pad[0].pad.join(), even(30000).some(o => o.v < 0), even(30000).every(o => o.pad),
+         plain.reduce((p, o) => ({ n: p.n + o.n })).n,
+         even(1000).toArray().map(o => o.v).join() === Array.from({ length: 500 }, (_, k) => k * 2).join()].join('|')";
+    let mut runtime = Runtime::new(limits).expect("runtime starts");
+    let result = runtime.eval(source).expect("evaluates").to_js_string();
+    assert_eq!(
+        result,
+        "224985000|15000|15|true|20000,20000,20000,20000|false|true|40495500|true"
+    );
+}
+
+#[test]
+fn a_helper_that_ends_or_runs_during_a_walk_is_seen_at_once() {
+    let source = "
+        const log = [];
+        function* g() { try { let i = 0; while (true) yield i++; } finally { log.push('closed'); } }
+        // A helper in the middle is closed by the callback of the consumer.
+        let low = g().map(x => x), high = low.filter(() => true);
+        high.forEach(x => { log.push(x); if (x === 2) low.return(); });
+        // The consumer's own helper is closed.
+        high = g().take(5).map(x => x);
+        log.push(high.reduce((p, x) => { if (x === 1) high.return(); return p + ',' + x; }, ''));
+        // A helper that runs is not to be started again, and the error closes what is above it.
+        low = g().map(x => { if (x === 1) try { high.next(); } catch (e) { log.push(e.name); } return x; });
+        high = low.drop(0);
+        log.push(high.some(x => x === 3));
+        // Another consumer takes values out of the same chain.
+        high = g().filter(x => x % 2).take(4);
+        high.forEach(x => log.push(x, high.next().value));
+        // What a callback or a source throws ends the walk.
+        try { g().map(x => { if (x === 70) throw 'map'; return x; }).forEach(() => {}); } catch (e) { log.push(e); }
+        try { g().map(x => x).forEach(x => { if (x === 70) throw 'each'; }); } catch (e) { log.push(e); }
+        log.push(g().find(x => x === 100));
+        log.join()";
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let result = runtime.eval(source).expect("evaluates").to_js_string();
+    assert_eq!(
+        result,
+        "0,1,2,closed,closed,,0,1,TypeError,closed,true,1,3,5,7,closed,closed,map,closed,each,closed,100"
+    );
+}

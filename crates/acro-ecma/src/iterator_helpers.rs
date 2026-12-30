@@ -14,7 +14,7 @@ use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Failure, Vm, VmResult};
+use crate::vm::{Callback, ErrorKind, Exn, Failure, Vm, VmResult};
 
 /// The iterator and its `next` method, which every record holds.
 const ITERATOR: u32 = 0;
@@ -795,6 +795,12 @@ fn chained_record(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<
 /// The next value of the iterator below a helper. A value that is `dropped` is not read.
 fn step_source(vm: &mut Vm, record: ObjRef, dropped: bool) -> VmResult<Option<Value>> {
     let &mut [iterator, next, ..] = cells(vm, record)?;
+    step_under(vm, iterator, next, dropped)
+}
+
+/// The next value of an iterator, inside [`Vm::with_entries`].
+#[inline]
+fn step_under(vm: &mut Vm, iterator: Value, next: Value, dropped: bool) -> VmResult<Option<Value>> {
     match vm.run_generator_step(iterator, next)? {
         Some(Paused::Yield(value)) => Ok(Some(value)),
         Some(Paused::Done(_)) => Ok(None),
@@ -805,32 +811,121 @@ fn step_source(vm: &mut Vm, record: ObjRef, dropped: bool) -> VmResult<Option<Va
     }
 }
 
-/// The next value of the helper of `first`, whose state the caller has checked. Helpers of `map`,
-/// `filter`, `take` and `drop` that are over each other take their steps in this one loop instead
-/// of by native calls from each to the next.
+/// Helpers of `map`, `filter`, `take` and `drop` that are over each other, from the outermost on,
+/// and what they call. They take their steps in the one loop of [`step_chain`] instead of by
+/// native calls from each to the next.
 ///
-/// The records exist already, so they do not move before the end.
-fn run_chain(vm: &mut Vm, first: ObjRef) -> VmResult<Option<Value>> {
-    let mut records = [first; CHAIN];
-    let mut count = 1;
-    while count < CHAIN {
-        let iterator = slot(vm, records[count - 1], ITERATOR)?;
-        let next = slot(vm, records[count - 1], NEXT)?;
-        let Some(record) = chained_record(vm, iterator, next)? else {
-            break;
+/// This is only valid inside the [`Vm::with_entries`] it is made in, where nothing moves.
+struct Chain {
+    links: [Link; CHAIN],
+    count: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Link {
+    record: ObjRef,
+    work: Work,
+}
+
+/// What a helper of a [`Chain`] does with the values from below.
+#[derive(Clone, Copy)]
+enum Work {
+    Map(Callback),
+    Filter(Callback),
+    Take,
+    Drop,
+}
+
+impl Chain {
+    fn from(vm: &mut Vm, first: ObjRef) -> VmResult<Self> {
+        let unused = Link {
+            record: first,
+            work: Work::Take,
         };
-        records[count] = record;
-        count += 1;
+        let mut chain = Self {
+            links: [unused; CHAIN],
+            count: 0,
+        };
+        let mut record = first;
+        loop {
+            let [iterator, next, kind, callback, ..] = *cells(vm, record)?;
+            let work = match kind.as_number() {
+                Some(MAP) => Work::Map(vm.callback(callback)?),
+                Some(FILTER) => Work::Filter(vm.callback(callback)?),
+                Some(TAKE) => Work::Take,
+                Some(DROP) => Work::Drop,
+                _ => return Err(Exn(&Failure::Internal("helper kind"))),
+            };
+            chain.links[chain.count] = Link { record, work };
+            chain.count += 1;
+            if chain.count == CHAIN {
+                return Ok(chain);
+            }
+            match chained_record(vm, iterator, next)? {
+                Some(below) => record = below,
+                None => return Ok(chain),
+            }
+        }
     }
-    // The value that a filter decides about.
+}
+
+/// The next value of the helper of `first`, one that [`Chain`] knows.
+fn run_chain(vm: &mut Vm, first: ObjRef) -> VmResult<Option<Value>> {
     let kept = vm.native_roots.len();
     vm.native_roots
         .try_reserve(1)
         .map_err(|_| Exn::OUT_OF_MEMORY)?;
     vm.native_roots.push(Value::UNDEFINED);
-    let result = vm.with_entries(|vm| step_chain(vm, &records[..count], kept));
+    let result = vm.with_entries(|vm| {
+        let chain = Chain::from(vm, first)?;
+        step_chain(vm, &chain, kept)
+    });
     vm.native_roots.truncate(kept);
     result
+}
+
+/// The steps of a [`walk`] between which nothing moves. Finding out what to call is done once for
+/// all of them, and garbage that is older than them stays until their end.
+const WALK_STEPS: usize = 64;
+
+/// Gives `each` the values of an iterator until it has a result. The iterator, its `next` method,
+/// the callback that `each` gets, and a place for a value of [`step_chain`] are the roots from
+/// `at` on.
+fn walk(
+    vm: &mut Vm,
+    at: usize,
+    mut each: impl FnMut(&mut Vm, &Callback, Value) -> VmResult<Option<Value>>,
+) -> VmResult<Option<Value>> {
+    loop {
+        vm.collect_before(&mut []);
+        let end = vm.with_entries(|vm| {
+            let [iterator, next, callback] = [0, 1, 2].map(|index| vm.native_roots[at + index]);
+            let callback = vm.callback(callback)?;
+            let chain = match chained_record(vm, iterator, next)? {
+                Some(first) => Some(Chain::from(vm, first)?),
+                None => None,
+            };
+            for _ in 0..WALK_STEPS {
+                let value = match &chain {
+                    Some(chain) => step_chain(vm, chain, at + 3)?,
+                    None => step_under(vm, iterator, next, false)?,
+                };
+                let Some(value) = value else {
+                    return Ok(Some(None));
+                };
+                if let Some(found) = each(vm, &callback, value)? {
+                    return Ok(Some(Some(found)));
+                }
+                if vm.collection_is_due() {
+                    break;
+                }
+            }
+            Ok(None)
+        })?;
+        if let Some(end) = end {
+            return Ok(end);
+        }
+    }
 }
 
 /// The cells of the record of a chained helper.
@@ -852,16 +947,19 @@ fn count_down(remaining: &mut Value) -> bool {
     left > 0.0
 }
 
-fn step_chain(vm: &mut Vm, records: &[ObjRef], kept: usize) -> VmResult<Option<Value>> {
+/// The next value of the first helper of `chain`. The root `kept` is for the value that a filter
+/// decides about.
+fn step_chain(vm: &mut Vm, chain: &Chain, kept: usize) -> VmResult<Option<Value>> {
+    let links = &chain.links[..chain.count];
     let mut at = 0;
     let mut below = Below::Begin;
     // The helpers that drop the value they wait for, by their bits.
     let mut dropping = 0_u8;
     loop {
-        let record = records[at];
+        let Link { record, work } = &links[at];
+        let record = *record;
         let bit = 1 << at;
-        let [iterator, _, kind, callback, counter, remaining, state] = cells(vm, record)?;
-        let kind = kind.as_number().unwrap_or(MAP);
+        let [iterator, _, _, _, counter, remaining, state] = cells(vm, record)?;
         // The end of a step of this helper, unless it needs another value from below.
         let step = match below {
             Below::Begin => match state.as_number().unwrap_or(STATE_DONE) {
@@ -878,11 +976,11 @@ fn step_chain(vm: &mut Vm, records: &[ObjRef], kept: usize) -> VmResult<Option<V
                 STATE_DONE => Some(Ok(None)),
                 _ => {
                     *state = Value::number(STATE_RUNNING);
-                    if kind == TAKE && !count_down(remaining) {
+                    if matches!(work, Work::Take) && !count_down(remaining) {
                         let iterator = *iterator;
                         Some(close_normal(vm, iterator).map(|()| None))
                     } else {
-                        if kind == DROP && count_down(remaining) {
+                        if matches!(work, Work::Drop) && count_down(remaining) {
                             dropping |= bit;
                         }
                         None
@@ -891,32 +989,36 @@ fn step_chain(vm: &mut Vm, records: &[ObjRef], kept: usize) -> VmResult<Option<V
             },
             Below::Done => Some(Ok(None)),
             Below::Error(error) => Some(Err(error)),
-            Below::Value(value) if kind == TAKE || dropping & bit == 0 && kind == DROP => {
-                Some(Ok(Some(value)))
-            }
-            Below::Value(_) if kind == DROP => {
-                if !count_down(remaining) {
-                    dropping &= !bit;
+            Below::Value(value) => match work {
+                Work::Take => Some(Ok(Some(value))),
+                Work::Drop if dropping & bit == 0 => Some(Ok(Some(value))),
+                Work::Drop => {
+                    if !count_down(remaining) {
+                        dropping &= !bit;
+                    }
+                    None
                 }
-                None
-            }
-            Below::Value(value) => {
-                let args = [value, *counter];
-                let (callback, iterator) = (*callback, *iterator);
-                *counter = Value::number(counter.as_number().unwrap_or(0.0) + 1.0);
-                if kind == FILTER {
-                    vm.native_roots[kept] = value;
+                Work::Map(callback) | Work::Filter(callback) => {
+                    let is_filter = matches!(work, Work::Filter(_));
+                    let args = [value, *counter];
+                    let iterator = *iterator;
+                    *counter = Value::number(counter.as_number().unwrap_or(0.0) + 1.0);
+                    if is_filter {
+                        vm.native_roots[kept] = value;
+                    }
+                    match vm.run_callback(callback, &args) {
+                        Ok(result) if !is_filter => Some(Ok(Some(result))),
+                        Ok(result) if vm.to_boolean(result)? => {
+                            Some(Ok(Some(vm.native_roots[kept])))
+                        }
+                        Ok(_) => None,
+                        Err(error) => Some(Err(close_with_error(vm, iterator, error))),
+                    }
                 }
-                match vm.run_callback(callback, &args) {
-                    Ok(result) if kind == MAP => Some(Ok(Some(result))),
-                    Ok(result) if vm.to_boolean(result)? => Some(Ok(Some(vm.native_roots[kept]))),
-                    Ok(_) => None,
-                    Err(error) => Some(Err(close_with_error(vm, iterator, error))),
-                }
-            }
+            },
         };
         let Some(step) = step else {
-            if at + 1 < records.len() {
+            if at + 1 < links.len() {
                 at += 1;
                 below = Below::Begin;
             } else {
@@ -1085,22 +1187,22 @@ fn walk_callback(
     require_object(vm, this, method)?;
     callable_or_close(vm, this, arg(args, 0), method)?;
     let next = next_method(vm, this)?;
-    let roots = [this, next, arg(args, 0), Value::UNDEFINED];
-    vm.with_roots(&roots, |vm, at| {
+    // The last is the value that is being looked at.
+    let (kept, none) = (Value::UNDEFINED, Value::UNDEFINED);
+    vm.with_roots(&[this, next, arg(args, 0), kept, none], |vm, at| {
         let mut counter = 0.0;
-        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
-            vm.native_roots[at + 3] = value;
-            let callback = vm.native_roots[at + 2];
+        walk(vm, at, |vm, callback, value| {
+            vm.native_roots[at + 4] = value;
             let result = vm
-                .call_unheld(callback, Value::UNDEFINED, &[value, Value::number(counter)])
+                .run_callback(callback, &[value, Value::number(counter)])
                 .map_err(|error| close_with_error(vm, vm.native_roots[at], error))?;
             counter += 1.0;
-            if let Some(found) = decide(vm, vm.native_roots[at + 3], result)? {
+            let found = decide(vm, vm.native_roots[at + 4], result)?;
+            if found.is_some() {
                 close_normal(vm, vm.native_roots[at])?;
-                return Ok(Some(found));
             }
-        }
-        Ok(None)
+            Ok(found)
+        })
     })
 }
 
@@ -1135,24 +1237,25 @@ pub(crate) fn reduce(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     let reducer = arg(args, 0);
     callable_or_close(vm, this, reducer, "reduce")?;
     let next = next_method(vm, this)?;
-    let roots = [this, next, reducer, arg(args, 1)];
+    // The last is the result so far.
+    let roots = [this, next, reducer, Value::UNDEFINED, arg(args, 1)];
     let mut started = args.len() >= 2;
     vm.with_roots(&roots, |vm, at| {
         let mut counter = 0.0;
-        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
-            vm.native_roots[at + 3] = if started {
-                let (reducer, so_far) = (vm.native_roots[at + 2], vm.native_roots[at + 3]);
-                let step = [so_far, value, Value::number(counter)];
-                vm.call_unheld(reducer, Value::UNDEFINED, &step)
+        walk(vm, at, |vm, reducer, value| {
+            vm.native_roots[at + 4] = if started {
+                let step = [vm.native_roots[at + 4], value, Value::number(counter)];
+                vm.run_callback(reducer, &step)
                     .map_err(|error| close_with_error(vm, vm.native_roots[at], error))?
             } else {
                 value
             };
             started = true;
             counter += 1.0;
-        }
+            Ok(None)
+        })?;
         if started {
-            return Ok(vm.native_roots[at + 3]);
+            return Ok(vm.native_roots[at + 4]);
         }
         Err(vm.throw_error(
             ErrorKind::Type,
@@ -1164,14 +1267,16 @@ pub(crate) fn reduce(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
 pub(crate) fn to_array(vm: &mut Vm, this: Value) -> VmResult<Value> {
     require_object(vm, this, "toArray")?;
     let next = next_method(vm, this)?;
-    vm.with_roots(&[this, next], |vm, at| {
-        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
+    let none = Value::UNDEFINED;
+    vm.with_roots(&[this, next, none, none], |vm, at| {
+        walk(vm, at, |vm, _, value| {
             vm.native_roots
                 .try_reserve(1)
                 .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.native_roots.push(value);
-        }
-        let items = vm.native_roots.split_off(at + 2);
+            Ok(None)
+        })?;
+        let items = vm.native_roots.split_off(at + 4);
         crate::builtins::array_of_values(vm, &items)
     })
 }

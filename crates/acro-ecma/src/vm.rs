@@ -1050,6 +1050,15 @@ pub(crate) enum LoopStep {
     Entered,
 }
 
+/// A function that a built-in calls again and again. It is valid as long as nothing moves.
+#[derive(Clone, Copy)]
+pub(crate) struct Callback {
+    callee: Value,
+    /// For a closure with a simple frame: its code and environment, the size of its frame, the
+    /// count of its parameters, and whether its `this` is the global object.
+    frame: Option<(u32, u32, u16, u16, bool)>,
+}
+
 impl Vm {
     pub fn new(mut heap: Heap, realm: Realm, limits: VmLimits) -> Self {
         heap.settle();
@@ -1899,7 +1908,7 @@ impl Vm {
     /// Whether the memory in use, or the number of compiled expressions, has grown enough. Each
     /// RegExp object that adds an expression is an allocation.
     #[inline]
-    fn collection_is_due(&self) -> bool {
+    pub(crate) fn collection_is_due(&self) -> bool {
         self.heap.above_threshold() || self.has_many_regexps()
     }
 
@@ -3755,28 +3764,40 @@ impl Vm {
         result
     }
 
-    /// Calls `callee` with an undefined `this` inside [`Vm::with_entries`].
-    pub(crate) fn run_callback(&mut self, callee: Value, args: &[Value]) -> VmResult<Value> {
+    /// What [`Vm::run_callback`] needs to know about `callee`, inside [`Vm::with_entries`].
+    pub(crate) fn callback(&self, callee: Value) -> VmResult<Callback> {
         let kind = match callee.as_object() {
             Some(object) if self.realm_id == 0 => self.heap.object(object)?.kind,
-            _ => return self.call_unheld_now(callee, Value::UNDEFINED, args),
+            _ => {
+                return Ok(Callback {
+                    callee,
+                    frame: None,
+                });
+            }
         };
-        let layout = match kind {
+        let frame = match kind {
             Kind::Closure { code, env } => match self.codes.get(code as usize) {
                 Some(compiled) if compiled.frame_entry != FrameEntry::General => Some((
                     code,
                     env,
-                    usize::from(compiled.frame_size),
-                    usize::from(compiled.param_count),
+                    compiled.frame_size,
+                    compiled.param_count,
                     compiled.frame_entry == FrameEntry::Sloppy,
                 )),
                 _ => None,
             },
             _ => None,
         };
-        let Some((code, env, frame_size, param_count, sloppy)) = layout else {
+        Ok(Callback { callee, frame })
+    }
+
+    /// Calls `callback` with an undefined `this` inside the [`Vm::with_entries`] it is from.
+    pub(crate) fn run_callback(&mut self, callback: &Callback, args: &[Value]) -> VmResult<Value> {
+        let callee = callback.callee;
+        let Some((code, env, frame_size, param_count, sloppy)) = callback.frame else {
             return self.call_unheld_now(callee, Value::UNDEFINED, args);
         };
+        let (frame_size, param_count) = (usize::from(frame_size), usize::from(param_count));
         let window = self.stack.len();
         self.reserve_stack_additional(args.len() + 1)?;
         self.stack.push(Value::UNDEFINED);
