@@ -1,167 +1,181 @@
 # acro-ecma and QuickJS-NG, cell by cell
 
-106 scripts and four metrics, before (`c38e634`) and after (`511da92`) the work of 2026-12-29 and 2026-12-30. A ratio is acro-ecma / QuickJS-NG 0.17.0, so that below 1.00 is better. **Bold** ratios are not below 1.00.
+106 scripts and four metrics, before (`c38e634`) and after (`1977a29`) the work of 2026-12-29 and 2026-12-30. A ratio is acro-ecma / QuickJS-NG 0.17.0, so that below 1.00 is better. **Bold** ratios are not below 1.00.
 
 | Metric | Mean ratio before | Mean ratio now | Cells below 1.00 before | Now |
 |---|---:|---:|---:|---:|
-| Evaluation time | 0.81 | **0.66** | 75 of 106 | **96 of 106** |
-| The same with the creation of the runtime | 0.83 | **0.64** | 74 of 106 | **101 of 106** |
-| Heap peak | 1.50 | **0.52** | 49 of 106 | **106 of 106** |
-| Peak memory of the process | 1.39 | **1.34** | 16 of 106 | **16 of 106** |
+| Evaluation time | 0.81 | **0.64** | 75 of 106 | **101 of 106** |
+| The same with the creation of the runtime | 0.83 | **0.62** | 74 of 106 | **102 of 106** |
+| Heap peak | 1.50 | **0.51** | 49 of 106 | **106 of 106** |
+| Peak memory of the process | 1.39 | **1.33** | 16 of 106 | **16 of 106** |
 
 ## How it is measured
 
-`scripts/acro-ecma-cells.py` builds a program for each engine that links only that engine. Every sample is a process of its own, and the engines alternate. A ratio is the median of the ratios of fifteen pairs, and the mean is geometric. The heap is the peak of live `malloc` bytes, which repeats exactly or nearly so. Before and after were measured one after the other on the same idle machine (4 shared cores of an Intel Xeon at 2.60 GHz, Linux x86-64), with the release profile of the workspace. QuickJS-NG is the bundled copy in `vendor/rquickjs`, built at its usual optimization level.
+`scripts/acro-ecma-cells.py` builds a program for each engine that links only that engine. Every sample is a process of its own, and the engines alternate. A ratio is the median of the ratios of fifteen pairs. That was repeated three times for the current engine, and the tables show the median of the three and their range. The mean is geometric. The heap is the peak of live `malloc` bytes, which repeats exactly or nearly so. Before and after were measured one after the other on the same idle machine (4 shared cores of an Intel Xeon at 2.60 GHz, Linux x86-64), with the release profile of the workspace. QuickJS-NG is the bundled copy in `vendor/rquickjs`, built at its usual optimization level.
 
 ```bash
 cargo build --release -p acro-ecma --example cell_acro --example cell_quickjs
 scripts/acro-ecma-cells.py --rounds 15 --seconds 0.05 --jobs 2 --csv target/cells.csv
 ```
 
-Times vary by a few percent between runs. No ratio from 0.97 to 1.03 is a certain win or loss. The rows of `idle`, `fresh` and `tiny_*` take microseconds.
+The three repeats of a time ratio differ by 0.014 in the median cell, and by up to 0.09. Another build of the same code can differ more, see "Where the code lies". No ratio from 0.97 to 1.03 is a certain win or loss. The rows of `idle`, `fresh` and `tiny_*` take microseconds.
 
 ## What is still not below QuickJS-NG
 
-**Time.** These cells are at or above 1.00: `tiny_functions` 1.43, `map_order` 1.11, `buffers_untouched` 1.07, `buffers_full` 1.06, `map_only` 1.05, `spread_custom` 1.03, `large_class` 1.02, `iterator_helpers` 1.02, `map_churn` 1.02, `large_strict_module_style` 1.00.
+**Time.** 101 of 106 cells are below 1.00. These are not:
 
-- `tiny_functions`, `map_order`, `spread_custom`: 20 to 27 microseconds in total. They execute fewer instructions than QuickJS-NG, but most of them for the first time, and make the built-ins that they use. With the creation of the runtime included they are at 0.63, 0.61 and 0.57.
-- `buffers_full`, `buffers_untouched`: a collection finds the dead 64 KB buffers, so that a few take turns, where QuickJS-NG reuses one at once. Fewer collections would cost the lead in heap.
-- `map_only`: 3% more instructions than QuickJS-NG, over keys that are strings. It varies between 1.03 and 1.13. A table with one entry for each bucket instead of two made it 4% faster, but `map_churn` 22% slower with four times the heap, so it was dropped.
-- `iterator_helpers`, `map_churn`, `large_strict_module_style`, `large_class`: within 3%, which is level.
+| Cell | Start | `511da92` | Now | Repeats | With the runtime | Cause | Attempts | Status |
+|---|---:|---:|---:|---:|---:|---|---|---|
+| `tiny_functions` | 1.85 | 1.43 | **1.35** | 1.34–1.35 | 0.58 | First execution of cold code: 2,800 misses of the instruction cache and 1,700 mispredicted jumps in 20 µs. Parsing takes 24%, compiling 43%, running 27%. | Done: reused compiler state, lists without allocation, tokens outside the queue. Dropped: fewer allocations in `finish_fn`, as the rest are the tables of the function. Open: less distinct code for the first run. Compiling a function at its first call would not help, as all of its functions run. | Measured. Below 1.00 once the runtime is created too. |
+| `buffers_full` | 4.73 | 1.06 | **1.07** | 1.06–1.07 | 1.06 | QuickJS-NG frees a 64 KB buffer by its count of references and reuses it at once. Here two take turns and a collection finds them. | Dropped: a cheaper test of old objects (no fewer instructions), fewer collections (a larger heap). Open: freeing a buffer that provably never left its frame. | The cause is inferred: with buffers of 1 KB, acro-ecma is 4% faster. |
+| `iterator_helpers` | 3.97 | 1.02 | **1.04** | 1.04–1.05 | 1.01 | 3% fewer instructions than QuickJS-NG, but more misses of the instruction cache. | Done: chains of helpers run in one loop (3.97 at the start). Open: a smaller loop. | Measured. No proven cause for the last 4%. |
+| `buffers_untouched` | 7.23 | 1.07 | **1.03** | 1.03–1.04 | 1.00 | As `buffers_full`. | As `buffers_full`. | As `buffers_full`. |
+| `map_only` | 1.42 | 1.05 | **1.02** | 0.99–1.07 | 1.02 | 3% more instructions, over keys that are new strings. | Dropped: one entry for each bucket (4% faster, but `map_churn` 22% slower with four times the heap). | Level: the repeats lie on both sides of 1.00. |
 
-**Where the code lies.** The time of loops depends on where the compiler places the code of `Vm::dispatch`. One more instruction in the bytecode (`fc53ded`) left the instruction counts of other cells as they were and made `matrix`, `try_finally`, `finally_normal`, `labelled_loops` and `sieve` 11 to 19% slower. Moving four rare instructions out of the loop (`966fcbf`) took most of that back. At `511da92`, which adds only functions for hosts, they are at the slower times again: `matrix` 0.57 instead of 0.50, `try_finally` 0.80 instead of 0.68. The loop is the same 50,902 bytes in both programs, but starts at another distance from a multiple of 64. Stable Rust cannot set that for a function, so a time ratio of these cells is known to within some 15%. The tables show the later, slower build. Aligning all blocks to 32 bytes (`-C llvm-args=-align-all-nofallthru-blocks=5`) did so too, but makes the program 0.5 MB and the peak memory of a process 4% larger, so it is not adopted. An application can set it.
+Level with QuickJS-NG, as a ratio from 0.97 to 1.03 is no certain win: `map_churn` 1.00, `generator_for_of` 0.99, `map_order` 0.99, `utf16_text` 0.98.
 
-**Memory of the process.** Small programs take about 5.0 MB where QuickJS-NG takes 3.7 MB. The private memory is about the same. The difference is pages of the program file, which are clean, shared between processes and can be dropped by the system. The program is 9.9 MB, as it holds `Intl`, `Temporal`, Unicode and time zone data, which QuickJS-NG lacks. An idle run touches 468 KB of code against 384 KB, but the kernel maps 64 KB around each place.
+**Where the code lies.** The time of loops depends on where the linker places `Vm::dispatch`. With the same instruction counts, `matrix` was at 0.50, 0.57 and now 0.51 in three builds, and `try_finally` at 0.68, 0.80 and 0.69. Stable Rust cannot set the place of a function, so a time ratio of such a cell is known to within some 15% between builds, although it repeats within 2% in one build. The gains of `matrix`, `try_finally`, `finally_normal` and `labelled_loops` since `511da92` are of this kind, not of the engine's work.
 
-**Without `Intl` and `Temporal`**, measured with a build that was not kept, in which nothing reaches their code. The program is 3.1 MB instead of 9.9, and the mean ratio of the peak memory of the process goes from 1.34 to 1.16, with 17 cells below 1.00 instead of 16. An idle process takes 4.4 MB instead of 5.0 (QuickJS-NG: 3.5). The mean time stays at 0.65. So most of the program file is their data, but leaving it out does not put small programs below QuickJS-NG: the engine itself has 2.2 MB of code against 1.1.
+**Memory of the process.** Small programs take about 5.9 MB where QuickJS-NG takes 3.9 MB. Private memory is 1.0 MB against 0.7. The rest of the difference is pages of the program file, which are clean, shared between processes and can be dropped by the system.
 
-**Order of the program file**, tried and not adopted. The linker can place the functions and tables that small programs use next to each other. Peak memory of the process in KB, the median of three:
+An earlier version of this document said that only a much smaller engine would help. That was wrong. An idle run executes 204 KB of functions, but they lay in 31 different blocks of 64 KB, and the kernel maps a whole block when one place in it is touched. `scripts/acro-ecma-layout.sh` puts the functions that ordinary scripts run next to each other when it links. It learns them from workloads that are not among these cells. The code itself is the same, and the step is optional, as it needs valgrind and LLD.
 
-| | acro-ecma | in order | QuickJS-NG | in order |
-|---|---:|---:|---:|---:|
-| Idle | 5,032 | 3,624 | 3,712 | 3,064 |
-| `string_methods` | 5,876 | 5,080 | 3,884 | 3,424 |
-| `json_small` | 5,720 | 5,212 | 3,832 | 3,576 |
-| `closures` | 13,532 | 12,456 | 24,248 | 23,952 |
+| | Default | acro-ecma ordered, QuickJS-NG not | Both ordered |
+|---|---:|---:|---:|
+| Idle process, MB: acro-ecma | 5.9 | 4.8 | 4.8 |
+| Idle process, MB: QuickJS-NG | 3.9 | 3.9 | 3.5 |
+| Mean ratio of 106 cells, memory | 1.33 | 1.19 | 1.18 |
+| Mean ratio of 106 cells, time | 0.64 | 0.65 | 0.62 |
 
-It takes 1.4 MB from an idle process, but as QuickJS-NG gains from it as well, it does not put acro-ecma ahead of it. An application can do it when it links.
+The middle column was measured with an earlier order, without the functions that start the program. So the step narrows the gap, but does not close it: ordered alike, QuickJS-NG stays smaller in 89 of 106 cells. What is left is about 0.95 MB of code pages and 0.95 MB of constant tables, which are read at some 40 places in 13 blocks. Grouping the large tables did not change that, and neither did more code generation units (16, 64 and 256).
+
+**Without `Intl` and `Temporal`**, measured at `b36f22d` with a build that was not kept, in which nothing reaches their code. The program is 3.1 MB instead of 9.9, and the mean ratio of the peak memory of the process goes from 1.34 to 1.16, with 17 cells below 1.00 instead of 16. An idle process takes 4.4 MB instead of 5.0 (QuickJS-NG: 3.5). The mean time stays at 0.65. So most of the program file is their data, but leaving it out does not put small programs below QuickJS-NG: the engine itself has 2.2 MB of code against 1.1.
+
+## Compiling: what was found, and what was changed
+
+The script that sets up the browser's DOM (2,100 lines, with a small stand-in for the bridge) takes 4.84 ms, where it took 5.43 ms at `511da92` and QuickJS-NG takes 5.22 (medians of seven runs). Its heap peak is 0.67 MB, and that of QuickJS-NG 1.02.
+
+- **An assumption that was wrong:** repeated walks over the syntax tree were thought to dominate. They take 4 to 10% of compiling, and building and freeing the tree 2 to 4%. The lexer takes 18 to 25%, the allocator 17 to 27%, the emitter about 20% and the parser about 15%. A compiler of one pass without a tree could therefore save little, and was not built.
+- **A faster allocator** was tried first: one that never frees and only moves a pointer makes the DOM script 5% faster. Allocating less often gave more, as the lists were also cleared, grown and freed: 13,100 allocations instead of 19,300.
+- **Kept:** plain text is scanned a byte at a time (`4d5d0c2`); arguments and walks need no lists of their own (`cad1699`); the current token and the next one are outside the queue (`01bc448`); the state of the compiler goes from one function to the next (`882d659`); the first realm reserves its tables at once (`ba3a711`, 9% off the creation of a runtime).
+- **Not built, only considered:** compiling a function at its first call. It helps no cell that is behind. In page scripts, where many functions never run, it could save part of the emitter, the allocator and the name walks, but not the lexer and the parser, which are a third of the DOM script. That is an estimate. Early errors are found while code is made, so they would need a walk of their own.
 
 ## What became slower
 
-- `retained_nested_closures` takes some 20% longer than before, at half the time of QuickJS-NG, with a heap 20% smaller. More of its collections find enough dead to move the rest. Longer waits between them repaired it, but made other scripts slower or larger than they were.
-- `loop_arithmetic` went from 0.52 to 0.59, and `set_only`, `array_methods`, `json_rows` and `weakmap` are 4 to 5% closer to QuickJS-NG. All remain below it. Such differences are as large as those between two builds of the same code (see "Where the code lies").
+- `retained_nested_closures` takes some 15% longer than before, at half the time of QuickJS-NG, with a heap 20% smaller. More of its collections find enough dead to move the rest. Longer waits between them repaired it, but made other scripts slower or larger than they were.
+- `loop_arithmetic` went from 0.52 to 0.59, `set_only` from 0.70 to 0.74 and `weakmap` from 0.87 to 0.94. All remain below QuickJS-NG. Such differences are as large as those between two builds of the same code (see "Where the code lies").
 - `try_catch_throw` went from 0.22 to 0.29 when errors began to note their calls, and a unit of many functions takes 1 to 4% more instructions to compile and 2 to 7% more heap, for the positions of its calls. That is the price of `error.stack`.
-- `buffer_retained` is at 0.53, from 1.03 at the start, but was at 0.36 at `aa0ef47`. The engine executes the same instructions. The C allocator gives memory back to the system between runs, or not, by what lies at its top, and each run then takes 113 page faults instead of 43 (QuickJS-NG: 133).
+- `buffer_retained` is at 0.52, from 1.03 at the start, but was at 0.36 at `aa0ef47`. The engine executes the same instructions. The C allocator gives memory back to the system between runs, or not, by what lies at its top, and each run then takes 113 page faults instead of 43 (QuickJS-NG: 133).
 
 ## All cells
 
 The heap is in KB of 1,024 bytes.
 
-| Cell | Time, ms: before | now | QuickJS-NG | Ratio before | now | Heap, KB: before | now | QuickJS-NG | Ratio before | now | Process ratio before | now |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `idle` | 0.002 | 0.001 | 0.002 | **1.12** | 0.69 | 153 | 42 | 179 | 0.85 | 0.24 | **1.45** | **1.47** |
-| `fib_recursive` | 9.67 | 8.66 | 10.26 | 0.84 | 0.84 | 154 | 45 | 183 | 0.84 | 0.25 | **1.48** | **1.51** |
-| `loop_arithmetic` | 58.43 | 55.83 | 93.30 | 0.52 | 0.60 | 154 | 45 | 180 | 0.85 | 0.25 | **1.51** | **1.53** |
-| `property_access` | 39.58 | 36.59 | 84.17 | 0.45 | 0.44 | 155 | 46 | 184 | 0.84 | 0.25 | **1.50** | **1.51** |
-| `constructor_objects` | 68.47 | 57.29 | 112.94 | 0.57 | 0.51 | 664 | 142 | 185 | **3.59** | 0.77 | **1.63** | **1.55** |
-| `array_push_sum` | 22.16 | 21.55 | 31.85 | 0.66 | 0.67 | 3,494 | 2,906 | 5,039 | 0.69 | 0.58 | 0.95 | **1.00** |
-| `closures` | 26.72 | 24.85 | 55.99 | 0.43 | 0.45 | 10,403 | 8,432 | 21,286 | 0.49 | 0.40 | 0.55 | 0.56 |
-| `string_build` | 1.14 | 1.06 | 2.01 | 0.56 | 0.53 | 566 | 200 | 225 | **2.52** | 0.89 | **1.56** | **1.56** |
-| `closure_one_shot` | 10.05 | 8.79 | 27.58 | 0.36 | 0.32 | 760 | 129 | 184 | **4.12** | 0.70 | **1.63** | **1.53** |
-| `regexp_churn` | 0.854 | 0.771 | 1.31 | 0.64 | 0.59 | 251 | 133 | 192 | **1.31** | 0.69 | **1.57** | **1.58** |
-| `regexp_copy_churn` | 6.57 | 6.04 | 10.15 | 0.64 | 0.59 | 664 | 136 | 188 | **3.53** | 0.73 | **1.66** | **1.60** |
-| `regexp_flag_override_churn` | 4.70 | 4.50 | 8.91 | 0.52 | 0.50 | 640 | 169 | 192 | **3.34** | 0.88 | **1.69** | **1.59** |
-| `polymorphic_named_reads` | 22.86 | 22.43 | 40.71 | 0.55 | 0.55 | 155 | 46 | 187 | 0.83 | 0.24 | **1.50** | **1.54** |
-| `retained_nested_closures` | 28.78 | 33.18 | 62.04 | 0.42 | 0.54 | 7,496 | 6,015 | 18,044 | 0.42 | 0.33 | 0.55 | 0.53 |
-| `for_in_keys` | 25.67 | 20.77 | 34.91 | 0.71 | 0.60 | 708 | 122 | 192 | **3.69** | 0.64 | **1.65** | **1.53** |
-| `generator_steps` | 19.09 | 15.40 | 30.10 | 0.62 | 0.51 | 754 | 124 | 188 | **4.01** | 0.66 | **1.64** | **1.53** |
-| `destructure_spread` | 28.40 | 21.56 | 41.34 | 0.65 | 0.52 | 637 | 140 | 189 | **3.37** | 0.74 | **1.65** | **1.56** |
-| `typed_array_bytes` | 47.01 | 23.14 | 29.61 | 0.76 | 0.78 | 155 | 47 | 180 | 0.86 | 0.26 | **1.52** | **1.54** |
-| `string_characters` | 15.92 | 14.02 | 16.09 | 0.92 | 0.87 | 155 | 46 | 188 | 0.82 | 0.24 | **1.50** | **1.51** |
-| `array_backward` | 7.21 | 6.22 | 6.79 | **1.01** | 0.92 | 587 | 209 | 271 | **2.16** | 0.77 | **1.57** | **1.52** |
-| `array_callbacks` | 5.61 | 5.32 | 7.88 | 0.69 | 0.68 | 668 | 226 | 231 | **2.89** | 0.97 | **1.62** | **1.54** |
-| `array_literal_loop` | 9.60 | 7.87 | 17.36 | 0.52 | 0.46 | 633 | 137 | 184 | **3.45** | 0.75 | **1.62** | **1.55** |
-| `array_methods` | 30.98 | 26.56 | 38.29 | 0.70 | 0.69 | 681 | 133 | 185 | **3.68** | 0.72 | **1.66** | **1.54** |
-| `array_queue` | 10.05 | 5.60 | 27.26 | 0.27 | 0.21 | 197 | 90 | 212 | 0.93 | 0.42 | **1.51** | **1.52** |
-| `bigint_literal` | 17.44 | 2.52 | 3.58 | **4.73** | 0.70 | 708 | 129 | 184 | **3.85** | 0.70 | **1.61** | **1.55** |
-| `bigint_math` | 1.79 | 1.31 | 1.34 | **1.33** | 0.99 | 634 | 145 | 188 | **3.38** | 0.77 | **1.64** | **1.54** |
-| `bigint_small` | 4.67 | 3.50 | 4.46 | 0.99 | 0.78 | 154 | 45 | 184 | 0.84 | 0.25 | **1.53** | **1.54** |
-| `binary_trees` | 25.72 | 23.56 | 32.03 | 0.74 | 0.74 | 1,103 | 613 | 666 | **1.66** | 0.92 | **1.56** | **1.54** |
-| `bit_ops` | 32.22 | 23.04 | 31.90 | 0.97 | 0.72 | 155 | 46 | 181 | 0.86 | 0.26 | **1.50** | **1.52** |
-| `buffer_retained` | 0.469 | 0.235 | 0.432 | **1.03** | 0.54 | 5,171 | 4,152 | 4,313 | **1.20** | 0.96 | **1.42** | 0.89 |
-| `buffers_full` | 19.48 | 4.28 | 4.05 | **4.73** | **1.06** | 819 | 234 | 247 | **3.32** | 0.95 | **1.61** | **1.55** |
-| `buffers_sparse` | 16.96 | 2.22 | 2.31 | **7.25** | 0.96 | 819 | 234 | 247 | **3.32** | 0.95 | **1.62** | **1.55** |
-| `buffers_untouched` | 17.39 | 2.47 | 2.31 | **7.23** | **1.07** | 819 | 234 | 243 | **3.37** | 0.96 | **1.60** | **1.51** |
-| `class_fields` | 16.23 | 15.34 | 18.08 | 0.81 | 0.85 | 669 | 138 | 187 | **3.58** | 0.74 | **1.63** | **1.51** |
-| `csv` | 14.67 | 12.64 | 18.77 | 0.73 | 0.68 | 2,438 | 1,862 | 2,731 | 0.89 | 0.68 | **1.20** | **1.17** |
-| `csv_quoted` | 12.97 | 11.52 | 17.58 | 0.67 | 0.65 | 883 | 675 | 1,309 | 0.67 | 0.52 | **1.33** | **1.37** |
-| `csv_simple` | 9.78 | 8.06 | 13.31 | 0.69 | 0.60 | 1,721 | 1,228 | 1,838 | 0.94 | 0.67 | **1.34** | **1.32** |
-| `dataview` | 12.69 | 7.94 | 8.65 | **1.42** | 0.92 | 155 | 46 | 181 | 0.86 | 0.26 | **1.52** | **1.54** |
-| `date_format` | 12.48 | 7.78 | 9.41 | **1.26** | 0.83 | 633 | 130 | 181 | **3.50** | 0.72 | **1.67** | **1.57** |
-| `date_number` | 6.88 | 6.12 | 7.63 | 0.87 | 0.80 | 702 | 121 | 184 | **3.82** | 0.66 | **1.69** | **1.56** |
-| `dynamic_function` | 10.49 | 6.11 | 7.77 | **1.32** | 0.79 | 614 | 128 | 184 | **3.34** | 0.69 | **1.68** | **1.56** |
-| `dynamic_keys` | 7.76 | 7.51 | 9.01 | 0.84 | 0.83 | 742 | 154 | 253 | **2.93** | 0.61 | **1.61** | **1.52** |
-| `eval_calls` | 5.62 | 4.81 | 4.93 | **1.12** | 0.98 | 622 | 133 | 187 | **3.32** | 0.71 | **1.66** | **1.59** |
-| `finally_normal` | 2.83 | 3.01 | 4.51 | 0.62 | 0.67 | 154 | 45 | 184 | 0.84 | 0.25 | **1.46** | **1.49** |
-| `finally_return` | 1.19 | 1.13 | 1.24 | 0.93 | 0.92 | 157 | 48 | 188 | 0.83 | 0.25 | **1.47** | **1.48** |
-| `fresh` | 0.010 | 0.005 | 0.005 | **1.52** | 0.85 | 153 | 44 | 183 | 0.83 | 0.24 | **1.46** | **1.48** |
-| `generator_for_of` | 6.36 | 5.94 | 6.00 | **1.04** | 0.99 | 169 | 57 | 184 | 0.92 | 0.31 | **1.52** | **1.51** |
-| `getters_setters` | 22.19 | 17.21 | 21.88 | 0.95 | 0.79 | 156 | 47 | 184 | 0.85 | 0.25 | **1.51** | **1.49** |
-| `instances` | 23.83 | 21.68 | 32.91 | 0.66 | 0.66 | 6,270 | 5,378 | 8,261 | 0.76 | 0.65 | 0.86 | 0.87 |
-| `iterator_helpers` | 7.19 | 1.80 | 1.77 | **3.97** | **1.02** | 757 | 62 | 188 | **4.03** | 0.33 | **1.64** | **1.54** |
-| `js_iterator` | 8.50 | 6.61 | 11.38 | 0.72 | 0.58 | 754 | 124 | 184 | **4.10** | 0.67 | **1.62** | **1.54** |
-| `json_roundtrip` | 13.16 | 12.10 | 19.95 | 0.61 | 0.60 | 2,968 | 2,696 | 4,909 | 0.60 | 0.55 | 0.98 | 0.99 |
-| `json_rows` | 11.65 | 11.81 | 24.16 | 0.46 | 0.50 | 3,340 | 3,052 | 5,476 | 0.61 | 0.56 | 0.95 | 0.96 |
-| `json_small` | 22.77 | 20.75 | 34.77 | 0.64 | 0.59 | 653 | 138 | 188 | **3.48** | 0.74 | **1.68** | **1.54** |
-| `labelled_loops` | 1.45 | 1.55 | 1.77 | 0.80 | 0.88 | 154 | 46 | 185 | 0.84 | 0.25 | **1.52** | **1.53** |
-| `linked_list` | 12.84 | 11.60 | 30.59 | 0.37 | 0.39 | 7,071 | 5,930 | 12,018 | 0.59 | 0.49 | 0.69 | 0.70 |
-| `map_churn` | 41.81 | 29.28 | 28.78 | **1.28** | **1.02** | 686 | 62 | 189 | **3.63** | 0.33 | **1.64** | **1.53** |
-| `map_only` | 48.94 | 31.09 | 29.26 | **1.42** | **1.05** | 6,170 | 6,415 | 9,213 | 0.67 | 0.70 | 0.90 | 0.92 |
-| `map_order` | 0.035 | 0.027 | 0.025 | **1.40** | **1.11** | 156 | 46 | 191 | 0.82 | 0.24 | **1.50** | **1.50** |
-| `math_calls` | 29.68 | 28.51 | 35.32 | 0.79 | 0.79 | 155 | 47 | 181 | 0.86 | 0.26 | **1.50** | **1.54** |
-| `matrix` | 2.96 | 2.94 | 5.13 | 0.56 | 0.57 | 242 | 109 | 238 | **1.01** | 0.46 | **1.50** | **1.55** |
-| `method_calls` | 13.32 | 12.51 | 15.37 | 0.83 | 0.81 | 160 | 50 | 191 | 0.84 | 0.26 | **1.48** | **1.51** |
-| `number_text` | 20.00 | 17.36 | 21.05 | 0.92 | 0.82 | 683 | 134 | 188 | **3.64** | 0.71 | **1.63** | **1.55** |
-| `object_builtins` | 54.64 | 42.28 | 50.25 | **1.03** | 0.84 | 696 | 141 | 187 | **3.72** | 0.75 | **1.69** | **1.56** |
-| `object_iterator` | 7.75 | 6.37 | 7.89 | 0.95 | 0.80 | 756 | 128 | 184 | **4.10** | 0.69 | **1.63** | **1.54** |
-| `objects` | 18.25 | 15.68 | 36.90 | 0.44 | 0.43 | 6,824 | 6,315 | 12,357 | 0.55 | 0.51 | 0.73 | 0.72 |
-| `parse_numbers` | 13.21 | 12.51 | 19.85 | 0.64 | 0.63 | 683 | 134 | 180 | **3.80** | 0.74 | **1.65** | **1.57** |
-| `promise_chain` | 20.77 | 17.63 | 31.25 | 0.60 | 0.57 | 10,091 | 7,898 | 15,492 | 0.65 | 0.51 | 0.69 | 0.68 |
-| `promise_jobs` | 27.33 | 21.94 | 41.05 | 0.61 | 0.54 | 7,561 | 7,086 | 19,756 | 0.38 | 0.36 | 0.51 | 0.53 |
-| `proxy_reads` | 9.88 | 5.15 | 6.11 | **1.61** | 0.84 | 680 | 48 | 188 | **3.61** | 0.26 | **1.65** | **1.51** |
-| `records` | 21.21 | 20.31 | 42.51 | 0.47 | 0.48 | 9,704 | 8,884 | 17,721 | 0.55 | 0.50 | 0.64 | 0.64 |
-| `reflect_bind` | 30.08 | 29.02 | 48.66 | 0.62 | 0.60 | 701 | 122 | 188 | **3.73** | 0.65 | **1.63** | **1.54** |
-| `regexp_replace` | 4.45 | 4.30 | 12.62 | 0.35 | 0.34 | 721 | 157 | 252 | **2.86** | 0.62 | **1.62** | **1.53** |
-| `regexp_tokens` | 2.73 | 2.59 | 3.17 | 0.86 | 0.82 | 665 | 146 | 192 | **3.47** | 0.76 | **1.68** | **1.59** |
-| `rest_arguments` | 22.36 | 20.12 | 25.53 | 0.87 | 0.79 | 677 | 127 | 181 | **3.74** | 0.70 | **1.67** | **1.54** |
-| `set_only` | 22.92 | 24.25 | 32.32 | 0.70 | 0.76 | 3,940 | 3,876 | 9,878 | 0.40 | 0.39 | 0.70 | 0.71 |
-| `short_strings` | 14.64 | 13.84 | 20.86 | 0.69 | 0.66 | 4,514 | 3,643 | 8,658 | 0.52 | 0.42 | 0.77 | 0.78 |
-| `sieve` | 9.50 | 9.51 | 16.72 | 0.57 | 0.57 | 959 | 846 | 2,339 | 0.41 | 0.36 | **1.19** | **1.20** |
-| `small_arrays` | 39.85 | 28.13 | 34.26 | **1.06** | 0.82 | 8,541 | 6,694 | 10,624 | 0.80 | 0.63 | 0.86 | 0.86 |
-| `sort_numbers` | 26.14 | 23.57 | 27.47 | 0.86 | 0.86 | 2,055 | 1,884 | 2,623 | 0.78 | 0.72 | **1.26** | **1.29** |
-| `sort_strings` | 3.05 | 2.73 | 5.61 | 0.51 | 0.48 | 1,374 | 1,223 | 1,654 | 0.83 | 0.74 | **1.32** | **1.34** |
-| `splice_middle` | 4.03 | 3.75 | 388.53 | 0.01 | 0.01 | 596 | 174 | 405 | **1.47** | 0.43 | **1.57** | **1.47** |
-| `spread_custom` | 0.027 | 0.019 | 0.018 | **1.43** | **1.03** | 156 | 48 | 184 | 0.85 | 0.26 | **1.47** | **1.47** |
-| `spread_dense` | 15.48 | 10.90 | 27.10 | 0.55 | 0.40 | 619 | 128 | 188 | **3.30** | 0.68 | **1.62** | **1.52** |
-| `spread_objects` | 10.66 | 9.66 | 14.95 | 0.70 | 0.65 | 663 | 140 | 183 | **3.61** | 0.76 | **1.63** | **1.56** |
-| `string_methods` | 25.84 | 22.56 | 26.17 | 0.97 | 0.87 | 708 | 134 | 187 | **3.79** | 0.72 | **1.64** | **1.56** |
-| `string_replace_all` | 3.56 | 3.63 | 8.59 | 0.41 | 0.42 | 405 | 132 | 182 | **2.23** | 0.73 | **1.57** | **1.57** |
-| `switch_cases` | 10.38 | 10.50 | 16.63 | 0.63 | 0.63 | 157 | 47 | 184 | 0.85 | 0.25 | **1.51** | **1.52** |
-| `symbols` | 9.03 | 7.08 | 12.21 | 0.72 | 0.58 | 155 | 46 | 184 | 0.84 | 0.25 | **1.50** | **1.52** |
-| `template_text` | 7.43 | 6.82 | 13.09 | 0.56 | 0.52 | 739 | 142 | 180 | **4.11** | 0.79 | **1.63** | **1.56** |
-| `tiny_expression` | 0.005 | 0.002 | 0.003 | **1.26** | 0.78 | 153 | 43 | 179 | 0.85 | 0.24 | **1.43** | **1.43** |
-| `tiny_functions` | 0.031 | 0.023 | 0.016 | **1.85** | **1.43** | 156 | 47 | 187 | 0.83 | 0.25 | **1.49** | **1.49** |
-| `try_catch_throw` | 2.98 | 3.87 | 13.51 | 0.22 | 0.29 | 703 | 126 | 185 | **3.81** | 0.68 | **1.67** | **1.55** |
-| `try_finally` | 5.77 | 6.15 | 7.64 | 0.75 | 0.80 | 155 | 46 | 184 | 0.84 | 0.25 | **1.50** | **1.53** |
-| `typed_floats` | 8.35 | 8.50 | 12.57 | 0.65 | 0.68 | 166 | 59 | 196 | 0.85 | 0.30 | **1.50** | **1.50** |
-| `utf16_text` | 7.08 | 5.47 | 5.61 | **1.23** | 0.98 | 1,030 | 217 | 250 | **4.11** | 0.87 | **1.65** | **1.55** |
-| `weakmap` | 23.69 | 22.64 | 24.65 | 0.87 | 0.91 | 5,172 | 4,802 | 8,197 | 0.63 | 0.59 | 0.84 | 0.88 |
-| `large_functions` | 8.93 | 6.37 | 6.43 | **1.32** | 0.98 | 4,427 | 2,361 | 2,843 | **1.56** | 0.83 | **1.55** | **1.33** |
-| `large_longer_functions` | 19.24 | 15.38 | 18.03 | **1.01** | 0.85 | 5,219 | 2,529 | 3,550 | **1.47** | 0.71 | **1.59** | **1.27** |
-| `large_class` | 6.56 | 4.66 | 4.57 | **1.39** | **1.02** | 3,097 | 1,834 | 2,140 | **1.45** | 0.86 | **1.48** | **1.44** |
-| `large_accessors` | 6.20 | 4.49 | 4.49 | **1.32** | 0.99 | 2,388 | 1,601 | 1,748 | **1.37** | 0.92 | **1.47** | **1.52** |
-| `large_nested_closures` | 6.20 | 4.54 | 5.19 | **1.14** | 0.88 | 3,312 | 2,111 | 2,227 | **1.49** | 0.95 | **1.52** | **1.35** |
-| `large_object_literal` | 6.61 | 6.01 | 7.45 | 0.84 | 0.81 | 2,773 | 1,795 | 1,970 | **1.41** | 0.91 | **1.46** | **1.37** |
-| `large_array_literal` | 22.49 | 20.32 | 25.09 | 0.84 | 0.80 | 7,686 | 6,071 | 6,911 | **1.11** | 0.88 | **1.31** | **1.15** |
-| `large_body` | 16.05 | 13.57 | 17.68 | 0.88 | 0.77 | 4,190 | 2,466 | 2,838 | **1.48** | 0.87 | **1.56** | **1.37** |
-| `large_strict_module_style` | 14.09 | 10.41 | 10.48 | **1.27** | **1.00** | 4,314 | 2,000 | 2,446 | **1.76** | 0.82 | **1.70** | **1.43** |
+| Cell | Time, ms: before | now | QuickJS-NG | Ratio before | now | Repeats | Heap, KB: before | now | QuickJS-NG | Ratio before | now | Process ratio before | now | Both ordered |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `idle` | 0.002 | 0.001 | 0.002 | **1.12** | 0.58 | 0.55–0.59 | 153 | 39 | 179 | 0.85 | 0.22 | **1.45** | **1.46** | **1.28** |
+| `fib_recursive` | 9.67 | 8.46 | 10.37 | 0.84 | 0.81 | 0.81–0.82 | 154 | 43 | 183 | 0.84 | 0.24 | **1.48** | **1.50** | **1.29** |
+| `loop_arithmetic` | 58.43 | 55.38 | 93.98 | 0.52 | 0.59 | 0.59–0.59 | 154 | 43 | 180 | 0.85 | 0.24 | **1.51** | **1.52** | **1.29** |
+| `property_access` | 39.58 | 34.21 | 86.50 | 0.45 | 0.40 | 0.40–0.40 | 155 | 44 | 184 | 0.84 | 0.24 | **1.50** | **1.51** | **1.32** |
+| `constructor_objects` | 68.47 | 58.66 | 114.88 | 0.57 | 0.51 | 0.51–0.51 | 664 | 143 | 185 | **3.59** | 0.77 | **1.63** | **1.53** | **1.36** |
+| `array_push_sum` | 22.16 | 20.80 | 32.37 | 0.66 | 0.64 | 0.64–0.65 | 3,494 | 2,903 | 5,039 | 0.69 | 0.58 | 0.95 | **1.01** | 0.88 |
+| `closures` | 26.72 | 25.79 | 61.35 | 0.43 | 0.41 | 0.41–0.42 | 10,403 | 8,234 | 21,286 | 0.49 | 0.39 | 0.55 | 0.56 | 0.51 |
+| `string_build` | 1.14 | 1.03 | 2.03 | 0.56 | 0.51 | 0.51–0.51 | 566 | 197 | 225 | **2.52** | 0.87 | **1.56** | **1.54** | **1.39** |
+| `closure_one_shot` | 10.05 | 8.05 | 28.05 | 0.36 | 0.29 | 0.29–0.29 | 760 | 127 | 184 | **4.12** | 0.69 | **1.63** | **1.53** | **1.32** |
+| `regexp_churn` | 0.854 | 0.775 | 1.33 | 0.64 | 0.58 | 0.57–0.58 | 251 | 133 | 192 | **1.31** | 0.70 | **1.57** | **1.56** | **1.36** |
+| `regexp_copy_churn` | 6.57 | 6.13 | 10.26 | 0.64 | 0.59 | 0.59–0.60 | 664 | 124 | 188 | **3.53** | 0.66 | **1.66** | **1.57** | **1.35** |
+| `regexp_flag_override_churn` | 4.70 | 4.67 | 9.02 | 0.52 | 0.51 | 0.50–0.52 | 640 | 156 | 192 | **3.34** | 0.81 | **1.69** | **1.59** | **1.43** |
+| `polymorphic_named_reads` | 22.86 | 22.15 | 41.26 | 0.55 | 0.54 | 0.52–0.54 | 155 | 44 | 187 | 0.83 | 0.23 | **1.50** | **1.51** | **1.30** |
+| `retained_nested_closures` | 28.78 | 33.26 | 70.31 | 0.42 | 0.49 | 0.47–0.51 | 7,496 | 6,111 | 18,044 | 0.42 | 0.34 | 0.55 | 0.53 | 0.47 |
+| `for_in_keys` | 25.67 | 20.17 | 35.62 | 0.71 | 0.57 | 0.57–0.57 | 708 | 134 | 192 | **3.69** | 0.70 | **1.65** | **1.52** | **1.33** |
+| `generator_steps` | 19.09 | 15.59 | 31.01 | 0.62 | 0.50 | 0.50–0.51 | 754 | 125 | 188 | **4.01** | 0.66 | **1.64** | **1.55** | **1.28** |
+| `destructure_spread` | 28.40 | 22.44 | 41.57 | 0.65 | 0.53 | 0.52–0.54 | 637 | 134 | 189 | **3.37** | 0.71 | **1.65** | **1.54** | **1.29** |
+| `typed_array_bytes` | 47.01 | 22.96 | 30.30 | 0.76 | 0.76 | 0.74–0.79 | 155 | 44 | 180 | 0.86 | 0.25 | **1.52** | **1.52** | **1.33** |
+| `string_characters` | 15.92 | 13.77 | 16.37 | 0.92 | 0.83 | 0.83–0.84 | 155 | 44 | 188 | 0.82 | 0.23 | **1.50** | **1.50** | **1.29** |
+| `array_backward` | 7.21 | 6.19 | 6.90 | **1.01** | 0.90 | 0.88–0.91 | 587 | 215 | 271 | **2.16** | 0.79 | **1.57** | **1.50** | **1.32** |
+| `array_callbacks` | 5.61 | 5.54 | 8.04 | 0.69 | 0.68 | 0.68–0.70 | 668 | 221 | 231 | **2.89** | 0.96 | **1.62** | **1.54** | **1.23** |
+| `array_literal_loop` | 9.60 | 7.72 | 17.42 | 0.52 | 0.44 | 0.44–0.44 | 633 | 135 | 184 | **3.45** | 0.74 | **1.62** | **1.53** | **1.31** |
+| `array_methods` | 30.98 | 28.09 | 39.06 | 0.70 | 0.72 | 0.72–0.73 | 681 | 130 | 185 | **3.68** | 0.71 | **1.66** | **1.52** | **1.27** |
+| `array_queue` | 10.05 | 5.72 | 27.63 | 0.27 | 0.21 | 0.20–0.21 | 197 | 87 | 212 | 0.93 | 0.41 | **1.51** | **1.51** | **1.31** |
+| `bigint_literal` | 17.44 | 2.59 | 3.60 | **4.73** | 0.71 | 0.71–0.72 | 708 | 127 | 184 | **3.85** | 0.69 | **1.61** | **1.54** | **1.38** |
+| `bigint_math` | 1.79 | 1.28 | 1.34 | **1.33** | 0.95 | 0.95–0.96 | 634 | 143 | 188 | **3.38** | 0.76 | **1.64** | **1.56** | **1.46** |
+| `bigint_small` | 4.67 | 3.46 | 4.47 | 0.99 | 0.77 | 0.77–0.77 | 154 | 44 | 184 | 0.84 | 0.24 | **1.53** | **1.53** | **1.31** |
+| `binary_trees` | 25.72 | 23.40 | 33.31 | 0.74 | 0.69 | 0.68–0.70 | 1,103 | 591 | 666 | **1.66** | 0.89 | **1.56** | **1.52** | **1.31** |
+| `bit_ops` | 32.22 | 22.78 | 32.56 | 0.97 | 0.70 | 0.69–0.71 | 155 | 45 | 181 | 0.86 | 0.25 | **1.50** | **1.50** | **1.34** |
+| `buffer_retained` | 0.469 | 0.242 | 0.458 | **1.03** | 0.52 | 0.52–0.54 | 5,171 | 4,156 | 4,313 | **1.20** | 0.96 | **1.42** | 0.89 | 0.73 |
+| `buffers_full` | 19.48 | 4.36 | 4.11 | **4.73** | **1.07** | 1.06–1.07 | 819 | 232 | 247 | **3.32** | 0.94 | **1.61** | **1.53** | **1.29** |
+| `buffers_sparse` | 16.96 | 2.28 | 2.36 | **7.25** | 0.96 | 0.95–0.97 | 819 | 232 | 247 | **3.32** | 0.94 | **1.62** | **1.51** | **1.29** |
+| `buffers_untouched` | 17.39 | 2.41 | 2.34 | **7.23** | **1.03** | 1.03–1.04 | 819 | 232 | 243 | **3.37** | 0.95 | **1.60** | **1.48** | **1.30** |
+| `class_fields` | 16.23 | 15.06 | 18.31 | 0.81 | 0.82 | 0.82–0.82 | 669 | 125 | 187 | **3.58** | 0.67 | **1.63** | **1.51** | **1.34** |
+| `csv` | 14.67 | 12.52 | 19.04 | 0.73 | 0.66 | 0.65–0.66 | 2,438 | 1,873 | 2,731 | 0.89 | 0.69 | **1.20** | **1.22** | **1.07** |
+| `csv_quoted` | 12.97 | 11.51 | 17.96 | 0.67 | 0.64 | 0.63–0.65 | 883 | 664 | 1,309 | 0.67 | 0.51 | **1.33** | **1.32** | **1.23** |
+| `csv_simple` | 9.78 | 8.42 | 13.74 | 0.69 | 0.61 | 0.61–0.62 | 1,721 | 1,213 | 1,838 | 0.94 | 0.66 | **1.34** | **1.31** | **1.16** |
+| `dataview` | 12.69 | 8.41 | 8.80 | **1.42** | 0.96 | 0.95–0.96 | 155 | 44 | 181 | 0.86 | 0.25 | **1.52** | **1.51** | **1.35** |
+| `date_format` | 12.48 | 8.17 | 9.74 | **1.26** | 0.84 | 0.82–0.85 | 633 | 130 | 181 | **3.50** | 0.72 | **1.67** | **1.56** | **1.37** |
+| `date_number` | 6.88 | 6.37 | 7.85 | 0.87 | 0.81 | 0.81–0.82 | 702 | 132 | 184 | **3.82** | 0.72 | **1.69** | **1.54** | **1.31** |
+| `dynamic_function` | 10.49 | 5.90 | 7.95 | **1.32** | 0.74 | 0.74–0.74 | 614 | 131 | 184 | **3.34** | 0.71 | **1.68** | **1.54** | **1.30** |
+| `dynamic_keys` | 7.76 | 7.98 | 9.11 | 0.84 | 0.87 | 0.87–0.88 | 742 | 157 | 253 | **2.93** | 0.62 | **1.61** | **1.51** | **1.37** |
+| `eval_calls` | 5.62 | 4.73 | 5.01 | **1.12** | 0.94 | 0.94–0.96 | 622 | 125 | 187 | **3.32** | 0.67 | **1.66** | **1.55** | **1.44** |
+| `finally_normal` | 2.83 | 2.67 | 4.56 | 0.62 | 0.58 | 0.58–0.59 | 154 | 43 | 184 | 0.84 | 0.23 | **1.46** | **1.48** | **1.33** |
+| `finally_return` | 1.19 | 1.11 | 1.24 | 0.93 | 0.89 | 0.89–0.89 | 157 | 45 | 188 | 0.83 | 0.24 | **1.47** | **1.49** | **1.35** |
+| `fresh` | 0.010 | 0.004 | 0.005 | **1.52** | 0.81 | 0.80–0.82 | 153 | 41 | 183 | 0.83 | 0.23 | **1.46** | **1.47** | **1.23** |
+| `generator_for_of` | 6.36 | 5.99 | 6.06 | **1.04** | 0.99 | 0.99–1.00 | 169 | 61 | 184 | 0.92 | 0.33 | **1.52** | **1.50** | **1.22** |
+| `getters_setters` | 22.19 | 16.42 | 22.70 | 0.95 | 0.73 | 0.71–0.73 | 156 | 45 | 184 | 0.85 | 0.25 | **1.51** | **1.49** | **1.31** |
+| `instances` | 23.83 | 23.87 | 35.73 | 0.66 | 0.66 | 0.66–0.69 | 6,270 | 4,897 | 8,261 | 0.76 | 0.59 | 0.86 | 0.87 | 0.80 |
+| `iterator_helpers` | 7.19 | 1.87 | 1.80 | **3.97** | **1.04** | 1.04–1.05 | 757 | 72 | 188 | **4.03** | 0.38 | **1.64** | **1.55** | **1.32** |
+| `js_iterator` | 8.50 | 6.62 | 11.74 | 0.72 | 0.57 | 0.56–0.57 | 754 | 133 | 184 | **4.10** | 0.72 | **1.62** | **1.52** | **1.44** |
+| `json_roundtrip` | 13.16 | 13.07 | 21.64 | 0.61 | 0.61 | 0.54–0.61 | 2,968 | 2,884 | 4,909 | 0.60 | 0.59 | 0.98 | 0.97 | 0.85 |
+| `json_rows` | 11.65 | 12.15 | 25.52 | 0.46 | 0.48 | 0.47–0.51 | 3,340 | 3,228 | 5,476 | 0.61 | 0.59 | 0.95 | 0.96 | 0.84 |
+| `json_small` | 22.77 | 20.93 | 38.36 | 0.64 | 0.56 | 0.56–0.58 | 653 | 131 | 188 | **3.48** | 0.70 | **1.68** | **1.53** | **1.37** |
+| `labelled_loops` | 1.45 | 1.42 | 1.81 | 0.80 | 0.78 | 0.78–0.80 | 154 | 44 | 185 | 0.84 | 0.24 | **1.52** | **1.51** | **1.38** |
+| `linked_list` | 12.84 | 10.81 | 38.59 | 0.37 | 0.30 | 0.30–0.31 | 7,071 | 5,823 | 12,018 | 0.59 | 0.48 | 0.69 | 0.69 | 0.63 |
+| `map_churn` | 41.81 | 30.04 | 30.01 | **1.28** | 1.00 | 0.99–1.01 | 686 | 60 | 189 | **3.63** | 0.32 | **1.64** | **1.51** | **1.33** |
+| `map_only` | 48.94 | 36.01 | 37.11 | **1.42** | **1.02** | 0.99–1.07 | 6,170 | 6,384 | 9,213 | 0.67 | 0.69 | 0.90 | 0.92 | 0.84 |
+| `map_order` | 0.035 | 0.025 | 0.025 | **1.40** | 0.99 | 0.98–1.00 | 156 | 44 | 191 | 0.82 | 0.23 | **1.50** | **1.49** | **1.30** |
+| `math_calls` | 29.68 | 29.54 | 37.15 | 0.79 | 0.79 | 0.78–0.81 | 155 | 45 | 181 | 0.86 | 0.25 | **1.50** | **1.51** | **1.24** |
+| `matrix` | 2.96 | 2.75 | 5.45 | 0.56 | 0.51 | 0.49–0.51 | 242 | 106 | 238 | **1.01** | 0.45 | **1.50** | **1.51** | **1.30** |
+| `method_calls` | 13.32 | 12.58 | 15.75 | 0.83 | 0.79 | 0.78–0.79 | 160 | 49 | 191 | 0.84 | 0.25 | **1.48** | **1.50** | **1.34** |
+| `number_text` | 20.00 | 18.19 | 21.71 | 0.92 | 0.83 | 0.83–0.83 | 683 | 146 | 188 | **3.64** | 0.78 | **1.63** | **1.53** | **1.37** |
+| `object_builtins` | 54.64 | 51.05 | 51.95 | **1.03** | 0.83 | 0.82–0.92 | 696 | 136 | 187 | **3.72** | 0.73 | **1.69** | **1.52** | **1.34** |
+| `object_iterator` | 7.75 | 6.43 | 8.09 | 0.95 | 0.79 | 0.78–0.80 | 756 | 135 | 184 | **4.10** | 0.74 | **1.63** | **1.51** | **1.46** |
+| `objects` | 18.25 | 16.34 | 40.86 | 0.44 | 0.39 | 0.37–0.40 | 6,824 | 6,267 | 12,357 | 0.55 | 0.51 | 0.73 | 0.71 | 0.64 |
+| `parse_numbers` | 13.21 | 12.52 | 20.11 | 0.64 | 0.62 | 0.62–0.63 | 683 | 146 | 180 | **3.80** | 0.81 | **1.65** | **1.54** | **1.29** |
+| `promise_chain` | 20.77 | 18.09 | 33.85 | 0.60 | 0.53 | 0.53–0.55 | 10,091 | 8,911 | 15,492 | 0.65 | 0.58 | 0.69 | 0.69 | 0.64 |
+| `promise_jobs` | 27.33 | 22.98 | 44.14 | 0.61 | 0.51 | 0.50–0.52 | 7,561 | 7,807 | 19,756 | 0.38 | 0.40 | 0.51 | 0.53 | 0.48 |
+| `proxy_reads` | 9.88 | 4.96 | 6.18 | **1.61** | 0.80 | 0.80–0.80 | 680 | 46 | 188 | **3.61** | 0.24 | **1.65** | **1.49** | **1.31** |
+| `records` | 21.21 | 20.27 | 45.42 | 0.47 | 0.44 | 0.42–0.45 | 9,704 | 8,764 | 17,721 | 0.55 | 0.49 | 0.64 | 0.64 | 0.59 |
+| `reflect_bind` | 30.08 | 28.60 | 48.95 | 0.62 | 0.58 | 0.57–0.59 | 701 | 133 | 188 | **3.73** | 0.71 | **1.63** | **1.53** | **1.33** |
+| `regexp_replace` | 4.45 | 4.23 | 12.68 | 0.35 | 0.33 | 0.33–0.34 | 721 | 157 | 252 | **2.86** | 0.62 | **1.62** | **1.53** | **1.31** |
+| `regexp_tokens` | 2.73 | 2.64 | 3.19 | 0.86 | 0.83 | 0.82–0.83 | 665 | 139 | 192 | **3.47** | 0.73 | **1.68** | **1.59** | **1.42** |
+| `rest_arguments` | 22.36 | 20.26 | 25.74 | 0.87 | 0.79 | 0.79–0.79 | 677 | 134 | 181 | **3.74** | 0.74 | **1.67** | **1.53** | **1.39** |
+| `set_only` | 22.92 | 25.23 | 34.14 | 0.70 | 0.74 | 0.74–0.83 | 3,940 | 3,874 | 9,878 | 0.40 | 0.39 | 0.70 | 0.71 | 0.63 |
+| `short_strings` | 14.64 | 13.69 | 21.45 | 0.69 | 0.65 | 0.64–0.68 | 4,514 | 3,620 | 8,658 | 0.52 | 0.42 | 0.77 | 0.78 | 0.70 |
+| `sieve` | 9.50 | 8.76 | 17.06 | 0.57 | 0.52 | 0.50–0.52 | 959 | 843 | 2,339 | 0.41 | 0.36 | **1.19** | **1.20** | **1.02** |
+| `small_arrays` | 39.85 | 29.01 | 36.15 | **1.06** | 0.80 | 0.79–0.81 | 8,541 | 6,539 | 10,624 | 0.80 | 0.62 | 0.86 | 0.85 | 0.77 |
+| `sort_numbers` | 26.14 | 23.66 | 27.75 | 0.86 | 0.85 | 0.84–0.86 | 2,055 | 1,885 | 2,623 | 0.78 | 0.72 | **1.26** | **1.30** | **1.17** |
+| `sort_strings` | 3.05 | 2.73 | 5.73 | 0.51 | 0.48 | 0.47–0.49 | 1,374 | 1,216 | 1,654 | 0.83 | 0.73 | **1.32** | **1.33** | **1.15** |
+| `splice_middle` | 4.03 | 3.93 | 388.80 | 0.01 | 0.01 | 0.01–0.01 | 596 | 172 | 405 | **1.47** | 0.42 | **1.57** | **1.47** | **1.22** |
+| `spread_custom` | 0.027 | 0.018 | 0.019 | **1.43** | 0.95 | 0.94–0.95 | 156 | 45 | 184 | 0.85 | 0.25 | **1.47** | **1.48** | **1.27** |
+| `spread_dense` | 15.48 | 10.85 | 27.38 | 0.55 | 0.40 | 0.40–0.40 | 619 | 123 | 188 | **3.30** | 0.66 | **1.62** | **1.53** | **1.29** |
+| `spread_objects` | 10.66 | 9.67 | 15.05 | 0.70 | 0.64 | 0.64–0.64 | 663 | 140 | 183 | **3.61** | 0.76 | **1.63** | **1.52** | **1.31** |
+| `string_methods` | 25.84 | 22.60 | 26.25 | 0.97 | 0.85 | 0.77–0.85 | 708 | 131 | 187 | **3.79** | 0.70 | **1.64** | **1.56** | **1.33** |
+| `string_replace_all` | 3.56 | 3.59 | 8.65 | 0.41 | 0.41 | 0.41–0.42 | 405 | 130 | 182 | **2.23** | 0.72 | **1.57** | **1.55** | **1.32** |
+| `switch_cases` | 10.38 | 10.50 | 16.89 | 0.63 | 0.63 | 0.62–0.63 | 157 | 45 | 184 | 0.85 | 0.24 | **1.51** | **1.50** | **1.39** |
+| `symbols` | 9.03 | 7.07 | 12.39 | 0.72 | 0.57 | 0.57–0.57 | 155 | 44 | 184 | 0.84 | 0.24 | **1.50** | **1.51** | **1.38** |
+| `template_text` | 7.43 | 7.24 | 13.26 | 0.56 | 0.55 | 0.54–0.55 | 739 | 139 | 180 | **4.11** | 0.77 | **1.63** | **1.54** | **1.34** |
+| `tiny_expression` | 0.005 | 0.002 | 0.003 | **1.26** | 0.62 | 0.62–0.63 | 153 | 39 | 179 | 0.85 | 0.22 | **1.43** | **1.43** | **1.29** |
+| `tiny_functions` | 0.031 | 0.021 | 0.016 | **1.85** | **1.35** | 1.34–1.35 | 156 | 45 | 187 | 0.83 | 0.24 | **1.49** | **1.49** | **1.22** |
+| `try_catch_throw` | 2.98 | 3.83 | 13.46 | 0.22 | 0.29 | 0.29–0.29 | 703 | 125 | 185 | **3.81** | 0.68 | **1.67** | **1.53** | **1.28** |
+| `try_finally` | 5.77 | 5.29 | 7.71 | 0.75 | 0.69 | 0.69–0.70 | 155 | 44 | 184 | 0.84 | 0.24 | **1.50** | **1.52** | **1.36** |
+| `typed_floats` | 8.35 | 8.40 | 12.52 | 0.65 | 0.67 | 0.67–0.67 | 166 | 56 | 196 | 0.85 | 0.29 | **1.50** | **1.51** | **1.31** |
+| `utf16_text` | 7.08 | 5.45 | 5.61 | **1.23** | 0.98 | 0.97–0.99 | 1,030 | 214 | 250 | **4.11** | 0.85 | **1.65** | **1.55** | **1.33** |
+| `weakmap` | 23.69 | 23.60 | 25.16 | 0.87 | 0.94 | 0.94–0.95 | 5,172 | 4,782 | 8,197 | 0.63 | 0.58 | 0.84 | 0.87 | 0.82 |
+| `large_functions` | 8.93 | 5.51 | 6.68 | **1.32** | 0.84 | 0.82–0.84 | 4,427 | 2,401 | 2,843 | **1.56** | 0.84 | **1.55** | **1.33** | **1.25** |
+| `large_longer_functions` | 19.24 | 13.70 | 18.44 | **1.01** | 0.74 | 0.74–0.77 | 5,219 | 2,524 | 3,550 | **1.47** | 0.71 | **1.59** | **1.24** | **1.15** |
+| `large_class` | 6.56 | 4.34 | 4.67 | **1.39** | 0.93 | 0.92–0.94 | 3,097 | 1,831 | 2,140 | **1.45** | 0.86 | **1.48** | **1.48** | **1.44** |
+| `large_accessors` | 6.20 | 4.11 | 4.57 | **1.32** | 0.90 | 0.89–0.91 | 2,388 | 1,598 | 1,748 | **1.37** | 0.91 | **1.47** | **1.49** | **1.39** |
+| `large_nested_closures` | 6.20 | 4.19 | 5.25 | **1.14** | 0.80 | 0.78–0.80 | 3,312 | 2,015 | 2,227 | **1.49** | 0.90 | **1.52** | **1.34** | **1.24** |
+| `large_object_literal` | 6.61 | 5.85 | 7.68 | 0.84 | 0.77 | 0.76–0.79 | 2,773 | 1,788 | 1,970 | **1.41** | 0.91 | **1.46** | **1.35** | **1.27** |
+| `large_array_literal` | 22.49 | 18.38 | 26.58 | 0.84 | 0.69 | 0.68–0.70 | 7,686 | 6,068 | 6,911 | **1.11** | 0.88 | **1.31** | **1.14** | **1.04** |
+| `large_body` | 16.05 | 12.17 | 18.27 | 0.88 | 0.68 | 0.67–0.70 | 4,190 | 2,471 | 2,838 | **1.48** | 0.87 | **1.56** | **1.41** | **1.31** |
+| `large_strict_module_style` | 14.09 | 9.48 | 10.87 | **1.27** | 0.87 | 0.86–0.88 | 4,314 | 1,926 | 2,446 | **1.76** | 0.79 | **1.70** | **1.38** | **1.29** |

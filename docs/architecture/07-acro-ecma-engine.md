@@ -4,7 +4,7 @@ Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-12-30
 
-- **Against QuickJS-NG:** in 106 cells the heap peak is lower in all (0.52 on average), and the time in 96 (0.66). The peak memory of the process is not lower in 90 (1.34), because the program file is larger. See the [cells](../evidence/acro-ecma-cells.md).
+- **Against QuickJS-NG:** in 106 cells the heap peak is lower in all (0.52 on average), and the time in 101 (0.64). The peak memory of the process is not lower in 90 (1.33), because the functions that run are spread over a larger program file. `scripts/acro-ecma-layout.sh` can put them together. See the [cells](../evidence/acro-ecma-cells.md).
 - **Built-ins** are made when they are first used, and their names are part of the program (`known_names.rs`). A new runtime takes 42 KB.
 - **Collections** can look at new objects only. There is no write barrier: such a collection scans the older cells for references to newer ones.
 - **Large buffers** are separate blocks (`blocks.rs`), outside the arena that the collector compacts. Half of the new bytes count toward a collection.
@@ -13,7 +13,7 @@ Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 - **Call lists of errors** (`stack_trace.rs`): an error keeps an internal array of the functions that ran and their instructions, and the text is made when it is read. A built-in function has no frame, and is found as the callee of the call below it. `positions.rs` holds the source places of each function in some three bytes for each.
 - **Promise jobs:** a host can schedule them itself.
 - **Values of a host:** a host holds script values by `HostHandle` and never sees a raw value, which a collection may move. A handle can be an argument, a receiver or a result, and its properties can be read and assigned. A handle that was released, or is of another runtime, is refused. The host has to release what it keeps; `kept_handles` counts it.
-- **Compiling:** the lists of a function that is done go to the next one (`FnBuffers`). `new Function` compiles its function as a unit of its own, without a script around it. All direct evals in a scope share one list of what is visible there.
+- **Compiling:** the state of a function that is done (`FnState`) goes to the next one, emptied by `FnState::reset`. That names every field, so a new field does not compile until it is reset too. The parser keeps the current token and the next one outside its queue (`Ahead`). `new Function` compiles its function as a unit of its own, without a script around it. All direct evals in a scope share one list of what is visible there.
 - **The instruction loop is sensitive to where its code lies.** An unrelated new instruction once made other loops up to 19% slower with the same instruction counts. Members of classes are therefore defined by one function outside it (`define_member`), and throwing is marked as cold. After a change to `Vm::dispatch`, compare times, not only instruction counts.
 
 ## Status 2026-12-27
