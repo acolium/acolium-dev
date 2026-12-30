@@ -5,6 +5,8 @@ pub use crate::regexp_match::{Captures, Ranges, Scratch, TooComplex};
 use crate::regexp_match::{Program, assemble};
 use crate::string::JsStr;
 use crate::unicode_property::{BINARY_PROPERTY, GENERAL_CATEGORY, SCRIPT, SCRIPT_EXTENSIONS};
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 /// The flags of a RegExp.
@@ -109,7 +111,7 @@ pub(crate) struct ClassV {
 pub(crate) enum CharSet {
     Items(Vec<SetItem>),
     Union(Vec<CharSet>),
-    Intersection(Box<CharSet>, Box<CharSet>),
+    Intersection(Vec<CharSet>),
     Difference(Box<CharSet>, Box<CharSet>),
 }
 
@@ -127,6 +129,54 @@ const CLASS_SET_DOUBLE: &[char] = &[
 /// The reserved punctuators that an escape may stand for in a `v` class.
 const CLASS_SET_ESCAPABLE: &str = "&-!#%,:;<=>@`~";
 
+impl CharSet {
+    /// How many parts a test of a character looks at.
+    pub fn parts(&self) -> usize {
+        match self {
+            Self::Items(items) => items.len(),
+            Self::Union(parts) | Self::Intersection(parts) => parts.iter().map(Self::parts).sum(),
+            Self::Difference(left, right) => left.parts() + right.parts(),
+        }
+    }
+
+    fn add(&mut self, other: Self) {
+        match (&mut *self, other) {
+            (Self::Items(own), Self::Items(items)) => own.extend(items),
+            (Self::Union(parts), Self::Items(items)) => match parts.last_mut() {
+                Some(Self::Items(own)) => own.extend(items),
+                _ => parts.push(Self::Items(items)),
+            },
+            (Self::Union(parts), other) => parts.push(other),
+            (_, other) => {
+                let own = core::mem::replace(self, Self::Items(Vec::new()));
+                *self = Self::Union(vec![own, other]);
+            }
+        }
+    }
+
+    /// The code points that are in `other` as well. The sets of a long class do not nest.
+    fn intersection(self, other: Self) -> Self {
+        match self {
+            Self::Intersection(mut parts) => {
+                parts.push(other);
+                Self::Intersection(parts)
+            }
+            own => Self::Intersection(vec![own, other]),
+        }
+    }
+
+    /// The code points that are not in `other`. The sets of a long class do not nest.
+    fn difference(self, other: Self) -> Self {
+        match self {
+            Self::Difference(own, mut without) => {
+                without.add(other);
+                Self::Difference(own, without)
+            }
+            own => Self::Difference(Box::new(own), Box::new(other)),
+        }
+    }
+}
+
 impl ClassV {
     fn empty() -> Self {
         Self::items(Vec::new())
@@ -143,26 +193,18 @@ impl ClassV {
         Self::items(vec![SetItem::Range(character, character)])
     }
 
-    fn union(self, other: Self) -> Self {
-        let mut strings = self.strings;
-        if strings.len().saturating_add(other.strings.len()) > 8 {
-            // String-set union is set-valued, and the completed class sorts
-            // matches by descending length. Sort/dedup in place instead of
-            // comparing each incoming string with every previous one.
-            strings.extend(other.strings);
-            strings.sort_unstable();
-            strings.dedup();
-        } else {
-            for string in other.strings {
-                if !strings.contains(&string) {
-                    strings.push(string);
-                }
-            }
-        }
-        Self {
-            chars: CharSet::Union(vec![self.chars, other.chars]),
-            strings,
-        }
+    /// Adds what `other` matches. A long class is made with one call for each element, so the sets
+    /// do not nest, and strings can be there twice until [`Self::tidy`].
+    fn add(&mut self, other: Self) {
+        self.strings.extend(other.strings);
+        self.chars.add(other.chars);
+    }
+
+    /// Leaves one of each string, longest first.
+    fn tidy(&mut self) {
+        self.strings
+            .sort_unstable_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        self.strings.dedup();
     }
 
     fn intersection(self, other: Self) -> Self {
@@ -181,7 +223,7 @@ impl ClassV {
         };
         Self {
             strings,
-            chars: CharSet::Intersection(Box::new(self.chars), Box::new(other.chars)),
+            chars: self.chars.intersection(other.chars),
         }
     }
 
@@ -201,7 +243,7 @@ impl ClassV {
         };
         Self {
             strings,
-            chars: CharSet::Difference(Box::new(self.chars), Box::new(other.chars)),
+            chars: self.chars.difference(other.chars),
         }
     }
 }
@@ -242,7 +284,7 @@ pub(crate) enum Node {
     NamedRef(String),
     /// A reference to a name that several groups share: the group that took part in the match is
     /// the one read.
-    NamedBackRef(Vec<usize>),
+    NamedBackRef(Rc<[usize]>),
     /// A class of the `v` flag.
     Class(Box<ClassV>),
     Seq(Vec<Node>),
@@ -418,6 +460,8 @@ fn parse(pattern: &[u16], flags: Flags) -> Result<(Node, usize, Names), String> 
         groups: 0,
         total_groups,
         names: Vec::new(),
+        last_named: HashMap::new(),
+        any_named: None,
         path: Vec::new(),
         disjunctions: 0,
         nesting: 0,
@@ -428,7 +472,19 @@ fn parse(pattern: &[u16], flags: Flags) -> Result<(Node, usize, Names), String> 
     }
     let mut root = root;
     let names = group_names(&parser.names);
-    resolve_names(&mut root, &names)?;
+    if names
+        .iter()
+        .any(|(_, groups)| groups.len() > usize::from(u16::MAX))
+    {
+        return Err("Too many groups with one name".to_string());
+    }
+    if !names.is_empty() || parser.any_named.is_some() || parser.unicode {
+        let places = names
+            .iter()
+            .map(|(name, indices)| (name.as_str(), indices.as_slice().into()))
+            .collect();
+        resolve_names(&mut root, &places)?;
+    }
     Ok((root, parser.groups, names))
 }
 
@@ -452,8 +508,10 @@ fn may_share_name(left: &[(usize, usize)], right: &[(usize, usize)]) -> bool {
 /// The named groups in order of first appearance, each with the indices of its groups.
 fn group_names(groups: &[NamedGroup]) -> Vec<(String, Vec<usize>)> {
     let mut names: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut places: HashMap<&str, usize> = HashMap::new();
     for group in groups {
-        match names.iter_mut().find(|(known, _)| *known == group.name) {
+        let place = *places.entry(&group.name).or_insert(names.len());
+        match names.get_mut(place) {
             Some((_, indices)) => indices.push(group.index),
             None => names.push((group.name.clone(), vec![group.index])),
         }
@@ -487,13 +545,12 @@ fn count_groups(chars: &[u32]) -> usize {
     count
 }
 
-fn resolve_names(node: &mut Node, names: &[(String, Vec<usize>)]) -> Result<(), String> {
+fn resolve_names(node: &mut Node, names: &HashMap<&str, Rc<[usize]>>) -> Result<(), String> {
     match node {
         Node::NamedRef(name) => {
             let indices = names
-                .iter()
-                .find(|(known, _)| known == name)
-                .map(|(_, indices)| indices.clone())
+                .get(name.as_str())
+                .cloned()
                 .ok_or_else(|| "Invalid named capture referenced".to_string())?;
             *node = Node::NamedBackRef(indices);
             Ok(())
@@ -528,6 +585,10 @@ struct Parser<'a> {
     groups: usize,
     total_groups: usize,
     names: Vec<NamedGroup>,
+    /// The place in `names` of the last group of each name.
+    last_named: HashMap<String, usize>,
+    /// Whether a group with a name is anywhere in the pattern, once that is known.
+    any_named: Option<bool>,
     /// The alternatives enclosing the current position, outermost first.
     path: Vec<(usize, usize)>,
     /// The disjunctions parsed so far, which number them.
@@ -871,11 +932,11 @@ impl Parser<'_> {
                 self.groups += 1;
                 let index = self.groups;
                 let path = self.path.clone();
-                let clash = self
-                    .names
-                    .iter()
-                    .any(|group| group.name == name && !may_share_name(&group.path, &path));
-                if clash {
+                // When the last group of the name may share it, the ones before it may too: they
+                // are in alternatives that come before that of the last one.
+                let last = self.last_named.insert(name.clone(), self.names.len());
+                let last = last.and_then(|last| self.names.get(last));
+                if last.is_some_and(|last| !may_share_name(&last.path, &path)) {
                     return Err("Duplicate capture group name".to_string());
                 }
                 self.names.push(NamedGroup { name, index, path });
@@ -1095,9 +1156,7 @@ impl Parser<'_> {
     fn class_v_inner(&mut self) -> Result<ClassV, String> {
         let negated = self.eat('^');
         let mut class = self.class_v_body()?;
-        class
-            .strings
-            .sort_by_key(|string| std::cmp::Reverse(string.len()));
+        class.tidy();
         if negated {
             if !class.strings.is_empty() {
                 return Err("Negated character class may contain strings".to_string());
@@ -1145,7 +1204,7 @@ impl Parser<'_> {
                 return Err("Invalid set operation in character class".to_string());
             }
             let (element, _) = self.class_v_element()?;
-            class = class.union(element);
+            class.add(element);
         }
         Ok(class)
     }
@@ -1261,12 +1320,13 @@ impl Parser<'_> {
             if value == u32::from('}') || value == u32::from('|') {
                 self.pos += 1;
                 if current.len() == 1 {
-                    class = class.union(ClassV::single(current[0]));
-                } else if !class.strings.contains(&current) {
+                    class.add(ClassV::single(current[0]));
+                } else {
                     class.strings.push(std::mem::take(&mut current));
                 }
                 current.clear();
                 if value == u32::from('}') {
+                    class.tidy();
                     return Ok(class);
                 }
                 continue;
@@ -1296,7 +1356,16 @@ impl Parser<'_> {
     /// Whether the pattern has a GroupName `(?<name>`, which makes `\\k` a named reference even
     /// without the `u` flag (Annex B.1.2). Lookbehinds, escaped characters and class contents
     /// do not count.
-    fn has_named_group(&self) -> bool {
+    fn has_named_group(&mut self) -> bool {
+        if let Some(known) = self.any_named {
+            return known;
+        }
+        let found = self.find_named_group();
+        self.any_named = Some(found);
+        found
+    }
+
+    fn find_named_group(&self) -> bool {
         let chars = &self.chars;
         let mut index = 0;
         let mut in_class = false;
@@ -1780,6 +1849,12 @@ mod unicode_set_operations_tests {
         }
     }
 
+    fn union(mut left: ClassV, right: ClassV) -> ClassV {
+        left.add(right);
+        left.tidy();
+        left
+    }
+
     fn sorted(mut set: ClassV) -> Vec<Vec<u32>> {
         set.strings.sort_unstable();
         set.strings
@@ -1790,7 +1865,7 @@ mod unicode_set_operations_tests {
         let left = set(0..32);
         let right = set(16..48);
         assert_eq!(
-            sorted(left.clone().union(right.clone())),
+            sorted(union(left.clone(), right.clone())),
             sorted(set(0..48))
         );
         assert_eq!(
@@ -1805,7 +1880,7 @@ mod unicode_set_operations_tests {
         let left = set([1, 2]);
         let right = set([2, 3]);
         assert_eq!(
-            sorted(left.clone().union(right.clone())),
+            sorted(union(left.clone(), right.clone())),
             sorted(set([1, 2, 3]))
         );
         assert_eq!(

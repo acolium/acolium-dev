@@ -1,5 +1,6 @@
 //! The Module goal: import and export declarations and their early errors (ECMA-262 16.2).
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::{PResult, Parser};
@@ -81,20 +82,25 @@ impl Parser<'_> {
         }
         let mut declared = Vec::new();
         crate::compiler::collect_var_names(&module.body, &mut declared);
-        let mut declared: Vec<Name> = declared.into_iter().map(|(name, _)| name).collect();
+        let mut declared: HashSet<Name> = declared.into_iter().map(|(name, _)| name).collect();
         declared.extend(crate::compiler::lexical_names(&module.body));
         declared.extend(module.imports.iter().map(|entry| Rc::clone(&entry.local)));
         for entry in &exports {
             if let (None, Some(local)) = (entry.request, &entry.local) {
-                if !declared.iter().any(|name| name == local) {
+                if !declared.contains(local) {
                     return Err(error_at(entry.pos, "an exported binding is not declared"));
                 }
             }
         }
+        let imports: HashMap<&Name, &ImportEntry> = module
+            .imports
+            .iter()
+            .map(|import| (&import.local, import))
+            .collect();
         for mut entry in exports {
             match (entry.request, &entry.local) {
                 (None, Some(local)) => {
-                    let import = module.imports.iter().find(|import| import.local == *local);
+                    let import = imports.get(local);
                     match import.map(|import| (import.request, &import.import_name)) {
                         Some((request, ImportName::Name(name))) => {
                             entry.request = Some(request);
@@ -278,6 +284,7 @@ impl Parser<'_> {
         let specifier: Rc<str> = Rc::from(String::from_utf16_lossy(units));
         self.advance();
         let mut attributes: Vec<(Rc<str>, Rc<str>)> = Vec::new();
+        let mut keys = HashSet::new();
         if self.at_kw(Kw::With) {
             self.advance();
             self.expect_punct(P::LBrace, "expected '{'")?;
@@ -295,7 +302,7 @@ impl Parser<'_> {
                 };
                 let value: Rc<str> = Rc::from(String::from_utf16_lossy(units));
                 self.advance();
-                if attributes.iter().any(|(seen, _)| *seen == key) {
+                if !keys.insert(Rc::clone(&key)) {
                     return Err(self.syntax("duplicate import attribute"));
                 }
                 attributes.push((key, value));
@@ -310,11 +317,14 @@ impl Parser<'_> {
             attributes,
             phase,
         };
-        if let Some(index) = module.requests.iter().position(|seen| *seen == request) {
-            return Ok(index as u32);
+        if let Some(&index) = self.requests.get(&request) {
+            return Ok(index);
         }
+        let index =
+            u32::try_from(module.requests.len()).map_err(|_| self.syntax("too many imports"))?;
+        self.requests.insert(request.clone(), index);
         module.requests.push(request);
-        u32::try_from(module.requests.len() - 1).map_err(|_| self.syntax("too many imports"))
+        Ok(index)
     }
 
     /// A decorator list at the start of a module item, before `class` or before an export of

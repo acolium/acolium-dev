@@ -10,7 +10,7 @@ const MAX_LITERAL_ROOM: usize = 64;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
-    INITIALIZER, JumpContext, Loc, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS,
+    INITIALIZER, JumpContext, Loc, LoopIterator, NEW_TARGET, Names, ORIGIN, Resolved, Source, THIS,
     WithScope, captured_names, collect_var_names, needs_arguments_object, needs_implicit_bindings,
     too_large,
 };
@@ -2078,7 +2078,7 @@ impl Compiler<'_> {
     fn check_block_scope(&mut self, bodies: &[&[Stmt]]) -> CResult<()> {
         let strict = self.f().is_strict;
         // Each declared name, with `None` for a lexical name and `Some(plain)` for a function.
-        let mut declared: Vec<(Name, Option<bool>)> = Vec::new();
+        let mut declared: Names<Option<bool>> = Names::default();
         for body in bodies {
             for stmt in body.iter() {
                 let entries: Vec<(Name, Pos, Option<bool>)> = match stmt {
@@ -2103,9 +2103,11 @@ impl Compiler<'_> {
                     _ => Vec::new(),
                 };
                 for (name, pos, kind) in entries {
-                    match declared.iter().find(|(seen, _)| *seen == name) {
-                        None => declared.push((name, kind)),
-                        Some((_, previous)) => {
+                    match declared.get(&name) {
+                        None => {
+                            declared.insert(name, kind);
+                        }
+                        Some(previous) => {
                             let repeatable =
                                 !strict && *previous == Some(true) && kind == Some(true);
                             if !repeatable {
@@ -2121,7 +2123,7 @@ impl Compiler<'_> {
             collect_var_names(body, &mut vars);
         }
         for (name, pos) in &vars {
-            if declared.iter().any(|(seen, _)| seen == name) {
+            if declared.get(name).is_some() {
                 return Err(Self::redeclaration(*pos));
             }
         }

@@ -12,6 +12,7 @@ use crate::regexp::{
     item_matches, same_char,
 };
 use crate::string::JsStr;
+use std::collections::HashMap;
 
 /// A capture register that holds no position.
 const UNSET: u32 = u32::MAX;
@@ -152,6 +153,8 @@ struct Loop {
 struct CharClass {
     bits: [u64; 4],
     chars: CharSet,
+    /// Whether `chars` is ranges in order that do not touch.
+    sorted: bool,
     negated: bool,
     rules: Rules,
 }
@@ -253,9 +256,7 @@ impl Rules {
         match set {
             CharSet::Items(items) => self.items_match(items, value),
             CharSet::Union(parts) => parts.iter().any(|part| self.set_matches(part, value)),
-            CharSet::Intersection(left, right) => {
-                self.set_matches(left, value) && self.set_matches(right, value)
-            }
+            CharSet::Intersection(parts) => parts.iter().all(|part| self.set_matches(part, value)),
             CharSet::Difference(left, right) => {
                 self.set_matches(left, value) && !self.set_matches(right, value)
             }
@@ -263,8 +264,32 @@ impl Rules {
     }
 }
 
+/// Puts the ranges of a set in order and joins those that touch. The result is false, and the set
+/// as it was, if it has anything else.
+fn sort_ranges(set: &mut CharSet) -> bool {
+    let CharSet::Items(items) = set else {
+        return false;
+    };
+    let low = |item: &SetItem| match *item {
+        SetItem::Range(low, _) => Some(low),
+        _ => None,
+    };
+    if !items.iter().all(|item| low(item).is_some()) {
+        return false;
+    }
+    items.sort_unstable_by_key(low);
+    items.dedup_by(|next, last| match (next, last) {
+        (SetItem::Range(low, high), SetItem::Range(_, end)) if *low <= end.saturating_add(1) => {
+            *end = (*end).max(*high);
+            true
+        }
+        _ => false,
+    });
+    true
+}
+
 impl CharClass {
-    fn new(chars: CharSet, negated: bool, rules: Rules) -> Self {
+    fn new(mut chars: CharSet, negated: bool, rules: Rules) -> Self {
         let mut bits = [0; 4];
         match &chars {
             CharSet::Items(items) if !rules.ignore_case => {
@@ -294,6 +319,7 @@ impl CharClass {
         }
         Self {
             bits,
+            sorted: !rules.ignore_case && sort_ranges(&mut chars),
             chars,
             negated,
             rules,
@@ -305,7 +331,17 @@ impl CharClass {
         if value < 256 {
             bit(&self.bits, value)
         } else {
-            self.rules.set_matches(&self.chars, value) != self.negated
+            let has = match &self.chars {
+                CharSet::Items(items) if self.sorted => {
+                    let above = items.partition_point(
+                        |item| matches!(*item, SetItem::Range(low, _) if low <= value),
+                    );
+                    let last = above.checked_sub(1).and_then(|last| items.get(last));
+                    matches!(last, Some(&SetItem::Range(_, high)) if value <= high)
+                }
+                chars => self.rules.set_matches(chars, value),
+            };
+            has != self.negated
         }
     }
 }
@@ -348,6 +384,9 @@ pub(crate) struct Program {
     unicode: bool,
     captures: usize,
     registers: usize,
+    /// How many times longer than usual a step can take. It is above one when a class has very many
+    /// parts, or a name very many groups.
+    weight: u64,
 }
 
 /// Buffers that matches use one after the other.
@@ -414,6 +453,8 @@ struct Compiler {
     program: Program,
     flags: Flags,
     backward: bool,
+    /// Where the groups of a name start in the program, by the first of them.
+    group_lists: HashMap<usize, u32>,
 }
 
 /// Turns the parsed pattern into operations. It nests as deep as the parser does.
@@ -436,13 +477,16 @@ pub(crate) fn assemble(root: Node, group_count: usize, flags: Flags) -> Program 
             unicode: flags.full_unicode(),
             captures,
             registers: captures,
+            weight: 1,
         },
         flags,
         backward: false,
+        group_lists: HashMap::new(),
     };
     compiler.node(root);
     compiler.program.ops.push(Op::Match);
     compiler.program.look_ahead();
+    compiler.program.weigh();
     compiler.program.shrink();
     compiler.program
 }
@@ -677,11 +721,19 @@ impl Compiler {
         }
     }
 
+    /// A reference to the one of `groups` that took part. There are several only for a name, and
+    /// all references to it share the list.
     fn back_reference(&mut self, groups: &[usize]) {
-        let start = self.program.groups.len() as u32;
-        self.program
-            .groups
-            .extend(groups.iter().map(|&group| group as u32));
+        let mut start = self.program.groups.len() as u32;
+        let known = match groups {
+            [first, _, ..] => *self.group_lists.entry(*first).or_insert(start),
+            _ => start,
+        };
+        if known == start {
+            let groups = groups.iter().map(|&group| group as u32);
+            self.program.groups.extend(groups);
+        }
+        start = known;
         self.push(Op::BackRef {
             start,
             len: groups.len().min(usize::from(u16::MAX)) as u16,
@@ -885,6 +937,28 @@ impl Program {
         first
     }
 
+    fn weigh(&mut self) {
+        let parts = |rules: Rules, chars: &CharSet| {
+            let variants = if rules.ignore_case { 4 } else { 1 };
+            chars.parts() * variants
+        };
+        let classes = self.classes.iter();
+        let classes = classes.map(|class| match class.sorted {
+            true => 1,
+            false => parts(class.rules, &class.chars),
+        });
+        let strings = self.strings.iter();
+        let strings =
+            strings.map(|(class, rules)| class.strings.len() + parts(*rules, &class.chars));
+        let groups = self.ops.iter().map(|op| match *op {
+            Op::BackRef { len, .. } => usize::from(len),
+            Op::Clear { from, to } => (to - from) as usize,
+            _ => 0,
+        });
+        let most = classes.chain(strings).chain(groups).max().unwrap_or(0);
+        self.weight = 1 + most as u64 / UNITS_PER_STEP;
+    }
+
     /// Works out what branches, repeats and the whole pattern can start with.
     fn look_ahead(&mut self) {
         for at in 0..self.ops.len() {
@@ -962,7 +1036,6 @@ impl Program {
             + list(&self.groups)
             + list(&self.tests)
             + list(&self.follows);
-        // Operations on sets can nest deeper than groups do.
         let mut sets: Vec<&CharSet> = self.classes.iter().map(|class| &class.chars).collect();
         for (class, _) in &self.strings {
             total += list(&class.strings) + class.strings.iter().map(list).sum::<usize>();
@@ -971,11 +1044,11 @@ impl Program {
         while let Some(set) = sets.pop() {
             match set {
                 CharSet::Items(items) => total += list(items),
-                CharSet::Union(parts) => {
+                CharSet::Union(parts) | CharSet::Intersection(parts) => {
                     total += list(parts);
                     sets.extend(parts);
                 }
-                CharSet::Intersection(left, right) | CharSet::Difference(left, right) => {
+                CharSet::Difference(left, right) => {
                     total += 2 * core::mem::size_of::<CharSet>();
                     sets.extend([&**left, &**right]);
                 }
@@ -1007,7 +1080,11 @@ impl Program {
         scratch: &mut Scratch,
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
-        let mut work = Work { check, pending: 0 };
+        let mut work = Work {
+            check,
+            pending: 0,
+            weight: self.weight,
+        };
         let mut registers = core::mem::take(&mut scratch.registers);
         registers.clear();
         registers.resize(self.registers, UNSET);
@@ -1036,16 +1113,29 @@ impl Program {
 struct Work<'a> {
     check: &'a mut dyn FnMut(u64) -> bool,
     pending: u64,
+    /// See [`Program::weight`].
+    weight: u64,
 }
 
 impl Work<'_> {
     #[inline]
     fn charge(&mut self, units: u64) -> Result<(), TooComplex> {
-        self.pending += units;
+        self.pending += units * self.weight;
         if self.pending >= WORK_CHECK_INTERVAL {
             return self.flush();
         }
         Ok(())
+    }
+
+    /// Counts `len` tests of a character, and `steps`.
+    #[inline]
+    fn charge_run(&mut self, len: usize, steps: u64) -> Result<(), TooComplex> {
+        self.pending += (len as u64 / UNITS_PER_STEP + steps) * self.weight;
+        if self.weight > 1 {
+            // A short run counts as well when each of its tests takes long.
+            self.pending += len as u64 % UNITS_PER_STEP * self.weight / UNITS_PER_STEP;
+        }
+        self.charge(0)
     }
 
     #[inline(never)]
@@ -1115,7 +1205,7 @@ impl<U: Unit> Matcher<'_, U> {
                     }
                 }
             }
-            work.charge(1)?;
+            work.charge(1 + self.registers.len() as u64 / UNITS_PER_STEP)?;
             self.stack.clear();
             if self.attempt(pos, work)? {
                 return Ok(true);
@@ -1128,7 +1218,7 @@ impl<U: Unit> Matcher<'_, U> {
                 Some(index) => {
                     let run = &program.runs[index as usize];
                     let end = self.scan(run, pos).map_or(next, |(end, _)| end.max(next));
-                    work.charge((end - pos) as u64 / UNITS_PER_STEP)?;
+                    work.charge_run(end - pos, 0)?;
                     end
                 }
                 None => next,
@@ -1336,7 +1426,7 @@ impl<U: Unit> Matcher<'_, U> {
                     let run = &program.runs[index as usize];
                     if run.greedy {
                         if let Some((end, low)) = self.scan(run, pos) {
-                            work.charge(1 + end.abs_diff(pos) as u64 / UNITS_PER_STEP)?;
+                            work.charge_run(end.abs_diff(pos), 1)?;
                             if end != low && !run.exact {
                                 self.push(SHORTER | index, end as u32, low as u32)?;
                             }
@@ -1350,7 +1440,7 @@ impl<U: Unit> Matcher<'_, U> {
                             ..*run
                         };
                         if let Some((end, _)) = self.scan(&least, pos) {
-                            work.charge(1 + end.abs_diff(pos) as u64 / UNITS_PER_STEP)?;
+                            work.charge_run(end.abs_diff(pos), 1)?;
                             if run.max > run.min {
                                 self.push(LONGER | index, end as u32, run.min)?;
                             }
@@ -1606,7 +1696,7 @@ impl<U: Unit> Matcher<'_, U> {
                     } else if let Some(top) = self.stack.last_mut() {
                         top.a = end as u32;
                     }
-                    work.charge(end.abs_diff(from) as u64 / UNITS_PER_STEP)?;
+                    work.charge_run(end.abs_diff(from), 0)?;
                     return Ok(Some((run.next as usize, end)));
                 }
                 LONGER => {
@@ -1627,7 +1717,7 @@ impl<U: Unit> Matcher<'_, U> {
                             break true;
                         }
                     };
-                    work.charge(end.abs_diff(from) as u64 / UNITS_PER_STEP)?;
+                    work.charge_run(end.abs_diff(from), 0)?;
                     if !found {
                         self.stack.pop();
                         continue;

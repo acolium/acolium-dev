@@ -4,15 +4,15 @@
 //! deterministic `SyntaxError` instead of exhausting the native stack.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator,
     Dispose, EvalContext, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode,
-    Intrinsic, LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, SourceSpan,
-    Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp,
-    computed_field_name, private_element_name,
+    Intrinsic, LogicOp, ModuleRequest, Name, Pattern, Pos, PrivateElementKind, PropKey,
+    RegExpLiteral, SourceSpan, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate,
+    TemplateLiteral, TryStmt, UnaryOp, computed_field_name, private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
@@ -185,6 +185,8 @@ pub struct Parser<'a> {
     in_static_block: bool,
     /// The private names that each enclosing class body declares and references.
     private_scopes: Vec<PrivateScope>,
+    /// The places of the requests of a module.
+    requests: HashMap<ModuleRequest, u32>,
     /// Whether the code being parsed is strict: a `use strict` directive, or a class body.
     strict: bool,
     /// Whether the parenthesised parameters of an arrow are being parsed, where `yield` may not be
@@ -626,6 +628,7 @@ impl<'a> Parser<'a> {
             prev_end: 0,
             in_static_block: false,
             private_scopes: Vec::new(),
+            requests: HashMap::new(),
             strict: false,
             arrow_params: false,
             loop_depth: 0,
@@ -3914,8 +3917,15 @@ impl<'a> Parser<'a> {
         let Some(scope) = self.private_scopes.pop() else {
             return Ok(());
         };
+        let many = scope.declared.len() > 8 && scope.referenced.len() > 8;
+        let declared: Option<HashSet<Name>> =
+            many.then(|| scope.declared.iter().cloned().collect());
         for (name, pos) in scope.referenced {
-            if scope.declared.contains(&name) {
+            let known = match &declared {
+                Some(declared) => declared.contains(&name),
+                None => scope.declared.contains(&name),
+            };
+            if known {
                 continue;
             }
             match self.private_scopes.last_mut() {

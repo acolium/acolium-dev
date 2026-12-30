@@ -4,6 +4,7 @@
 //! Modules are loaded synchronously through the host's loader. Each record lives in
 //! `Vm::modules` for the life of the runtime, as the host's module map keeps it.
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::ast::{self, ExportImportName, ImportName, Name};
@@ -686,6 +687,8 @@ impl Vm {
             Resolution::Namespace { module } => Ok(Cell::Value(self.module_namespace(*module)?)),
             Resolution::Source { module } => Ok(Cell::Value(self.module_source(*module)?)),
             Resolution::Binding { module, name } => {
+                let bindings = self.module(*module)?.layout.len();
+                self.charge_native_work(bindings as u64)?;
                 let record = self.module(*module)?;
                 let place = record
                     .layout
@@ -741,6 +744,9 @@ impl Vm {
             return Ok(Resolution::NotFound);
         }
         resolve_set.push((index, Rc::from(name)));
+        let entries = record.local_exports.len() + record.indirect_exports.len();
+        self.charge_native_work(entries as u64 + 1)?;
+        let record = self.module(index)?;
         for entry in &record.local_exports {
             if entry.export_name.as_deref() == Some(name) {
                 let local = entry
@@ -798,6 +804,7 @@ impl Vm {
     /// GetExportedNames(exportStarSet).
     fn exported_names(&self, index: u32, star_set: &mut Vec<u32>) -> VmResult<Vec<Name>> {
         let mut names: Vec<Name> = Vec::new();
+        let mut seen: HashSet<Name> = HashSet::new();
         let mut pending = vec![index];
         while let Some(module) = pending.pop() {
             if star_set.contains(&module) {
@@ -808,7 +815,7 @@ impl Vm {
             let own = record.local_exports.iter().chain(&record.indirect_exports);
             for name in own.filter_map(|entry| entry.export_name.as_ref()) {
                 // A star export leaves out `default`.
-                if module == index || &**name != "default" && !names.contains(name) {
+                if (module == index || &**name != "default") && seen.insert(name.clone()) {
                     names.push(name.clone());
                 }
             }

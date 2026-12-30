@@ -270,6 +270,43 @@ fn add_lexical_names(stmts: &[Stmt], out: &mut Vec<Name>) {
     }
 }
 
+/// Names with something about each. There are mostly few, and a list serves these well.
+struct Names<T> {
+    list: Vec<(Name, T)>,
+    index: FastMap<Name, u32>,
+}
+
+impl<T> Default for Names<T> {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            index: FastMap::default(),
+        }
+    }
+}
+
+impl<T> Names<T> {
+    fn get(&self, name: &Name) -> Option<&T> {
+        let found = if self.list.len() > SCOPE_INDEX_THRESHOLD {
+            let place = self.index.get(name).copied();
+            place.and_then(|place| self.list.get(place as usize))
+        } else {
+            self.list.iter().find(|(known, _)| known == name)
+        };
+        found.map(|(_, value)| value)
+    }
+
+    /// Adds a name that is not there yet.
+    fn insert(&mut self, name: Name, value: T) {
+        self.list.push((name, value));
+        if self.list.len() > SCOPE_INDEX_THRESHOLD {
+            for (place, (name, _)) in self.list.iter().enumerate().skip(self.index.len()) {
+                self.index.insert(Rc::clone(name), place as u32);
+            }
+        }
+    }
+}
+
 /// Temporary binding lookup for free-name analysis. Most lexical blocks have only a few
 /// declarations; larger minified-framework scopes use an index to avoid repeated linear scans
 /// for every identifier and nested closure reference.

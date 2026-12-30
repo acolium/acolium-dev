@@ -907,7 +907,7 @@ pub const IMPORT_SOURCE: &str = "%import.source";
 pub const IMPORT_DEFER: &str = "%import.defer";
 
 /// A module specifier and its import attributes (ECMA-262 16.2.1.3 ModuleRequest Record).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ModuleRequest {
     pub specifier: Rc<str>,
     /// The attributes of a `with { ... }` clause, in source order, with distinct keys.
@@ -917,7 +917,7 @@ pub struct ModuleRequest {
 }
 
 /// The phase of a module request (ECMA-262 ModuleRequest Record [[Phase]]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ImportPhase {
     /// An ordinary import, which evaluates the requested module.
     Evaluation,
