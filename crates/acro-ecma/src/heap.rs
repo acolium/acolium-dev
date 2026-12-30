@@ -1983,10 +1983,10 @@ pub(crate) struct Held {
     /// The number of compiled patterns, which the virtual machine gives.
     pub(crate) regexps: u32,
     names: HeldNames,
-    /// The heap's triggers when this was replaced. Collections for a nested script cannot free
-    /// what its callers left behind, so what they find alive says nothing about the callers.
-    /// The last two are for names.
-    triggers: [usize; 5],
+    /// The heap's triggers when the nested script started, once they have changed since then.
+    /// Collections for it cannot free what its callers left behind, so what they find alive says
+    /// nothing about the callers. The last two are for names.
+    triggers: Option<[usize; 5]>,
     /// Whether the nested script has put off a collection.
     put_off: bool,
 }
@@ -2279,12 +2279,14 @@ impl Heap {
             "external release exceeds its charges"
         );
         self.external = self.external.saturating_sub(bytes);
+        self.keep_triggers();
         // What takes this room next is new, even if it is no more than was released.
         self.uncounted_bytes = self.uncounted_bytes.min(self.uncounted_bytes_now());
     }
 
     /// Takes everything that exists as old. A new realm calls this, as all of it stays alive.
     pub(crate) fn settle(&mut self) {
+        self.keep_triggers();
         self.old = self.arena_ends();
         self.spare_name_bytes = self.spare_name_bytes_now();
         self.live_after_collection = self.live_bytes();
@@ -2350,7 +2352,8 @@ impl Heap {
         // Another buffer costs less memory than a collection for each one costs time.
         let new = (self.blocks.new_bytes() / 2).min(MIN_YOUNG_BYTES);
         let more = new.max(self.blocks.credit());
-        self.live_bytes() > self.gc_threshold.saturating_add(more) || self.used_bytes() > self.full_threshold
+        self.live_bytes() > self.gc_threshold.saturating_add(more)
+            || self.used_bytes() > self.full_threshold
     }
 
     /// Reserved bytes of the arenas that no entry uses.
@@ -5052,28 +5055,40 @@ impl Heap {
 
     #[inline]
     fn hold(&mut self, held: Held) -> Held {
-        self.held.triggers = [
-            self.gc_threshold,
-            self.full_threshold,
-            self.swept_names,
-            self.uncounted_bytes,
-            self.major_threshold,
-        ];
+        let held = Held {
+            triggers: None,
+            ..held
+        };
         core::mem::replace(&mut self.held, held)
     }
 
     #[inline]
     pub(crate) fn restore_held(&mut self, held: Held) {
-        self.held = held;
-        [
-            self.gc_threshold,
-            self.full_threshold,
-            self.swept_names,
-            self.uncounted_bytes,
-            self.major_threshold,
-        ] = held.triggers;
-        // The caller decides at its next safepoint with its own triggers.
-        self.allocated = true;
+        let changed = core::mem::replace(&mut self.held, held).triggers;
+        if let Some(triggers) = changed {
+            [
+                self.gc_threshold,
+                self.full_threshold,
+                self.swept_names,
+                self.uncounted_bytes,
+                self.major_threshold,
+            ] = triggers;
+            // The caller decides at its next safepoint with its own triggers.
+            self.allocated = true;
+        }
+    }
+
+    /// Notes the triggers of the callers of a nested script before they change.
+    fn keep_triggers(&mut self) {
+        if self.held.triggers.is_none() {
+            self.held.triggers = Some([
+                self.gc_threshold,
+                self.full_threshold,
+                self.swept_names,
+                self.uncounted_bytes,
+                self.major_threshold,
+            ]);
+        }
     }
 
     /// Whether to leave a collection that is due to the callers of a nested script. It can free
@@ -5087,6 +5102,7 @@ impl Heap {
             && self.used_bytes() <= self.full_threshold
             && self.bytes_since(self.held) < FEW_BYTES;
         if puts_off {
+            self.keep_triggers();
             self.held.put_off = true;
             self.gc_threshold = live + FEW_BYTES;
         }
@@ -5095,6 +5111,7 @@ impl Heap {
 
     /// Makes the next safepoint collect, after an allocation that did not fit.
     pub(crate) fn request_collection(&mut self) {
+        self.keep_triggers();
         (self.gc_threshold, self.full_threshold) = (0, 0);
         self.major_threshold = 0;
         self.sweep_due = true;
@@ -5128,6 +5145,7 @@ impl Heap {
         roots: &mut dyn Roots,
         worth_it: bool,
     ) -> HeapResult<Collected> {
+        self.keep_triggers();
         let words = self.words.len().min(KEPT_BUFFER_BYTES / 8);
         let young = worth_it
             // Only a full collection frees code, so one runs if that is most of what is new.
