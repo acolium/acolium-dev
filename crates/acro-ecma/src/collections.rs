@@ -340,10 +340,15 @@ fn find_large(vm: &mut Vm, table: &Table, key: Value, hash: u64) -> VmResult<Opt
     Ok(None)
 }
 
-fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
+/// The table of `store`, and the entry under `key`.
+fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<(Table, Option<u32>)> {
     let hash = key_hash(vm, key)?;
     let table = Table::of(vm, store)?;
-    find_hashed(vm, &table, key, hash)
+    Ok((table, find_hashed(vm, &table, key, hash)?))
+}
+
+fn holds(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<bool> {
+    Ok(find(vm, store, key)?.1.is_some())
 }
 
 /// A new entries array for a collection of `kind`, with room for `count` entries.
@@ -642,10 +647,9 @@ const FEW_ENTRIES: u32 = 32;
 /// Removes the entry under `key`, leaving a hole in its place. The result says whether one was
 /// removed.
 fn remove(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<bool> {
-    let Some(index) = find(vm, store, key)? else {
+    let (mut table, Some(index)) = find(vm, store, key)? else {
         return Ok(false);
     };
-    let mut table = Table::of(vm, store)?;
     let place = table.stride() * index;
     put(vm, table.entries, place, Value::HOLE)?;
     if table.stride() == 3 {
@@ -763,11 +767,8 @@ pub(crate) fn get(
 ) -> VmResult<Value> {
     let store = store_of(vm, this, kinds, method)?;
     match find(vm, store, arg(args, 0))? {
-        Some(index) => {
-            let table = Table::of(vm, store)?;
-            slot(vm, table.entries, table.stride() * index + 1)
-        }
-        None => Ok(Value::UNDEFINED),
+        (table, Some(index)) => slot(vm, table.entries, table.stride() * index + 1),
+        (_, None) => Ok(Value::UNDEFINED),
     }
 }
 
@@ -854,7 +855,7 @@ pub(crate) fn has(
     method: &str,
 ) -> VmResult<Value> {
     let store = store_of(vm, this, kinds, method)?;
-    Ok(Value::bool(find(vm, store, arg(args, 0))?.is_some()))
+    Ok(Value::bool(holds(vm, store, arg(args, 0))?))
 }
 
 /// `delete` for any collection.
@@ -1108,7 +1109,7 @@ fn new_set(vm: &mut Vm, elements: &[Value]) -> VmResult<Value> {
     let store = store_of(vm, result, &[SET], "Set.prototype")?;
     for &key in elements {
         let key = normalize_zero(key);
-        if find(vm, store, key)?.is_none() {
+        if !holds(vm, store, key)? {
             insert(vm, store, key, key)?;
         }
     }
@@ -1178,7 +1179,7 @@ pub(crate) fn set_operation(
             } else {
                 let (iterator, next) = record_keys(vm, &record)?;
                 while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
-                    if find(vm, store, key)?.is_some() {
+                    if holds(vm, store, key)? {
                         kept.push(key);
                     }
                 }
@@ -1211,9 +1212,9 @@ pub(crate) fn set_operation(
             let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
                 let key = normalize_zero(key);
-                if find(vm, store, key)?.is_some() {
+                if holds(vm, store, key)? {
                     remove(vm, result_store, key)?;
-                } else if find(vm, result_store, key)?.is_none() {
+                } else if !holds(vm, result_store, key)? {
                     insert(vm, result_store, key, key)?;
                 }
             }
@@ -1231,7 +1232,7 @@ pub(crate) fn set_operation(
             }
             let (iterator, next) = record_keys(vm, &record)?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
-                if find(vm, store, key)?.is_none() {
+                if !holds(vm, store, key)? {
                     crate::iterator_helpers::close_normal(vm, iterator)?;
                     return Ok(Value::FALSE);
                 }
@@ -1246,7 +1247,7 @@ pub(crate) fn set_operation(
             } else {
                 let (iterator, next) = record_keys(vm, &record)?;
                 while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
-                    if find(vm, store, key)?.is_some() {
+                    if holds(vm, store, key)? {
                         crate::iterator_helpers::close_normal(vm, iterator)?;
                         return Ok(Value::FALSE);
                     }
