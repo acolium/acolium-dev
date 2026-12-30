@@ -2088,6 +2088,9 @@ impl Vm {
             let live_end = self.live_stack_end();
             self.stack.truncate(live_end);
         }
+        // A collection can take longer than all that runs before the next look at the deadline, so
+        // that look comes with the next tick.
+        self.budget_left += core::mem::take(&mut self.ticks_left);
         self.name_strings.clear();
         self.last_name.1 = Value::UNDEFINED;
         self.typed_length_slot = None;

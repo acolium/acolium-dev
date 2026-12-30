@@ -735,6 +735,9 @@ const DICTIONARY_THRESHOLD: u32 = 64;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;
 /// The bytes in use below which only young collections run.
 const MIN_MAJOR_THRESHOLD: usize = 160 * 1024;
+
+/// A script can allocate at least this part of the heap's limit between two collections.
+const LEAST_ROOM_SHARE: usize = 128;
 /// The least by which the bytes in use grow between two full collections.
 const MIN_MAJOR_GROWTH: usize = 96 * 1024;
 /// The least that is allocated between two collections.
@@ -5142,19 +5145,17 @@ impl Heap {
     }
 
     /// Whether to leave a collection that is due to the callers of a nested script. It can free
-    /// only what is newer than the script, so it waits, once, until there is some of that.
+    /// only what is newer than the script, so it waits, once, until there is some of that. This does
+    /// not depend on how full the heap is: each call of a callback would collect otherwise.
     pub(crate) fn puts_off_collection(&mut self) -> bool {
-        const FEW_BYTES: usize = MIN_YOUNG_BYTES / 4;
+        let few_bytes = (MIN_YOUNG_BYTES / 4).min(self.limit / LEAST_ROOM_SHARE);
         let live = self.live_bytes();
-        let puts_off = self.held.is_any()
-            && !self.held.put_off
-            && live < self.limit / 2
-            && self.used_bytes() <= self.full_threshold
-            && self.bytes_since(self.held) < FEW_BYTES;
+        let puts_off =
+            self.held.is_any() && !self.held.put_off && self.bytes_since(self.held) < few_bytes;
         if puts_off {
             self.keep_triggers();
             self.held.put_off = true;
-            self.gc_threshold = live + FEW_BYTES;
+            self.gc_threshold = live + few_bytes;
         }
         puts_off
     }
@@ -5222,8 +5223,12 @@ impl Heap {
         self.spare_name_bytes = self.spare_name_bytes_now();
         let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
         // Near the limit the triggers stay halfway between the live bytes and the limit, so that
-        // garbage is collected before an allocation fails, yet never at every safepoint.
-        let most = live.midpoint(self.limit);
+        // garbage is collected before an allocation fails. But they keep a distance from the live
+        // bytes, or a script that keeps the heap full would spend all its time on collections. If
+        // there is less room than that, it is out of memory once it is used.
+        let most = live
+            .midpoint(self.limit)
+            .max(live.saturating_add(self.limit / LEAST_ROOM_SHARE));
         // A large heap in which little dies is growing, and to look often would find little again.
         // A small one is looked at soon, and near the limit there is no room for more.
         let growing = matches!(result, Ok(Some(_)))
