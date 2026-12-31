@@ -3975,6 +3975,7 @@ mod tests {
         let generation = generation();
         let (started_sender, started_receiver) = mpsc::sync_channel(1);
         let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (capacity_sender, capacity_receiver) = mpsc::sync_channel(1);
         let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
         let worker = PageWorker::spawn_with_snapshot_wakeup(
             generation,
@@ -3985,6 +3986,8 @@ mod tests {
                 if task == click(generation, 1) {
                     let _ = started_sender.send(());
                     let _ = release_receiver.recv();
+                } else if task == click(generation, 2) {
+                    let _ = capacity_sender.send(());
                 }
             },
             move || {
@@ -4014,11 +4017,14 @@ mod tests {
         );
 
         release_sender.send(()).expect("worker remains active");
-        assert!(
-            wake_receiver
-                .recv_timeout(Duration::from_millis(50))
-                .is_err()
-        );
+        // Popping the second task frees capacity, and any capacity wake precedes its dispatch.
+        capacity_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("second task reaches the worker after capacity returns");
+        assert!(matches!(
+            wake_receiver.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown { .. })
