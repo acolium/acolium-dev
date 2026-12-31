@@ -1,5 +1,33 @@
 # Next Agent Plan
 
+## Page worker test contention fix — 2026-12-31
+
+### State, target, and scope
+
+- Branch `claude/dazzling-ritchie-35vur2`, based on `main` at `9dd69a8`. No PR was created for it; do not create one without explicit human instruction. PR #20, described as open in the older sections below, has merged. Do not add hosted CI.
+- Target: remove the flaky `Contended` failure of `snapshot_only_wakeup_does_not_signal_capacity_retry` and the same assumption in neighbouring tests. Test code only, in `crates/acro-browser/src/page_worker.rs`; `PageWorker::submit` is unchanged.
+
+### Commit created
+
+- `ed4133f8f204e522cd9bf55ceeb2c5cc0c9b0918` — `browser: tolerate transient contention in page worker tests`. Uses the existing 5-second bounded retry helpers in the target test, `worker_publishes_form_submission_with_task_and_generation_bound_nodes`, and two later submissions in `snapshot_wakeups_coalesce_until_the_latest_snapshot_is_taken`. The remaining bare submissions run while the worker is parked in its callback, return before taking the lock, follow worker exit, have their own retry loop, or test contention itself.
+
+### Verification actually performed (Linux, 4 cores)
+
+- With a temporary 20 ms lock hold per worker-loop iteration (not committed): exactly those three tests failed before the change; all 31 `page_worker` tests passed after it.
+- With that hold and `capacity: true` temporarily set for `spawn_with_snapshot_wakeup`, the target test failed at its no-wakeup assertion, as it should.
+- Target test: 500/500 passes with 8 busy loops plus parallel test processes. `cargo test -p acro-browser`: passed. `rustfmt --check` on the changed file: passed.
+
+### Verification not performed / risks
+
+- `scripts/check-local.sh` was not run as a whole. With cargo 1.100.1, `cargo fmt --all -- --check` reports existing differences in `acro-gpu-wgpu`, `acro-platform-macos` and `acro-text`, and Clippy with `-D warnings` stops at the deprecated `fetch_update` in `acro-image/src/lib.rs:67`, before reaching `acro-browser`. No macOS checks ran.
+- **Separate existing flake:** `worker_publishes_form_submission_with_task_and_generation_bound_nodes` fails its final shutdown assertion under load (15 of 100 module runs before this change, 16 of 100 after). Likely cause, from reading the code: the worker publishes the form submission before the task checkpoint completes, so an immediate shutdown can report `discarded_active_task: true`.
+
+### Stop reason and next bounded target
+
+The assigned target is complete. Next: make that form-submission test wait for its task to complete before shutdown, without changing worker behaviour, and verify it with repeated module runs under load. Preserve the nonblocking `submit` contract and the snapshot-only wake policy.
+
+---
+
 ## Additional PR #20 correctness/performance review — 2026-11-07
 
 ### State, target, and scope
