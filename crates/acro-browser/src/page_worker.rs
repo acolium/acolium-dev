@@ -1850,6 +1850,69 @@ mod tests {
     }
 
     #[test]
+    fn form_submission_wakes_the_owner_without_a_requested_dispatch_result() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><form><button type='submit'>Go</button></form></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let submitter = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "type"))
+            })
+            .expect("submitter has a stable node ID");
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                let _ = started_sender.send(());
+                let _ = release_receiver.recv();
+                runtime.dispatch_click_with_outcome(submitter)
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+        worker.set_form_submission_defaults_enabled(true);
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, submitter.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the submitter click reaches the worker");
+        // A contended submission may already have requested a capacity wake, which the worker
+        // sends before dispatch. Discard it so that only the form submission can wake the owner.
+        let _ = worker.take_updates(generation, |_| {});
+        while wake_receiver.try_recv().is_ok() {}
+
+        release_sender.send(()).expect("worker remains active");
+        wake_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the form submission alone wakes the page owner");
+        let mut received = 0;
+        worker.take_form_submissions(|submission| {
+            assert_eq!(submission.submitter, submitter);
+            received += 1;
+        });
+        assert_eq!(received, 1);
+        // The submission is published before the task completes, so shutdown may discard the task.
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
+        ));
+    }
+
+    #[test]
     fn worker_applies_owner_resolved_target_before_each_task() {
         let generation = generation();
         let document = acro_html::parse(
