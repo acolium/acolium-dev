@@ -242,7 +242,6 @@ pub enum Instr {
     JumpIfTrue(u32),
     JumpIfFalse(u32),
     JumpIfNotNullish(u32),
-    JumpIfNotUndefined(u32),
     /// Jumps to `target` unless the generator was resumed by `return()`, which clears the flag.
     /// The check follows each `yield`, so a `return()` runs the finally blocks around it.
     JumpUnlessReturning(u32),

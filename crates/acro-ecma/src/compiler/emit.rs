@@ -1769,11 +1769,13 @@ impl Compiler<'_> {
             let argument = 1 + index as u16;
             if let Some(default) = default_of(index) {
                 self.emit(Instr::Ldar(argument));
-                let given = self.emit(Instr::JumpIfNotUndefined(0));
+                let given = self.jumps_if_given(*pos)?;
                 // An anonymous function default is named after its parameter.
                 self.named_expr(default, name)?;
                 let end = self.pc();
-                self.patch(given, end);
+                for jump in given {
+                    self.patch(jump, end);
+                }
             } else {
                 self.emit(Instr::Ldar(argument));
             }
@@ -2169,7 +2171,7 @@ impl Compiler<'_> {
             Pattern::Name(name, pos) => self.store_name(name, *pos, initialize),
             Pattern::Target(target) => self.assign_to_target(target, pos),
             Pattern::Default(target, value) => {
-                self.pattern_default(target, value)?;
+                self.pattern_default(target, value, pos)?;
                 self.bind_pattern_mode(target, pos, initialize)
             }
             Pattern::Array(elements, rest) => {
@@ -2321,18 +2323,38 @@ impl Compiler<'_> {
         }
     }
 
-    /// Assigns the accumulator to a member or index expression, the last step of an assignment
-    /// pattern. The object and key are evaluated once the value is known.
+    /// Two jumps, to patch, that leave what follows out unless the accumulator is undefined, and
+    /// keep its value.
+    ///
+    /// Only null takes the slower way. An instruction for this test would save it, but one more in
+    /// the interpreter loop made ordinary loops run up to 8% more machine instructions.
+    fn jumps_if_given(&mut self, pos: Pos) -> CResult<[usize; 2]> {
+        let present = self.emit(Instr::JumpIfNotNullish(0));
+        let kept = self.temp(pos)?;
+        self.emit(Instr::Star(kept));
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::StrictEq(kept));
+        self.release(kept);
+        let missing = self.emit(Instr::JumpIfTrue(0));
+        self.emit(Instr::LdaNull);
+        let null = self.emit(Instr::Jump(0));
+        let default = self.pc();
+        self.patch(missing, default);
+        Ok([present, null])
+    }
+
     /// Replaces an undefined accumulator with `value`, evaluated for `target`: an anonymous
     /// function takes the name of the binding it initializes.
-    fn pattern_default(&mut self, target: &Pattern, value: &Expr) -> CResult<()> {
-        let given = self.emit(Instr::JumpIfNotUndefined(0));
+    fn pattern_default(&mut self, target: &Pattern, value: &Expr, pos: Pos) -> CResult<()> {
+        let given = self.jumps_if_given(pos)?;
         match target {
             Pattern::Name(name, _) => self.named_expr(value, name)?,
             _ => self.expr(value)?,
         }
         let end = self.pc();
-        self.patch(given, end);
+        for jump in given {
+            self.patch(jump, end);
+        }
         Ok(())
     }
 
@@ -2361,7 +2383,7 @@ impl Compiler<'_> {
             let object = self.resolve_reference(name, name_pos)?;
             self.emit_steps(steps);
             if let Some((inner, value)) = default {
-                self.pattern_default(inner, value)?;
+                self.pattern_default(inner, value, pos)?;
             }
             self.store_reference(name, name_pos, object)?;
             if let Some(object) = object {
@@ -2425,7 +2447,7 @@ impl Compiler<'_> {
         }
         self.emit_steps(steps);
         if let Some(value) = default {
-            self.pattern_default(element, value)?;
+            self.pattern_default(element, value, pos)?;
         }
         match target {
             Expr::SuperMember(..) => {
@@ -2459,6 +2481,8 @@ impl Compiler<'_> {
         }
     }
 
+    /// Assigns the accumulator to a member or index expression, the last step of an assignment
+    /// pattern. The object and key are evaluated once the value is known.
     fn assign_to_target(&mut self, target: &Expr, pos: Pos) -> CResult<()> {
         let value = self.temp(pos)?;
         self.emit(Instr::Star(value));

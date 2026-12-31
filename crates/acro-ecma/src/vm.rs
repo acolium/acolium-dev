@@ -4749,11 +4749,6 @@ impl Vm {
                         jump!(target);
                     }
                 }
-                Instr::JumpIfNotUndefined(target) => {
-                    if !acc.is_undefined() {
-                        jump!(target);
-                    }
-                }
                 Instr::JumpUnlessReturning(target) => {
                     if !core::mem::take(&mut self.resuming_return) {
                         jump!(target);
