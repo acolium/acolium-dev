@@ -1,4 +1,21 @@
-## Audit, and the engine in the browser, off by default — 2026-12-30 (latest)
+## Two errors fixed, and everyday patterns faster — 2026-12-31 (latest)
+
+**Target:** gaps to QuickJS-NG outside the 106 cells. **State:** stopped, because the owner cleared the goal of further optimization. QuickJS-NG stays the default.
+
+- **Two errors in correct script that the audit had missed** are fixed in `f0e963f`: see [the audit](../evidence/acro-ecma-safety-audit.md#found-after-the-audit).
+- **Faster:** missing properties, `in`, deep methods, copies, `delete`, defaults and DOM calls (`fb37629` to `b5a8953`). How: [the architecture note](../architecture/07-acro-ecma-engine.md). 116 scripts for this are in `crates/acro-ecma/benches/patterns`.
+
+**Verification** at `b5a8953`, on Linux x86-64: Test262 54,022 of 54,022, and 45,962 of 45,962 without `Intl` and `Temporal`; `acro-ecma` 1,378, 1,317 and 1,262 tests; `acro-script` 264 and 269; workspace 3,290; Clippy, format and Rust 1.87; 21,000 stress programs without a finding.
+
+**Benchmarks** one commit earlier, medians not yet written up: mean run time 0.72 to 0.73 in the 106 cells, below in 86 to 88, heap below in all. Over the 116 patterns 0.86, after 0.95. Process memory is still higher in 88 cells.
+
+**Not done:** [the evidence page](../evidence/acro-ecma-matched.md), the ledger and the text of pull request 19 still describe `78637b2`. The run with refused allocations at many levels was last made one commit earlier.
+
+**Known risk:** `snapshot_only_wakeup_does_not_signal_capacity_retry` in `acro-browser` failed once in a full run and passed in 48 repeats. `submit` does not wait for a lock that a new worker can hold. Its code is not part of this work.
+
+**Next target:** the macOS demo with `acro-script/acro-engine` on a Mac. The invariants, open decisions, and the rules for PR and CI of the section below still hold.
+
+## Audit, and the engine in the browser, off by default — 2026-12-30
 
 **Target:** what the owner asked for: check all code of the engine again for robustness and memory safety, then connect it to the browser, switched off by default. **State:** done. QuickJS-NG stays the default.
 

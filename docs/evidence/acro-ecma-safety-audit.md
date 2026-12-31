@@ -43,6 +43,17 @@ scripts/acro-ecma-alloc-levels.py --step 170000
 | A heap kept nearly full was collected again and again | The deadline was missed by far | `native_loop_limits.rs` |
 | Group names, private names, names of a block, and imports and exports of a module were looked up one by one | Compiling took time in the square of their number, 37 s for 80,000 group names | `long_sources.rs` |
 
+### Found after the audit
+
+A comparison of 102 everyday scripts with QuickJS-NG, for speed, found two errors in correct script that neither Test262 nor the random programs had met. Both were in the engine that the audit covered. They are fixed since `f0e963f`, with tests in `spread_calls.rs`.
+
+| Finding | Effect |
+|---|---|
+| A getter or setter called by a function with few registers cut off registers of the callers | The script stopped with an internal error, `register out of range`. Each access to a register is checked, so nothing was read or written elsewhere |
+| `f(...list)` left its arguments on the stack of the engine until the calling script ended | After some 65,000 such calls with one argument in a loop, or fewer with more arguments, a script got a `RangeError` for too deep recursion |
+
+The random programs could only find crashes. A third of them are now functions that call each other in 26 ways with a known result. On the engine from before the fix, 23 of 600 such programs fail, and on the present one none.
+
 ## What is not covered
 
 - **Small allocations.** One of less than 64 KiB that fails still aborts the process, except where the work as a whole is checked before it starts. The heap limit of the engine makes this unlikely, but it cannot rule it out on a system that is out of memory. Rust's collections abort in the same case.
