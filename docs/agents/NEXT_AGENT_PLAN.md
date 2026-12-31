@@ -1,5 +1,37 @@
 # Next Agent Plan
 
+## Page worker test race fixes — 2026-12-31
+
+### State, target, and scope
+
+- Branch `claude/dazzling-ritchie-35vur2`, based on `main` at `9dd69a8`. Open [PR #21](https://github.com/acolium/acolium-dev/pull/21) into `main`, created at the user's request; do not merge it or create another without explicit human instruction. PR #20, described as open in the older sections below, has merged. Do not add hosted CI.
+- Target: remove the flaky `Contended` failure of `snapshot_only_wakeup_does_not_signal_capacity_retry` and the same assumption in neighbouring tests; then, at the user's request, the shutdown race in the form-submission test. Test code only, in `crates/acro-browser/src/page_worker.rs`; `PageWorker::submit` is unchanged.
+
+### Commits created
+
+- `ed4133f8f204e522cd9bf55ceeb2c5cc0c9b0918` — `browser: tolerate transient contention in page worker tests`. Uses the existing 5-second bounded retry helpers in the target test, `worker_publishes_form_submission_with_task_and_generation_bound_nodes`, and two later submissions in `snapshot_wakeups_coalesce_until_the_latest_snapshot_is_taken`. The remaining bare submissions run while the worker is parked in its callback, return before taking the lock, follow worker exit, have their own retry loop, or test contention itself.
+- `d859437dd6fdbeab81a6d38357b719df42f92cc7` — `browser: wait for task completion in form submission worker test`. The worker publishes a form submission before the task's checkpoint completes, so an immediate shutdown could report `discarded_active_task: true`. The test now requests the task's dispatch result and waits for it too; the worker publishes that after its last point where shutdown can discard the task.
+- `9cc8b7cdb49f056e5365c6be8769a64962adb3e6` — `browser: test that form submissions alone wake the page owner`. Review follow-up: the dispatch-result wake added by the previous commit could hide a missing form-submission wake.
+- `400bb338ae354c3bb453c2ad7a8e07bf0504f290` — `browser: synchronize snapshot-only wakeup test with capacity recovery`. Review follow-up: replaces a 50 ms negative wait with a signal from the second task's dispatch, which follows any capacity wake.
+
+### Verification actually performed (Linux, 4 cores)
+
+- With a temporary 20 ms lock hold per worker-loop iteration (not committed): exactly those three tests failed before the change; all 31 `page_worker` tests passed after it.
+- With that hold and `capacity: true` temporarily set for `spawn_with_snapshot_wakeup`, the target test failed at its no-wakeup assertion, as it should.
+- Target test: 500/500 passes with 8 busy loops plus parallel test processes. `cargo test -p acro-browser`: passed. `rustfmt --check` on the changed file: passed.
+- Form-submission test: with a temporary 20 ms delay at checkpoint completion (not committed) it failed before the second commit and passed after. Under 8 busy loops, the `page_worker` module failed 16 of 100 runs before that commit, all in this test, and 0 of 210 after; the test alone passed 300/300. `cargo test -p acro-browser` passed again.
+- Review follow-ups, using temporary mutations (not committed): with the form-submission notification removed, all 31 earlier `page_worker` tests passed and the new test failed. With capacity wakes enabled for snapshot-only workers and delayed by 100 ms, the earlier snapshot-only test passed and the revised one failed. That delay also makes `worker_retains_select_when_ingress_is_full` fail with or without the follow-ups. Under 8 busy loops, each of the two tests passed 300/300 and the module passed 200/200. `cargo test -p acro-browser` passed.
+
+### Verification not performed / risks
+
+- `scripts/check-local.sh` was not run as a whole. With cargo 1.100.1, `cargo fmt --all -- --check` reports existing differences in `acro-gpu-wgpu`, `acro-platform-macos` and `acro-text`, and Clippy with `-D warnings` stops at the deprecated `fetch_update` in `acro-image/src/lib.rs:67`, before reaching `acro-browser`. No macOS checks ran.
+
+### Stop reason and next bounded target
+
+The assigned targets are complete and no `page_worker` flake is known to remain. Next: clear the existing formatting and Clippy failures listed above in separate commits, so `scripts/check-local.sh` can run in full. Preserve the nonblocking `submit` contract and the snapshot-only wake policy.
+
+---
+
 ## Additional PR #20 correctness/performance review — 2026-11-07
 
 ### State, target, and scope

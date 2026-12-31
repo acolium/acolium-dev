@@ -1805,18 +1805,30 @@ mod tests {
         )
         .expect("worker runtime starts");
         worker.set_form_submission_defaults_enabled(true);
-        let task = click(generation, submitter.index());
-        assert_eq!(worker.submit(task), PageWorkerSubmitOutcome::Queued);
+        let task = click(generation, submitter.index()).with_dispatch_result_id(1);
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
 
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut received = Vec::new();
-        while received.is_empty() {
+        let mut task_completed = false;
+        // The submission is published before the task's checkpoint completes. Wait for the
+        // dispatch result too, so the shutdown below cannot discard the active task.
+        while received.is_empty() || !task_completed {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(!remaining.is_zero(), "the form result is published");
+            assert!(
+                !remaining.is_zero(),
+                "the form submission and dispatch result are published"
+            );
             wake_receiver
                 .recv_timeout(remaining)
-                .expect("form submission wakes the page owner");
-            let _ = worker.take_updates(generation, |_| {});
+                .expect("each published result wakes the page owner");
+            let _ = worker.take_updates(generation, |result| {
+                assert_eq!(result.task, task);
+                task_completed = true;
+            });
             worker.take_form_submissions(|submission| received.push(submission));
         }
 
@@ -1834,6 +1846,69 @@ mod tests {
                 discarded_queued_tasks: 0,
                 discarded_active_task: false,
             })
+        ));
+    }
+
+    #[test]
+    fn form_submission_wakes_the_owner_without_a_requested_dispatch_result() {
+        let generation = generation();
+        let document = acro_html::parse(
+            "<!doctype html><html><body><form><button type='submit'>Go</button></form></body></html>",
+        )
+        .expect("trusted fixture parses");
+        let submitter = document
+            .node_ids()
+            .find(|node_id| {
+                matches!(document.node(*node_id).map(acro_dom::Node::kind),
+                    Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| attribute.name.as_ref() == "type"))
+            })
+            .expect("submitter has a stable node ID");
+        let (started_sender, started_receiver) = mpsc::sync_channel(1);
+        let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
+        let worker = PageWorker::spawn_with_update_wakeup(
+            generation,
+            document,
+            ScriptLimits::default(),
+            DocumentSnapshotLimits::default(),
+            move |_, runtime| {
+                let _ = started_sender.send(());
+                let _ = release_receiver.recv();
+                runtime.dispatch_click_with_outcome(submitter)
+            },
+            move || {
+                let _ = wake_sender.try_send(());
+            },
+        )
+        .expect("worker runtime starts");
+        worker.set_form_submission_defaults_enabled(true);
+
+        assert_eq!(
+            submit_after_transient_contention(&worker, click(generation, submitter.index())),
+            PageWorkerSubmitOutcome::Queued
+        );
+        started_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the submitter click reaches the worker");
+        // A contended submission may already have requested a capacity wake, which the worker
+        // sends before dispatch. Discard it so that only the form submission can wake the owner.
+        let _ = worker.take_updates(generation, |_| {});
+        while wake_receiver.try_recv().is_ok() {}
+
+        release_sender.send(()).expect("worker remains active");
+        wake_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the form submission alone wakes the page owner");
+        let mut received = 0;
+        worker.take_form_submissions(|submission| {
+            assert_eq!(submission.submitter, submitter);
+            received += 1;
+        });
+        assert_eq!(received, 1);
+        // The submission is published before the task completes, so shutdown may discard the task.
+        assert!(matches!(
+            worker.shutdown(),
+            Ok(PageWorkerExit::Shutdown { .. })
         ));
     }
 
@@ -3284,7 +3359,7 @@ mod tests {
             .expect("first changed snapshot wakes its owner");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         assert_eq!(
@@ -3295,7 +3370,7 @@ mod tests {
         );
         release_sender.send(()).expect("worker remains active");
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         assert_eq!(
@@ -3900,6 +3975,7 @@ mod tests {
         let generation = generation();
         let (started_sender, started_receiver) = mpsc::sync_channel(1);
         let (release_sender, release_receiver) = mpsc::sync_channel(1);
+        let (capacity_sender, capacity_receiver) = mpsc::sync_channel(1);
         let (wake_sender, wake_receiver) = mpsc::sync_channel(1);
         let worker = PageWorker::spawn_with_snapshot_wakeup(
             generation,
@@ -3910,6 +3986,8 @@ mod tests {
                 if task == click(generation, 1) {
                     let _ = started_sender.send(());
                     let _ = release_receiver.recv();
+                } else if task == click(generation, 2) {
+                    let _ = capacity_sender.send(());
                 }
             },
             move || {
@@ -3919,12 +3997,14 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         started_receiver
             .recv_timeout(Duration::from_secs(5))
             .expect("first task reaches the worker");
+        // A contended first submission also requests a capacity retry. Snapshot-only wakeups must
+        // ignore that request too, so do not drain `wake_receiver` before the final assertion.
         for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
             assert_eq!(
                 worker.submit(click(generation, index + 2)),
@@ -3937,11 +4017,14 @@ mod tests {
         );
 
         release_sender.send(()).expect("worker remains active");
-        assert!(
-            wake_receiver
-                .recv_timeout(Duration::from_millis(50))
-                .is_err()
-        );
+        // Popping the second task frees capacity, and any capacity wake precedes its dispatch.
+        capacity_receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("second task reaches the worker after capacity returns");
+        assert!(matches!(
+            wake_receiver.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
         assert!(matches!(
             worker.shutdown(),
             Ok(PageWorkerExit::Shutdown { .. })
