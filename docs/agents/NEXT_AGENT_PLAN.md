@@ -4,7 +4,7 @@
 
 ### State, target, and scope
 
-- Branch `claude/dazzling-ritchie-35vur2`, based on `main` at `9dd69a8`. No PR was created for it; do not create one without explicit human instruction. PR #20, described as open in the older sections below, has merged. Do not add hosted CI.
+- Branch `claude/dazzling-ritchie-35vur2`, based on `main` at `9dd69a8`. Open [PR #21](https://github.com/acolium/acolium-dev/pull/21) into `main`, created at the user's request; do not merge it or create another without explicit human instruction. PR #20, described as open in the older sections below, has merged. Do not add hosted CI.
 - Target: remove the flaky `Contended` failure of `snapshot_only_wakeup_does_not_signal_capacity_retry` and the same assumption in neighbouring tests; then, at the user's request, the shutdown race in the form-submission test. Test code only, in `crates/acro-browser/src/page_worker.rs`; `PageWorker::submit` is unchanged.
 
 ### Commits created
