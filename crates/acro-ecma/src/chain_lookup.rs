@@ -17,7 +17,9 @@ use crate::vm::Vm;
 
 /// The most objects of a walk that has an entry, with the one where it starts.
 const LEVELS: usize = 5;
-const ENTRIES: usize = 256;
+/// The table starts with so many entries, and has four times as many when they do not suffice.
+const FIRST_ENTRIES: usize = 16;
+const MOST_ENTRIES: usize = 256;
 
 /// No atom has this number.
 const NO_ATOM: Atom = Atom(u32::MAX);
@@ -59,9 +61,9 @@ pub(crate) enum End {
 
 /// The first place of two for an entry.
 #[inline]
-fn place(shape: u32, atom: Atom) -> usize {
+fn place(entries: usize, shape: u32, atom: Atom) -> usize {
     let hash = crate::string::hash_ids(u64::from(shape) << 32 | u64::from(atom.0));
-    (hash as usize % ENTRIES) & !1
+    hash as usize & entries.wrapping_sub(1) & !1
 }
 
 #[inline]
@@ -73,7 +75,7 @@ impl Vm {
     /// Where the lookup of `atom` ends that starts at `start`, if an entry proves it.
     #[inline]
     pub(crate) fn known_end(&self, start: ObjRef, record: &Object, atom: Atom) -> Option<End> {
-        let place = place(record.shape, atom);
+        let place = place(self.chain_lookups.len(), record.shape, atom);
         let is_here = |entry: &&Entry| entry.atom == atom && entry.shapes[0] == record.shape;
         let entry = match self.chain_lookups.get(place).filter(is_here) {
             Some(entry) => entry,
@@ -146,16 +148,23 @@ impl Vm {
             *shape = record.shape;
             current = record.proto();
         }
-        if self.chain_lookups.is_empty() {
+        let at = place(self.chain_lookups.len(), entry.shapes[0], atom);
+        let older = self.chain_lookups.get(at + 1);
+        if older.is_none_or(|older| older.atom != NO_ATOM)
+            && self.chain_lookups.len() < MOST_ENTRIES
+        {
+            // What the smaller table knew comes back with the next lookups.
+            let entries = (self.chain_lookups.len() * 4).max(FIRST_ENTRIES);
+            self.chain_lookups.clear();
             // Without memory for the table there is none.
-            if self.chain_lookups.try_reserve_exact(ENTRIES).is_err() {
+            if self.chain_lookups.try_reserve_exact(entries).is_err() {
                 return;
             }
-            self.chain_lookups.resize(ENTRIES, EMPTY);
+            self.chain_lookups.resize(entries, EMPTY);
         }
         // The older one of two entries that belong here goes.
-        let place = place(entry.shapes[0], atom);
-        self.chain_lookups[place + 1] = self.chain_lookups[place];
-        self.chain_lookups[place] = entry;
+        let at = place(self.chain_lookups.len(), entry.shapes[0], atom);
+        self.chain_lookups[at + 1] = self.chain_lookups[at];
+        self.chain_lookups[at] = entry;
     }
 }
