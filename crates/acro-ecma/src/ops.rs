@@ -1827,6 +1827,7 @@ impl Vm {
     ) -> VmResult<Value> {
         let receiver = *self.heap.object(start)?;
         let mut current = start;
+        let mut has_shapes = true;
         for depth in 0..MAX_PROTO_DEPTH {
             // The caller has asked for those with a site. The others are often properties of the
             // object itself, but for this one.
@@ -1838,6 +1839,7 @@ impl Vm {
                 }
             }
             let record = *self.heap.object(current)?;
+            has_shapes &= Heap::cacheable_shape(record.shape);
             if matches!(record.kind, Kind::TypedArray { .. })
                 && crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some()
             {
@@ -1856,7 +1858,9 @@ impl Vm {
             {
                 let value = self.own_value(current, &record, slot, atom)?;
                 // A site has a place for one of those that are nearer.
-                if depth > 1 || site.map_or(depth == 1, |site| site.get().shape != u32::MAX) {
+                if has_shapes
+                    && (depth > 1 || site.map_or(depth == 1, |site| site.get().shape != u32::MAX))
+                {
                     self.remember_end(start, atom, depth + 1, Some((slot, attrs)));
                 }
                 if attrs & ATTR_ACCESSOR != 0 {
@@ -1920,7 +1924,9 @@ impl Vm {
             match record.proto().as_object() {
                 Some(next) => current = next,
                 None => {
-                    self.remember_end(start, atom, depth + 1, None);
+                    if has_shapes {
+                        self.remember_end(start, atom, depth + 1, None);
+                    }
                     return Ok(Value::UNDEFINED);
                 }
             }

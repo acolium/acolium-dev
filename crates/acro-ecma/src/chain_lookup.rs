@@ -115,11 +115,7 @@ impl Vm {
         levels: usize,
         found: Option<(u32, u8)>,
     ) {
-        if levels > LEVELS
-            || atom == names::LENGTH
-            || atom == names::PROTOTYPE
-            || crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some()
-        {
+        if levels > LEVELS || atom == names::LENGTH || atom == names::PROTOTYPE {
             return;
         }
         let (slot, attrs) = found.unwrap_or_default();
@@ -131,8 +127,9 @@ impl Vm {
             found: found.is_some(),
             accessor: attrs & ATTR_ACCESSOR != 0,
         };
+        // The shapes come first: a prototype that is a dictionary comes here at each lookup.
         let mut current = Value::object(start);
-        for (level, shape) in entry.shapes[..levels].iter_mut().enumerate() {
+        for shape in &mut entry.shapes[..levels] {
             let Some(Ok(record)) = current.as_object().map(|object| self.heap.object(object))
             else {
                 return;
@@ -140,12 +137,23 @@ impl Vm {
             if !Heap::cacheable_shape(record.shape) || has_own_rules(record) {
                 return;
             }
+            *shape = record.shape;
+            current = record.proto();
+        }
+        if crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some() {
+            return;
+        }
+        let mut current = Value::object(start);
+        for (level, shape) in entry.shapes[..levels].iter().enumerate() {
+            let Some(Ok(record)) = current.as_object().map(|object| self.heap.object(object))
+            else {
+                return;
+            };
             // Script can have run since the lookup, in the trap of a proxy.
             let expected = found.filter(|_| level + 1 == levels);
-            if self.heap.own_property(record, atom) != expected {
+            if record.shape != *shape || self.heap.own_property(record, atom) != expected {
                 return;
             }
-            *shape = record.shape;
             current = record.proto();
         }
         let at = place(self.chain_lookups.len(), entry.shapes[0], atom);
