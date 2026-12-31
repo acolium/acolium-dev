@@ -1806,7 +1806,10 @@ mod tests {
         .expect("worker runtime starts");
         worker.set_form_submission_defaults_enabled(true);
         let task = click(generation, submitter.index());
-        assert_eq!(worker.submit(task), PageWorkerSubmitOutcome::Queued);
+        assert_eq!(
+            submit_after_transient_contention(&worker, task),
+            PageWorkerSubmitOutcome::Queued
+        );
 
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut received = Vec::new();
@@ -3284,7 +3287,7 @@ mod tests {
             .expect("first changed snapshot wakes its owner");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         assert_eq!(
@@ -3295,7 +3298,7 @@ mod tests {
         );
         release_sender.send(()).expect("worker remains active");
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         assert_eq!(
@@ -3919,12 +3922,14 @@ mod tests {
         .expect("worker runtime starts");
 
         assert_eq!(
-            worker.submit(click(generation, 1)),
+            submit_click_after_transient_contention(&worker, generation),
             PageWorkerSubmitOutcome::Queued
         );
         started_receiver
             .recv_timeout(Duration::from_secs(5))
             .expect("first task reaches the worker");
+        // A contended first submission also requests a capacity retry. Snapshot-only wakeups must
+        // ignore that request too, so do not drain `wake_receiver` before the final assertion.
         for index in 0..PAGE_WORKER_QUEUE_CAPACITY {
             assert_eq!(
                 worker.submit(click(generation, index + 2)),
