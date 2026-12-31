@@ -1,0 +1,2559 @@
+=he
+compact.currency.latn.03	‏0K‏ ‏¤
+compact.currency.latn.04	‏00K‏ ‏¤
+compact.currency.latn.05	‏000K‏ ‏¤
+compact.currency.latn.06	‏0M‏ ‏¤
+compact.currency.latn.07	‏00M‏ ‏¤
+compact.currency.latn.08	‏000M‏ ‏¤
+compact.currency.latn.09	‏0B‏ ‏¤
+compact.currency.latn.10	‏00B‏ ‏¤
+compact.currency.latn.11	‏000B‏ ‏¤
+compact.currency.latn.12	‏0T‏ ‏¤
+compact.currency.latn.13	‏00T‏ ‏¤
+compact.currency.latn.14	‏000T‏ ‏¤
+compact.long.latn.03	‏0 אלף
+compact.long.latn.04	‏00 אלף
+compact.long.latn.05	‏000 אלף
+compact.long.latn.06	‏0 מיליון
+compact.long.latn.07	‏00 מיליון
+compact.long.latn.08	‏000 מיליון
+compact.long.latn.09	‏0 מיליארד
+compact.long.latn.10	‏00 מיליארד
+compact.long.latn.11	‏000 מיליארד
+compact.long.latn.12	‏0 טריליון
+compact.long.latn.13	‏00 טריליון
+compact.long.latn.14	‏000 טריליון
+compact.short.latn.03	0K‏
+compact.short.latn.04	00K‏
+compact.short.latn.05	000K‏
+compact.short.latn.06	0M‏
+compact.short.latn.07	00M‏
+compact.short.latn.08	000M‏
+compact.short.latn.09	0B‏
+compact.short.latn.10	00B‏
+compact.short.latn.11	000B‏
+compact.short.latn.12	0T‏
+compact.short.latn.13	00T‏
+compact.short.latn.14	000T‏
+currency-name.latn	{0} {1}
+currency.AED	דירהם של איחוד הנסיכויות הערביות||
+currency.AFN	אפגני אפגני||؋
+currency.ALL	לק אלבני||
+currency.AMD	דראם ארמני||֏
+currency.AOA	קואנזה אנגולי||Kz
+currency.ARS	פסו ארגנטינאי||$
+currency.AUD	דולר אוסטרלי|A$|$
+currency.AWG	פלורין של ארובה||
+currency.AZN	מאנאט אזרבייג׳ני||₼
+currency.BAM	מארק סחיר של בוסניה והרצגובינה||KM
+currency.BBD	דולר ברבדיאני||$
+currency.BDT	טאקה בנגלדשי||৳
+currency.BHD	דינר בחרייני||
+currency.BIF	פרנק בורונדי||
+currency.BMD	דולר ברמודה||$
+currency.BND	דולר ברוניי||$
+currency.BOB	בוליביאנו||Bs
+currency.BRL	ריאל ברזילאי|R$|
+currency.BSD	דולר בהאמי||$
+currency.BTN	נגולטרום בהוטני||
+currency.BWP	פולה בוטסואני||P
+currency.BYN	רובל בלרוסי||р
+currency.BZD	דולר בליזי||$
+currency.CAD	דולר קנדי|CA$|$
+currency.CDF	פרנק קונגולזי||
+currency.CHF	פרנק שוויצרי||
+currency.CLP	פסו צ׳ילאני||$
+currency.CNY	יואן סיני|‎CN¥‎|¥
+currency.COP	פסו קולומביאני||$
+currency.CRC	קולון קוסטה־ריקני||₡
+currency.CUP	פסו קובני||$
+currency.CVE	אסקודו כף ורדה||
+currency.CZK	קורונה צ׳כית||Kč
+currency.DJF	פרנק ג׳יבוטי||
+currency.DKK	כתר דני||kr
+currency.DOP	פסו דומיניקני||$
+currency.DZD	דינר אלג׳ירי||
+currency.EGP	לירה מצרית||E£
+currency.ERN	נאקפה אריתראי||
+currency.ETB	ביר אתיופי||
+currency.EUR	אירו|€|
+currency.FJD	דולר פיג׳י||$
+currency.FKP	לירה של איי פוקלנד||£
+currency.GBP	לירה שטרלינג|£|
+currency.GEL	לארי גאורגי||₾
+currency.GHS	סדי גאני||GH₵
+currency.GIP	פאונד גיברלטר||£
+currency.GMD	דלסי גמבי||
+currency.GNF	פרנק גינאי||FG
+currency.GTQ	קצאל גואטמלי||Q
+currency.GYD	דולר גיאני||$
+currency.HKD	דולר הונג קונגי|HK$|$
+currency.HNL	למפירה הונדורי||L
+currency.HTG	גורד האיטי||
+currency.HUF	פורינט הונגרי||Ft
+currency.IDR	רופיה אינדונזית||Rp|רופיות אינדונזיות|one=רופיה אינדונזית
+currency.ILS	שקל חדש|₪||שקלים חדשים|one=שקל חדש
+currency.INR	רופי הודי|₹|
+currency.IQD	דינר עיראקי||
+currency.IRR	ריאל איראני||
+currency.ISK	כתר איסלנדי||kr
+currency.JMD	דולר ג׳מייקני||$
+currency.JOD	דינר ירדני||
+currency.JPY	ין יפני|¥|
+currency.KES	שילינג קנייתי||
+currency.KGS	סום קירגיזי||⃀
+currency.KHR	ריל קמבודי||៛
+currency.KMF	פרנק קומורואי||CF
+currency.KPW	וון צפון קוריאני||₩
+currency.KRW	וון דרום קוריאני|₩|
+currency.KWD	דינר כוויתי||
+currency.KYD	דולר קיימני||$
+currency.KZT	טנגה קזחסטני||₸
+currency.LAK	קיפ לאי||₭
+currency.LBP	לירה לבנונית||L£|לירות לבנוניות|one=לירה לבנונית
+currency.LKR	רופי סרי לנקי||Rs
+currency.LRD	דולר ליברי||$
+currency.LSL	לוטי לסותי||
+currency.LYD	דינר לובי||
+currency.MAD	דירהם מרוקאי||
+currency.MDL	לאו מולדובני||
+currency.MGA	אריארי מלגשי||Ar
+currency.MKD	דינר מקדוני||
+currency.MMK	קיאט מיאנמרי||K
+currency.MNT	טוגרוג מונגולי||₮
+currency.MOP	פטקה של מקאו||
+currency.MRU	אואוגויה מאוריטני||
+currency.MUR	רופי מאוריציני||Rs
+currency.MVR	רופיה מלדיבית|||רופיות מלדיביות|one=רופיה מלדיבית
+currency.MWK	קואצ׳ה מלאווי||
+currency.MXN	פסו מקסיקני|MX$|$
+currency.MYR	רינגיט מלזי||RM
+currency.MZN	מטיקל מוזמביני||
+currency.NAD	דולר נמיבי||$
+currency.NGN	נאירה ניגרי||₦
+currency.NIO	קורדובה ניקרגואה||C$
+currency.NOK	כתר נורווגי||kr
+currency.NPR	רופי נפאלי||Rs
+currency.NZD	דולר ניו זילנדי|NZ$|$
+currency.OMR	ריאל עומאני||
+currency.PAB	בלבואה פנמי||
+currency.PEN	סול פרואני||
+currency.PGK	קינה של פפואה גינאה החדשה||
+currency.PHP	פסו פיליפיני||₱
+currency.PKR	רופי פקיסטני||Rs
+currency.PLN	זלוטי פולני||zł
+currency.PYG	גוארני פרגוואי||₲
+currency.QAR	ריאל קטארי||
+currency.RON	לאו רומני||lei
+currency.RSD	דינר סרבי||
+currency.RUB	רובל רוסי||₽
+currency.RWF	פרנק רואנדי||RF
+currency.SAR	ריאל סעודי||
+currency.SBD	דולר איי שלמה||$
+currency.SCR	רופי סיישלי||
+currency.SDG	לירה סודנית||
+currency.SEK	כתר שוודי||kr
+currency.SGD	דולר סינגפורי||$
+currency.SHP	פאונד סנט הלני||£
+currency.SLE	ליאון סיירה לאוני||
+currency.SOS	שילינג סומלי||
+currency.SRD	דולר סורינאמי||$
+currency.SSP	לירה דרום-סודנית||£
+currency.STN	דוברה של סאו טומה ופרינסיפה||Db
+currency.SYP	לירה סורית||£|לירות סוריות|one=לירה סורית
+currency.SZL	לילנגני סווזילנדי||
+currency.THB	בהט תאילנדי|฿|
+currency.TJS	סומוני טג׳קיסטני||
+currency.TMT	מאנאט טורקמני||
+currency.TND	דינר טוניסאי||
+currency.TOP	פאנגה טונגי||T$
+currency.TRY	לירה טורקית חדשה||₺|לירות טורקיות|one=לירה טורקית חדשה
+currency.TTD	דולר טרינידדי||$
+currency.TWD	דולר טייוואני חדש|NT$|
+currency.TZS	שילינג טנזני||
+currency.UAH	הריבנה אוקראיני||₴
+currency.UGX	שילינג אוגנדי||
+currency.USD	דולר אמריקאי|$|
+currency.UYU	פסו אורוגוואי||$
+currency.UZS	סום אוזבקי||
+currency.VES	בוליבר ונצואלי||
+currency.VND	דונג וייטנאמי|₫|
+currency.VUV	ואטו של ונואטו||
+currency.WST	טאלה סמואי||
+currency.XAF	פרנק CFA מרכז אפריקני|FCFA|
+currency.XCD	דולר מזרח קריבי|EC$|$
+currency.XCG	גילדר של הקריביים|Cg.|
+currency.XOF	פרנק CFA מערב אפריקני|F CFA|
+currency.XPF	פרנק פולינזיה הצרפתית|CFPF|
+currency.XXX	מטבע שאינו ידוע|¤||(מטבע שאינו ידוע)
+currency.YER	ריאל תימני||
+currency.ZAR	ראנד דרום אפריקאי||R
+currency.ZMW	קוואצ׳ה זמבי||ZK
+currency.ZWG	זהב של זימבבואה||
+date.buddhist.era.a	BE
+date.buddhist.era.w	הספירה הבודהיסטית
+date.buddhist.month.fa	ינו׳|פבר׳|מרץ|אפר׳|מאי|יוני|יולי|אוג׳|ספט׳|אוק׳|נוב׳|דצמ׳
+date.buddhist.month.fw	ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר
+date.buddhist.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.buddhist.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.buddhist.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.buddhist.range.yMMMEd	d=E, d בMMM – E, d בMMM y G|M=EEEE d MMM – EEEE d MMM y|y=E, d, בMMM, y – E, d בMMM, y G
+date.buddhist.range.yMMMd	d=d–d בMMM y G|M=d בMMM – d בMMM y G|y=d בMMM y – d בMMM y G
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hv	HH v
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.chinese.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.chinese.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	טאוט|בבה|הטור|קיאק|טובה|אמשיר|ברמהט|ברמודה|בשאנס|פאונה|אפיפ|מסרה|נאסי
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	טאוט|בבה|הטור|קיאק|טובה|אמשיר|ברמהט|ברמודה|בשאנס|פאונה|אפיפ|מסרה|נאסי
+date.coptic.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.coptic.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.coptic.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.dangi.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.dangi.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	מסקרם|טקמת|הדר|תהסס|טר|יכתית|מגבית|מיאזיה|גנבות|סאנה|המלה|נהסה|פגומן
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	מסקרם|טקמת|הדר|תהסס|טר|יכתית|מגבית|מיאזיה|גנבות|סאנה|המלה|נהסה|פגומן
+date.ethiopic.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.ethiopic.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.ethiopic.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EHm	E HH:mm
+date.generic.format.EHms	E HH:mm:ss
+date.generic.format.GyM	MM-y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEd	E, d/M
+date.generic.format.MMMMd	MMMM d
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M.y G
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMM	MM/y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d בMMM y G
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	d בMMM y G
+date.generic.format.yyyyMd	d.M.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.generic.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.generic.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.generic.range.Gy	G=y G – y G|y=G y–y
+date.generic.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.generic.range.GyMEd	d=E, d.M.y – E, d.M.y GGGGG|G=E, d.M.y GGGGG – E, d.M.y GGGGG|M=E, d.M.y – E, d.M.y GGGGG|y=E, d.M.y – E, d.M.y GGGGG
+date.generic.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=d.M.y – d.M.y GGGGG|y=d.M.y – d.M.y GGGGG
+date.generic.range.MEd	d=EEEE dd/MM – EEEE dd/MM|M=EEEE dd/MM – EEEE dd/MM
+date.generic.range.MMMEd	d=EEEE d MMM – EEEE d MMM|M=EEEE d MMM – EEEE d MMM
+date.generic.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.generic.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.generic.range.yMEd	d=EEEE dd/MM/y – EEEE dd/MM/y|M=EEEE dd/MM/y – EEEE dd/MM/y|y=EEEE dd/MM/y – EEEE dd/MM/y
+date.generic.range.yMMMM	M=MMMM – MMMM y G|y=MMMM y–MMMM y
+date.generic.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.generic.styles	EEEE, d בMMMM y G|d בMMMM y G|d בMMM y G|d.M.y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	יום א׳|יום ב׳|יום ג׳|יום ד׳|יום ה׳|יום ו׳|שבת
+date.gregorian.day.fn	א׳|ב׳|ג׳|ד׳|ה׳|ו׳|ש׳
+date.gregorian.day.fw	יום ראשון|יום שני|יום שלישי|יום רביעי|יום חמישי|יום שישי|יום שבת
+date.gregorian.era.a	לפנה״ס|לספירה
+date.gregorian.era.n	לפני|אחריי
+date.gregorian.era.w	לפני הספירה|לספירה
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E H:mm
+date.gregorian.format.EHms	E H:mm:ss
+date.gregorian.format.Ed	E ה-d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d בMMM y G
+date.gregorian.format.GyMMMd	d בMMM y G
+date.gregorian.format.GyMd	d/M/y G
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	H v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d.M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d בMMM
+date.gregorian.format.MMMMd	d בMMMM
+date.gregorian.format.MMMd	d בMMM
+date.gregorian.format.Md	d.M
+date.gregorian.format.d	d
+date.gregorian.format.h	‏h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M.y
+date.gregorian.format.yMEd	E, d.M.y
+date.gregorian.format.yMM	M.y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d בMMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d בMMM y
+date.gregorian.format.yMd	d.M.y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} בשעה {0}|{1} בשעה {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	ינו׳|פבר׳|מרץ|אפר׳|מאי|יוני|יולי|אוג׳|ספט׳|אוק׳|נוב׳|דצמ׳
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר
+date.gregorian.period.fa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.gregorian.period.fn	midnight=חצות|am=AM|pm=PM|morning1=בבוקר|afternoon1=בצהריים|afternoon2=אחה״צ|evening1=בערב|night1=בלילה|night2=לפנות בוקר
+date.gregorian.period.fw	midnight=חצות|am=AM|pm=PM|morning1=בבוקר|afternoon1=בצהריים|afternoon2=אחר הצהריים|evening1=בערב|night1=בלילה|night2=לפנות בוקר
+date.gregorian.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.gregorian.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.gregorian.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M.y GGGGG – M.y GGGGG|M=M.y – M.y G|y=M.y – M.y G
+date.gregorian.range.GyMEd	d=E, d.M.y – E, d.M.y G|G=E, d.M.y G – E, d.M.y G|M=E, d.M.y – E, d.M.y G|y=E, d.M.y – E, d.M.y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d בMMM – E, d בMMM y G|G=E, d בMMM y G – E, d בMMM y G|M=E, d בMMM – E, d בMMM y G|y=E, d בMMM y – E, d בMMM y G
+date.gregorian.range.GyMMMd	d=d – d בMMM y G|G=d בMMM y G – d בMMM y G|M=d בMMM – d בMMM y G|y=d בMMM y – d בMMM y G
+date.gregorian.range.GyMd	d=d.M.y – d.M.y G|G=d.M.y G – d.M.y G|M=d.M.y – d.M.y G|y=d.M.y – d.M.y G
+date.gregorian.range.H	H=H–H
+date.gregorian.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.gregorian.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.gregorian.range.Hv	H=H–H v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=EEEE d.M–EEEE d.M|M=EEEE d.M – EEEE d.M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=EEEE, d בMMM – EEEE, d בMMM|M=EEEE, d בMMM – EEEE, d בMMM
+date.gregorian.range.MMMM	M=LLLL–LLLL
+date.gregorian.range.MMMd	d=d–d בMMM|M=d בMMM–d בMMM
+date.gregorian.range.Md	d=d.M–d.M|M=d.M–d.M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M.y–M.y|y=M.y‏–M.y
+date.gregorian.range.yMEd	d=EEEE d.M.y – EEEE d.M.y|M=EEEE d.M.y – EEEE d.M.y|y=EEEE d.M.y – EEEE d.M.y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=EEEE d MMM – EEEE d MMM y|M=EEEE d MMM – EEEE d MMM y|y=EEEE d MMM y – EEEE d MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y–MMMM y
+date.gregorian.range.yMMMd	d=d–d בMMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.M.y – dd.M.y|M=d.M.y – d.M.y|y=d.M.y – d.M.y
+date.gregorian.styles	EEEE, d בMMMM y|d בMMMM y|d בMMM y|d.M.y
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
+date.hebrew.era.a	AM
+date.hebrew.era.w	לבריאת העולם
+date.hebrew.format.Ed	E d
+date.hebrew.format.GyMMM	MMMM y G
+date.hebrew.format.GyMMMEd	E, d בMMMM y G
+date.hebrew.format.GyMMMd	d בMMMM y G
+date.hebrew.format.M	MMMM
+date.hebrew.format.MEd	E, d בMMMM
+date.hebrew.format.MMM	MMMM
+date.hebrew.format.MMMEd	E, d בMMMM
+date.hebrew.format.MMMMEd	E, d בMMMM
+date.hebrew.format.MMMMd	d בMMMM
+date.hebrew.format.MMMd	d בMMMM
+date.hebrew.format.Md	d בMMMM
+date.hebrew.format.y	y
+date.hebrew.format.yyyyM	MMMM y
+date.hebrew.format.yyyyMEd	E, d בMMMM y
+date.hebrew.format.yyyyMMM	MMMM y
+date.hebrew.format.yyyyMMMEd	E, d בMMMM y
+date.hebrew.format.yyyyMMMM	MMMM y
+date.hebrew.format.yyyyMMMd	d בMMMM y
+date.hebrew.format.yyyyMd	d בMMMM y
+date.hebrew.month.fa	תשרי|חשון|כסלו|טבת|שבט|אדר א׳|אדר|אדר ב׳|ניסן|אייר|סיון|תמוז|אב|אלול
+date.hebrew.month.fn	תש׳|חש׳|כס׳|טב׳|שב׳|א״א|אד׳|א״ב|ני׳|אי׳|סי׳|תמ׳|אב|אל׳
+date.hebrew.month.fw	תשרי|חשוון|כסלו|טבת|שבט|אדר א׳|אדר|אדר ב׳|ניסן|אייר|סיוון|תמוז|אב|אלול
+date.hebrew.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.hebrew.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.hebrew.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.hebrew.range.Bh	B=h בB – h בB|h=h–h בB
+date.hebrew.range.Gy	G=y G – y G|y=y – y G
+date.hebrew.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.hebrew.range.M	M=MMM – MMM
+date.hebrew.range.MEd	d=E d בMMM – E d בMMM|M=E d בMMM – E d בMMM
+date.hebrew.range.MMMEd	d=E d בMMM – E d בMMM|M=E d בMMM – E d בMMM
+date.hebrew.range.MMMd	d=d–d בMMM|M=d בMMM – d בMMM
+date.hebrew.range.Md	d=d – d בMMM|M=d בMMM – d בMMM
+date.hebrew.range.h	a=h a – h a|h=h – h a
+date.hebrew.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm – h:mm a
+date.hebrew.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.hebrew.range.hv	a=h a – h a v|h=h – h a v
+date.hebrew.range.yM	M=MMM y – MMM y|y=MMM y – MMM y
+date.hebrew.range.yMEd	d=E d בMMM – E d בMMM y|M=E d בMMM – E d בMMM y|y=E d בMMM y – E d בMMM y
+date.hebrew.range.yMMMEd	d=E d בMMM – E d בMMM y|M=E d בMMM – E d בMMM y|y=E d בMMM y – E d בMMM y
+date.hebrew.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.hebrew.range.yMMMd	d=d–d בMMM y|M=d בMMM – d בMMM y|y=d בMMM y – d בMMM y
+date.hebrew.range.yMd	d=d – d בMMM y|M=d בMMMM – d בMMMM y|y=d בMMM y – d בMMM y
+date.hebrew.styles	hebr~EEEE, d בMMMM y|hebr~d בMMMM y|hebr~d בMMMM y|hebr~d בMMMM y
+date.indian.era.a	סאקא
+date.indian.month.fa	צ׳ייטרה|וייסקהה|ג׳יאסטהה|אשדהה|סראוואנה|בהרדה|אסווינה|קרטיקה|אגרהיאנה|פאוסה|מאגהה|פלגונה
+date.indian.month.fw	צ׳ייטרה|וייסקהה|ג׳יאסטהה|אשדהה|סראוואנה|בהרדה|אסווינה|קרטיקה|אגרהיאנה|פאוסה|מאגהה|פאלגונה
+date.indian.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.indian.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.indian.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.islamic.era.a	הג׳רה|BH
+date.islamic.era.w	שנת היג׳רה|BH
+date.islamic.format.MMMMd	d בMMMM
+date.islamic.format.Md	d/M
+date.islamic.format.h	h a
+date.islamic.format.yyyyM	M/y
+date.islamic.format.yyyyMEd	E, d.M.y
+date.islamic.format.yyyyMMM	MMM y
+date.islamic.format.yyyyMMMEd	E, d בMMM y
+date.islamic.format.yyyyMMMd	d בMMM y
+date.islamic.month.fa	מוחרם|צפר|רביע א׳|רביע ב׳|ג׳ומאדא א׳|ג׳ומאדא ב׳|רג׳ב|שעבאן|רמדאן|שוואל|ד׳ו אל־קעדה|ד׳ו אל־חיג׳ה
+date.islamic.month.fw	מוחרם|צפר|רביע אל-אוול|רביע א-ת׳אני|ג׳ומאדא אל-אולא|ג׳ומאדא א-ת׳אניה|רג׳ב|שעבאן|רמדאן|שוואל|ד׳ו אל־קעדה|ד׳ו אל־חיג׳ה
+date.islamic.month.sw	מוחרם|צפר|רביע אל־אוול|רביע א־ת׳אני|ג׳ומאדא אל־אולא|ג׳ומאדא א־ת׳אניה|רג׳ב|שעבאן|רמדאן|שוואל|ד׳ו אל־קעדה|ד׳ו אל־חיג׳ה
+date.islamic.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.islamic.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.islamic.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.islamic.styles	EEEE, d בMMMM y G|d בMMMM y G|d בMMM y G|dd/MM/yy GGGGG
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	ינו׳|פבר׳|מרץ|אפר׳|מאי|יוני|יולי|אוג׳|ספט׳|אוק׳|נוב׳|דצמ׳
+date.japanese.month.fw	ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר
+date.japanese.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.japanese.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.japanese.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.persian.era.a	AP
+date.persian.era.w	הספירה הפרסית
+date.persian.month.fa	פרורדין|ארדיבהשת|ח׳רדאד|תיר|מרדאד|שהריור|מהר|אבאן|אד׳ר|די|בהמן|אספנד
+date.persian.month.fw	פרורדין|ארדיבהשת|ח׳רדאד|תיר|מרדאד|שהריור|מהר|אבאן|אד׳ר|די|בהמן|אספנד
+date.persian.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.persian.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.persian.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.roc.era.a	לפני R.O.C|ROC
+date.roc.era.w	לפני הרפובליקה של סין|לספירת הרפובליקה של סין
+date.roc.month.fa	ינו׳|פבר׳|מרץ|אפר׳|מאי|יוני|יולי|אוג׳|ספט׳|אוק׳|נוב׳|דצמ׳
+date.roc.month.fw	ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר
+date.roc.period.sa	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.roc.period.sn	midnight=חצות|am=לפנה״צ|pm=אחה״צ|morning1=בוקר|afternoon1=צהריים|afternoon2=אחה״צ|evening1=ערב|night1=לילה|night2=לפנות בוקר
+date.roc.period.sw	midnight=חצות|am=AM|pm=PM|morning1=בוקר|afternoon1=צהריים|afternoon2=אחר הצהריים|evening1=ערב|night1=לילה|night2=לפנות בוקר
+grouping	1
+list.conjunction.long	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.conjunction.narrow	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.conjunction.short	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.disjunction.long	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.disjunction.narrow	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.disjunction.short	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0} ו-{1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	לוח השנה הבודהיסטי
+name.calendar.chinese	לוח השנה הסיני
+name.calendar.coptic	לוח השנה הקופטי
+name.calendar.dangi	לוח השנה הקוריאני
+name.calendar.ethioaa	לוח השנה אמטה אלם האתיופי
+name.calendar.ethiopic	לוח השנה האתיופי
+name.calendar.gregory	לוח השנה הגרגוריאני
+name.calendar.hebrew	לוח השנה העברי
+name.calendar.indian	לוח השנה ההודי הלאומי
+name.calendar.islamic	לוח שנה ההיג׳רי
+name.calendar.islamic-civil	לוח השנה המוסלמי האזרחי
+name.calendar.islamic-rgsa	לוח השנה המוסלמי (ערב הסעודית)
+name.calendar.islamic-tbla	לוח השנה המוסלמי האסטרונומי
+name.calendar.islamic-umalqura	לוח השנה המוסלמי אום אל-קורא
+name.calendar.iso8601	לוח שנה ISO-8601
+name.calendar.japanese	לוח השנה היפני
+name.calendar.persian	לוח השנה הפרסי
+name.calendar.roc	לוח השנה הטייוואני
+name.language.aa	אפארית
+name.language.ab	אבחזית
+name.language.ace	אכינזית
+name.language.ach	אקצ׳ולי
+name.language.ada	אדנמה
+name.language.ady	אדיגית
+name.language.ae	אבסטן
+name.language.af	אפריקאנס
+name.language.afh	אפריהילי
+name.language.agq	אע׳ם
+name.language.ain	אינו
+name.language.ak	אקאן
+name.language.akk	אכדית
+name.language.ale	אלאוט
+name.language.am	אמהרית
+name.language.an	אראגונית
+name.language.ang	אנגלית עתיקה
+name.language.ann	אובולו
+name.language.anp	אנג׳יקה
+name.language.ar	ערבית
+name.language.ar-001	ערבית ספרותית
+name.language.arc	ארמית
+name.language.arn	אראוקנית
+name.language.arp	אראפהו
+name.language.ars	ערבית - נג׳ד
+name.language.arw	ארוואק
+name.language.as	אסאמית
+name.language.asa	אסו
+name.language.ast	אסטורית
+name.language.atj	אטיקמק
+name.language.av	אווארית
+name.language.awa	אוואדית
+name.language.ay	איימארית
+name.language.az	אזרית
+name.language.ba	בשקירית
+name.language.bal	באלוצ׳י
+name.language.ban	באלינזית
+name.language.bar	בווארית
+name.language.bas	בסאא
+name.language.bax	במום
+name.language.bbj	גומאלה
+name.language.be	בלארוסית
+name.language.bej	בז׳ה
+name.language.bem	במבה
+name.language.bez	בנה
+name.language.bfd	באפוט
+name.language.bg	בולגרית
+name.language.bgc	הריאנבי
+name.language.bgn	באלוצ׳י מערבית
+name.language.bho	בוג׳פורי
+name.language.bi	ביסלמה
+name.language.bik	ביקול
+name.language.bin	ביני
+name.language.bkm	קום
+name.language.bla	סיקסיקה
+name.language.blo	אני
+name.language.bm	במבארה
+name.language.bn	בנגלית
+name.language.bo	טיבטית
+name.language.br	ברטונית
+name.language.bra	בראג׳
+name.language.brx	בודו
+name.language.bs	בוסנית
+name.language.bss	אקוסה
+name.language.bua	בוריאט
+name.language.bug	בוגינזית
+name.language.bum	בולו
+name.language.byn	בלין
+name.language.byv	מדומבה
+name.language.ca	קטלאנית
+name.language.cad	קאדו
+name.language.car	קאריב
+name.language.cay	קאיוגה
+name.language.cch	אטסם
+name.language.ccp	צ׳אקמה
+name.language.ce	צ׳צ׳נית
+name.language.ceb	סבואנו
+name.language.cgg	צ׳יגה
+name.language.ch	צ׳מורו
+name.language.chb	צ׳יבצ׳ה
+name.language.chg	צ׳אגאטאי
+name.language.chk	צ׳וקסה
+name.language.chm	מארי
+name.language.chn	ניב צ׳ינוק
+name.language.cho	צ׳וקטאו
+name.language.chp	צ׳יפוויאן
+name.language.chr	צ׳רוקי
+name.language.chy	שאיין
+name.language.ckb	כורדית סוראנית
+name.language.clc	צ׳ילקוטין
+name.language.co	קורסיקנית
+name.language.cop	קופטית
+name.language.cr	קרי
+name.language.crg	מצ׳יף
+name.language.crh	טטרית של קרים
+name.language.crj	קרי דרום מזרחי
+name.language.crk	קרי מישורים
+name.language.crl	קרי צפון מזרחי
+name.language.crm	מוס קרי
+name.language.crr	אלגונקוויאן בקרוליינה
+name.language.crs	קריאולית (סיישל)
+name.language.cs	צ׳כית
+name.language.csb	קשובית
+name.language.csw	קרי של אזור הביצות
+name.language.cu	סלאבית כנסייתית עתיקה
+name.language.cv	צ׳ובאש
+name.language.cy	וולשית
+name.language.da	דנית
+name.language.dak	דקוטה
+name.language.dar	דרגווה
+name.language.dav	טאיטה
+name.language.de	גרמנית
+name.language.del	דלאוור
+name.language.den	סלאבית
+name.language.dgr	דוגריב
+name.language.din	דינקה
+name.language.dje	זארמה
+name.language.doi	דוגרי
+name.language.dsb	סורבית תחתית
+name.language.dua	דואלה
+name.language.dum	הולנדית תיכונה
+name.language.dv	דיבהי
+name.language.dyo	ג׳ולה פונית
+name.language.dyu	דיולה
+name.language.dz	דזונקה
+name.language.dzg	דזאנגה
+name.language.ebu	אמבו
+name.language.ee	אווה
+name.language.efi	אפיק
+name.language.egy	מצרית עתיקה
+name.language.eka	אקיוק
+name.language.el	יוונית
+name.language.elx	עילמית
+name.language.en	אנגלית
+name.language.enm	אנגלית תיכונה
+name.language.eo	אספרנטו
+name.language.es	ספרדית
+name.language.et	אסטונית
+name.language.eu	בסקית
+name.language.ewo	אוונדו
+name.language.fa	פרסית
+name.language.fa-AF	דארי
+name.language.fan	פנג
+name.language.fat	פאנטי
+name.language.ff	פולה
+name.language.fi	פינית
+name.language.fil	פיליפינית
+name.language.fj	פיג׳ית
+name.language.fo	פארואזית
+name.language.fon	פון
+name.language.fr	צרפתית
+name.language.frc	צרפתית קייג׳ונית
+name.language.frm	צרפתית תיכונה
+name.language.fro	צרפתית עתיקה
+name.language.frr	פריזית צפונית
+name.language.frs	פריזית מזרחית
+name.language.fur	פריולית
+name.language.fy	פריזית מערבית
+name.language.ga	אירית
+name.language.gaa	גא
+name.language.gag	גגאוזית
+name.language.gan	סינית גאן
+name.language.gay	גאיו
+name.language.gba	גבאיה
+name.language.gd	גאלית סקוטית
+name.language.gez	געז
+name.language.gil	קיריבטית
+name.language.gl	גליציאנית
+name.language.gmh	גרמנית בינונית-גבוהה
+name.language.gn	גוארני
+name.language.goh	גרמנית עתיקה גבוהה
+name.language.gon	גונדי
+name.language.gor	גורונטאלו
+name.language.got	גותית
+name.language.grb	גרבו
+name.language.grc	יוונית עתיקה
+name.language.gsw	גרמנית שוויצרית
+name.language.gu	גוג׳ארטי
+name.language.guz	גוסי
+name.language.gv	מאנית
+name.language.gwi	גוויצ׳ן
+name.language.ha	האוסה
+name.language.hai	האידה
+name.language.hak	סינית האקה
+name.language.haw	הוואית
+name.language.hax	האידה דרומית
+name.language.he	עברית
+name.language.hi	הינדי
+name.language.hil	היליגאינון
+name.language.hit	חתית
+name.language.hmn	המונג
+name.language.ho	הירי מוטו
+name.language.hr	קרואטית
+name.language.hsb	סורבית עילית
+name.language.hsn	סינית שיאנג
+name.language.ht	קריאולית (האיטי)
+name.language.hu	הונגרית
+name.language.hup	הופה
+name.language.hur	הלקומלם
+name.language.hy	ארמנית
+name.language.hz	הררו
+name.language.ia	‏אינטרלינגואה
+name.language.iba	איבאן
+name.language.ibb	איביביו
+name.language.id	אינדונזית
+name.language.ie	אינטרלינגה
+name.language.ig	איגבו
+name.language.ii	סצ׳ואן יי
+name.language.ik	אינופיאק
+name.language.ikt	אינוקטיטוט במערב קנדה
+name.language.ilo	אילוקו
+name.language.inh	אינגושית
+name.language.io	אידו
+name.language.is	איסלנדית
+name.language.it	איטלקית
+name.language.iu	אינוקטיטוט
+name.language.ja	יפנית
+name.language.jbo	לוז׳באן
+name.language.jgo	נגומבה
+name.language.jmc	מאקאמה
+name.language.jpr	פרסית יהודית
+name.language.jrb	ערבית יהודית
+name.language.jv	יאוואית
+name.language.ka	גאורגית
+name.language.kaa	קארא-קלפאק
+name.language.kab	קבילה
+name.language.kac	קצ׳ין
+name.language.kaj	ג׳ו
+name.language.kam	קמבה
+name.language.kaw	קאווי
+name.language.kbd	קברדית
+name.language.kbl	קנמבו
+name.language.kcg	טיאפ
+name.language.kde	מקונדה
+name.language.kea	קאבוורדיאנו
+name.language.kfo	קורו
+name.language.kg	קונגו
+name.language.kgp	קיינגאנג
+name.language.kha	קהאסי
+name.language.kho	קוטאנזית
+name.language.khq	קוירה צ׳יני
+name.language.ki	קיקויו
+name.language.kj	קואניאמה
+name.language.kk	קזחית
+name.language.kkj	קאקו
+name.language.kl	גרינלנדית
+name.language.kln	קלנג׳ין
+name.language.km	חמרית
+name.language.kmb	קימבונדו
+name.language.kn	קנאדה
+name.language.ko	קוריאנית
+name.language.koi	קומי-פרמיאקית
+name.language.kok	קונקאני
+name.language.kos	קוסראיאן
+name.language.kpe	קפלה
+name.language.kr	קאנורי
+name.language.krc	קראצ׳י-בלקר
+name.language.krl	קארלית
+name.language.kru	קורוק
+name.language.ks	קשמירית
+name.language.ksb	שמבאלה
+name.language.ksf	באפיה
+name.language.ksh	קולוניאן
+name.language.ku	כורדית
+name.language.kum	קומיקית
+name.language.kut	קוטנאי
+name.language.kv	קומי
+name.language.kw	קורנית
+name.language.kwk	קוואקוואלה
+name.language.kxv	קווי
+name.language.ky	קירגיזית
+name.language.la	לטינית
+name.language.lad	לדינו
+name.language.lag	לאנגי
+name.language.lah	לנדה
+name.language.lam	למבה
+name.language.lb	לוקסמבורגית
+name.language.lez	לזגית
+name.language.lg	גאנדה
+name.language.li	לימבורגית
+name.language.lij	ליגורית
+name.language.lil	לילואט
+name.language.lkt	לקוטה
+name.language.lmo	לומברדית
+name.language.ln	לינגלה
+name.language.lo	לאו
+name.language.lol	מונגו
+name.language.lou	קריאולית לואיזיאנית
+name.language.loz	לוזית
+name.language.lrc	לורית צפונית
+name.language.lsm	סמיה
+name.language.lt	ליטאית
+name.language.lu	לובה-קטנגה
+name.language.lua	לובה-לולואה
+name.language.lui	לויסנו
+name.language.lun	לונדה
+name.language.luo	לואו
+name.language.lus	מיזו
+name.language.luy	לויה
+name.language.lv	לטבית
+name.language.mad	מדורזית
+name.language.maf	מאפאה
+name.language.mag	מאגאהית
+name.language.mai	מאיטילית
+name.language.mak	מקסאר
+name.language.man	מנדינגו
+name.language.mas	מסאית
+name.language.mde	מאבא
+name.language.mdf	מוקשה
+name.language.mdr	מנדאר
+name.language.men	מנדה
+name.language.mer	מרו
+name.language.mfe	קריאולית מאוריציאנית
+name.language.mg	מלגשית
+name.language.mga	אירית תיכונה
+name.language.mgh	מאקוואה מטו
+name.language.mgo	מטא
+name.language.mh	מרשלית
+name.language.mi	מאורית
+name.language.mic	מיקמק
+name.language.min	מיננגקבאו
+name.language.mk	מקדונית
+name.language.ml	מליאלאם
+name.language.mn	מונגולית
+name.language.mnc	מנצ׳ו
+name.language.mni	מניפורית
+name.language.moe	אינו-אמון
+name.language.moh	מוהוק
+name.language.mos	מוסי
+name.language.mr	מראטהית
+name.language.ms	מלאית
+name.language.mt	מלטית
+name.language.mua	מונדאנג
+name.language.mul	מספר שפות
+name.language.mus	קריק
+name.language.mwl	מירנדזית
+name.language.mwr	מרווארי
+name.language.my	בורמזית
+name.language.mye	מאיין
+name.language.myv	ארזיה
+name.language.mzn	מאזאנדראני
+name.language.na	נאורית
+name.language.nan	סינית מין נאן
+name.language.nap	נפוליטנית
+name.language.naq	נאמה
+name.language.nb	נורווגית ספרותית
+name.language.nd	נדבלה צפונית
+name.language.nds	גרמנית תחתית
+name.language.nds-NL	סקסונית תחתית
+name.language.ne	נפאלית
+name.language.new	נווארי
+name.language.ng	נדונגה
+name.language.nia	ניאס
+name.language.niu	ניואן
+name.language.nl	הולנדית
+name.language.nl-BE	הולנדית (פלמית)
+name.language.nmg	קוואסיו
+name.language.nn	נורווגית חדשה
+name.language.nnh	נגיאמבון
+name.language.no	נורווגית
+name.language.nog	נוגאי
+name.language.non	‏נורדית עתיקה
+name.language.nqo	נ׳קו
+name.language.nr	נדבלה דרומית
+name.language.nso	סותו צפונית
+name.language.nus	נואר
+name.language.nv	נאוואחו
+name.language.nwc	נווארית קלאסית
+name.language.ny	ניאנג׳ה
+name.language.nym	ניאמווזי
+name.language.nyn	ניאנקולה
+name.language.nyo	ניורו
+name.language.nzi	נזימה
+name.language.oc	אוקסיטנית
+name.language.oj	אוג׳יבווה
+name.language.ojb	אוג׳יבווה צפון מערבית
+name.language.ojc	אוג׳יבווה (מרכז)
+name.language.ojs	אוג׳י-קרי
+name.language.ojw	אוביג׳ווה מערבית
+name.language.oka	אוקאנגן
+name.language.om	אורומו
+name.language.or	אורייה
+name.language.os	אוסטית
+name.language.osa	אוסג׳
+name.language.ota	טורקית עות׳מנית
+name.language.pa	פנג׳אבי
+name.language.pag	פנגסינאן
+name.language.pal	פלאבי
+name.language.pam	פמפאניה
+name.language.pap	פפיאמנטו
+name.language.pau	פלוואן
+name.language.pcm	פידגין ניגרי
+name.language.peo	פרסית עתיקה
+name.language.phn	פיניקית
+name.language.pi	פאלי
+name.language.pis	פייג׳ין
+name.language.pl	פולנית
+name.language.pon	פונפיאן
+name.language.pqm	מליסיט-פאסמקוודי
+name.language.prg	פרוסית
+name.language.pro	פרובנסאל עתיקה
+name.language.ps	פאשטו
+name.language.pt	פורטוגזית
+name.language.qu	קצ׳ואה
+name.language.quc	קיצ׳ה
+name.language.raj	ראג׳סטאני
+name.language.rap	רפאנוי
+name.language.rar	ררוטונגאן
+name.language.rhg	רוהינגיה
+name.language.rm	רומאנש
+name.language.rn	קירונדי
+name.language.ro	רומנית
+name.language.ro-MD	מולדבית
+name.language.rof	רומבו
+name.language.rom	רומאני
+name.language.ru	רוסית
+name.language.rup	ארומנית
+name.language.rw	קנירואנדית
+name.language.rwk	ראווה
+name.language.sa	סנסקריט
+name.language.sad	סנדאווה
+name.language.sah	סאחה
+name.language.sam	ארמית שומרונית
+name.language.saq	סמבורו
+name.language.sas	סאסק
+name.language.sat	סאנטאלי
+name.language.sba	נגמבאי
+name.language.sbp	סאנגו
+name.language.sc	סרדינית
+name.language.scn	סיציליאנית
+name.language.sco	סקוטית
+name.language.sd	סינדהית
+name.language.sdh	כורדית דרומית
+name.language.se	סמי צפונית
+name.language.see	סנקה
+name.language.seh	סנה
+name.language.sel	סלקופ
+name.language.ses	קויראבורו סני
+name.language.sg	סנגו
+name.language.sga	אירית עתיקה
+name.language.sh	סרבו-קרואטית
+name.language.shi	שילה
+name.language.shn	שאן
+name.language.shu	ערבית צ׳אדית
+name.language.si	סינהלה
+name.language.sid	סידאמו
+name.language.sk	סלובקית
+name.language.sl	סלובנית
+name.language.slh	לשוטסיד
+name.language.sm	סמואית
+name.language.sma	סאמי דרומית
+name.language.smj	לולה סאמי
+name.language.smn	אינארי סאמי
+name.language.sms	סקולט סאמי
+name.language.sn	שונה
+name.language.snk	סונינקה
+name.language.so	סומלית
+name.language.sog	סוגדיאן
+name.language.sq	אלבנית
+name.language.sr	סרבית
+name.language.srn	סרנאן טונגו
+name.language.srr	סרר
+name.language.ss	סאווזי
+name.language.ssy	סאהו
+name.language.st	סותו דרומית
+name.language.str	סאליש מיצרי חואן דה פוקה
+name.language.su	סונדנזית
+name.language.suk	סוקומה
+name.language.sus	סוסו
+name.language.sux	שומרית
+name.language.sv	שוודית
+name.language.sw	סווהילי
+name.language.sw-CD	סווהילי קונגו
+name.language.swb	קומורית
+name.language.syc	סירית קלאסית
+name.language.syr	סורית
+name.language.szl	שלזית
+name.language.ta	טמילית
+name.language.tce	טצ׳ון דרומית
+name.language.te	טלוגו
+name.language.tem	טימנה
+name.language.teo	טסו
+name.language.ter	טרנו
+name.language.tet	טטום
+name.language.tg	טג׳יקית
+name.language.tgx	טגישית
+name.language.th	תאית
+name.language.tht	טלתנית
+name.language.ti	תיגרינית
+name.language.tig	טיגרית
+name.language.tiv	טיב
+name.language.tk	טורקמנית
+name.language.tkl	טוקלאו
+name.language.tl	טאגאלוג
+name.language.tlh	קלינגונית
+name.language.tli	טלינגיט
+name.language.tmh	טמאשק
+name.language.tn	סוואנה
+name.language.to	טונגאית
+name.language.tog	ניאסה טונגה
+name.language.tok	טוקי פונה
+name.language.tpi	טוק פיסין
+name.language.tr	טורקית
+name.language.trv	טרוקו
+name.language.ts	טסונגה
+name.language.tsi	טסימשיאן
+name.language.tt	טטרית
+name.language.ttm	טצ׳ון צפונית
+name.language.tum	טומבוקה
+name.language.tvl	טובאלו
+name.language.tw	טווי
+name.language.twq	טסוואק
+name.language.ty	טהיטית
+name.language.tyv	טובינית
+name.language.tzm	תמאזיגת של מרכז מרוקו
+name.language.udm	אודמורט
+name.language.ug	אויגורית
+name.language.uga	אוגריתית
+name.language.uk	אוקראינית
+name.language.umb	אומבונדו
+name.language.und	שפה לא ידועה
+name.language.ur	אורדו
+name.language.uz	אוזבקית
+name.language.vai	וואי
+name.language.ve	וונדה
+name.language.vec	ונציאנית
+name.language.vi	וייטנאמית
+name.language.vmw	מאקואה
+name.language.vo	‏וולאפיק
+name.language.vot	ווטיק
+name.language.vun	וונג׳ו
+name.language.wa	ולונית
+name.language.wae	וואלסר
+name.language.wal	ווליאטה
+name.language.war	ווראי
+name.language.was	וואשו
+name.language.wbp	וורלפירי
+name.language.wo	וולוף
+name.language.wuu	סינית וו
+name.language.xal	קלמיקית
+name.language.xh	קוסה
+name.language.xnr	קאנגרי
+name.language.xog	סוגה
+name.language.yao	יאו
+name.language.yap	יאפזית
+name.language.yav	יאנגבן
+name.language.ybb	ימבה
+name.language.yi	יידיש
+name.language.yo	יורובה
+name.language.yrl	נינגטו
+name.language.yue	קנטונזית
+name.language.za	זואנג
+name.language.zap	זאפוטק
+name.language.zbl	בליסימבולס
+name.language.zen	זנאגה
+name.language.zgh	תמזיע׳ת מרוקאית תקנית
+name.language.zh	סינית
+name.language.zh-Hans	סינית פשוטה
+name.language.zh-Hant	סינית מסורתית
+name.language.zu	זולו
+name.language.zun	זוני
+name.language.zxx	ללא תוכן לשוני
+name.language.zza	זאזא
+name.long.field.day	יום
+name.long.field.dayPeriod	לפנה״צ/אחה״צ
+name.long.field.era	תקופה
+name.long.field.hour	שעה
+name.long.field.minute	דקה
+name.long.field.month	חודש
+name.long.field.quarter	רבעון
+name.long.field.second	שנייה
+name.long.field.timeZoneName	אזור זמן
+name.long.field.weekOfYear	שבוע
+name.long.field.weekday	יום בשבוע
+name.long.field.year	שנה
+name.narrow.field.day	יום
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	תקופה
+name.narrow.field.hour	שע׳
+name.narrow.field.minute	דק׳
+name.narrow.field.month	חו׳
+name.narrow.field.quarter	רבע׳
+name.narrow.field.second	שנ׳
+name.narrow.field.timeZoneName	אזור
+name.narrow.field.weekOfYear	שב׳
+name.narrow.field.weekday	יום בשבוע
+name.narrow.field.year	שנ׳
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	העולם
+name.region.002	אפריקה
+name.region.003	צפון אמריקה
+name.region.005	דרום אמריקה
+name.region.009	אוקיאניה
+name.region.011	מערב אפריקה
+name.region.013	מרכז אמריקה
+name.region.014	מזרח אפריקה
+name.region.015	צפון אפריקה
+name.region.017	מרכז אפריקה
+name.region.018	דרום יבשת אפריקה
+name.region.019	אמריקה
+name.region.021	אמריקה הצפונית
+name.region.029	האיים הקריביים
+name.region.030	מזרח אסיה
+name.region.034	דרום אסיה
+name.region.035	דרום־מזרח אסיה
+name.region.039	דרום אירופה
+name.region.053	אוסטרלאסיה
+name.region.054	מלנזיה
+name.region.057	אזור מיקרונזיה
+name.region.061	פולינזיה
+name.region.142	אסיה
+name.region.143	מרכז אסיה
+name.region.145	מערב אסיה
+name.region.150	אירופה
+name.region.151	מזרח אירופה
+name.region.154	צפון אירופה
+name.region.155	מערב אירופה
+name.region.202	אפריקה שמדרום לסהרה
+name.region.419	אמריקה הלטינית
+name.region.AC	האי אסנשן
+name.region.AD	אנדורה
+name.region.AE	איחוד האמירויות הערביות
+name.region.AF	אפגניסטן
+name.region.AG	אנטיגואה וברבודה
+name.region.AI	אנגווילה
+name.region.AL	אלבניה
+name.region.AM	ארמניה
+name.region.AO	אנגולה
+name.region.AQ	אנטארקטיקה
+name.region.AR	ארגנטינה
+name.region.AS	סמואה האמריקנית
+name.region.AT	אוסטריה
+name.region.AU	אוסטרליה
+name.region.AW	ארובה
+name.region.AX	איי אולנד
+name.region.AZ	אזרבייג׳ן
+name.region.BA	בוסניה והרצגובינה
+name.region.BB	ברבדוס
+name.region.BD	בנגלדש
+name.region.BE	בלגיה
+name.region.BF	בורקינה פאסו
+name.region.BG	בולגריה
+name.region.BH	בחריין
+name.region.BI	בורונדי
+name.region.BJ	בנין
+name.region.BL	סנט ברתולומיאו
+name.region.BM	ברמודה
+name.region.BN	ברוניי
+name.region.BO	בוליביה
+name.region.BQ	האיים הקריביים ההולנדיים
+name.region.BR	ברזיל
+name.region.BS	איי בהאמה
+name.region.BT	בהוטן
+name.region.BV	האי בובה
+name.region.BW	בוטסואנה
+name.region.BY	בלארוס
+name.region.BZ	בליז
+name.region.CA	קנדה
+name.region.CC	איי קוקוס (קילינג)
+name.region.CD	קונגו - קינשאסה
+name.region.CF	הרפובליקה המרכז-אפריקאית
+name.region.CG	קונגו - ברזאויל
+name.region.CH	שווייץ
+name.region.CI	חוף השנהב
+name.region.CK	איי קוק
+name.region.CL	צ׳ילה
+name.region.CM	קמרון
+name.region.CN	סין
+name.region.CO	קולומביה
+name.region.CP	האי קליפרטון
+name.region.CQ	סרק
+name.region.CR	קוסטה ריקה
+name.region.CU	קובה
+name.region.CV	כף ורדה
+name.region.CW	קוראסאו
+name.region.CX	אי חג המולד
+name.region.CY	קפריסין
+name.region.CZ	צ׳כיה
+name.region.DE	גרמניה
+name.region.DG	דייגו גרסיה
+name.region.DJ	ג׳יבוטי
+name.region.DK	דנמרק
+name.region.DM	דומיניקה
+name.region.DO	הרפובליקה הדומיניקנית
+name.region.DZ	אלג׳יריה
+name.region.EA	סאוטה ומלייה
+name.region.EC	אקוודור
+name.region.EE	אסטוניה
+name.region.EG	מצרים
+name.region.EH	סהרה המערבית
+name.region.ER	אריתריאה
+name.region.ES	ספרד
+name.region.ET	אתיופיה
+name.region.EU	האיחוד האירופי
+name.region.EZ	גוש האירו
+name.region.FI	פינלנד
+name.region.FJ	פיג׳י
+name.region.FK	איי פוקלנד
+name.region.FM	מיקרונזיה
+name.region.FO	איי פארו
+name.region.FR	צרפת
+name.region.GA	גבון
+name.region.GB	בריטניה
+name.region.GD	גרנדה
+name.region.GE	גאורגיה
+name.region.GF	גיאנה הצרפתית
+name.region.GG	גרנזי
+name.region.GH	גאנה
+name.region.GI	גיברלטר
+name.region.GL	גרינלנד
+name.region.GM	גמביה
+name.region.GN	גינאה
+name.region.GP	גוואדלופ
+name.region.GQ	גינאה המשוונית
+name.region.GR	יוון
+name.region.GS	ג׳ורג׳יה הדרומית ואיי סנדוויץ׳ הדרומיים
+name.region.GT	גואטמלה
+name.region.GU	גואם
+name.region.GW	גינאה-ביסאו
+name.region.GY	גיאנה
+name.region.HK	הונג קונג (אזור מנהלי מיוחד של סין)
+name.region.HM	איי הרד ומקדונלד
+name.region.HN	הונדורס
+name.region.HR	קרואטיה
+name.region.HT	האיטי
+name.region.HU	הונגריה
+name.region.IC	האיים הקנריים
+name.region.ID	אינדונזיה
+name.region.IE	אירלנד
+name.region.IL	ישראל
+name.region.IM	האי מאן
+name.region.IN	הודו
+name.region.IO	הטריטוריה הבריטית באוקיינוס ההודי
+name.region.IQ	עיראק
+name.region.IR	איראן
+name.region.IS	איסלנד
+name.region.IT	איטליה
+name.region.JE	ג׳רזי
+name.region.JM	ג׳מייקה
+name.region.JO	ירדן
+name.region.JP	יפן
+name.region.KE	קניה
+name.region.KG	קירגיזסטן
+name.region.KH	קמבודיה
+name.region.KI	קיריבאטי
+name.region.KM	קומורו
+name.region.KN	סנט קיטס ונוויס
+name.region.KP	קוריאה הצפונית
+name.region.KR	קוריאה הדרומית
+name.region.KW	כווית
+name.region.KY	איי קיימן
+name.region.KZ	קזחסטן
+name.region.LA	לאוס
+name.region.LB	לבנון
+name.region.LC	סנט לוסיה
+name.region.LI	ליכטנשטיין
+name.region.LK	סרי לנקה
+name.region.LR	ליבריה
+name.region.LS	לסוטו
+name.region.LT	ליטא
+name.region.LU	לוקסמבורג
+name.region.LV	לטביה
+name.region.LY	לוב
+name.region.MA	מרוקו
+name.region.MC	מונקו
+name.region.MD	מולדובה
+name.region.ME	מונטנגרו
+name.region.MF	סן מרטן
+name.region.MG	מדגסקר
+name.region.MH	איי מרשל
+name.region.MK	מקדוניה הצפונית
+name.region.ML	מאלי
+name.region.MM	מיאנמר (בורמה)
+name.region.MN	מונגוליה
+name.region.MO	מקאו (אזור מנהלי מיוחד של סין)
+name.region.MP	איי מריאנה הצפוניים
+name.region.MQ	מרטיניק
+name.region.MR	מאוריטניה
+name.region.MS	מונסראט
+name.region.MT	מלטה
+name.region.MU	מאוריציוס
+name.region.MV	האיים המלדיביים
+name.region.MW	מלאווי
+name.region.MX	מקסיקו
+name.region.MY	מלזיה
+name.region.MZ	מוזמביק
+name.region.NA	נמיביה
+name.region.NC	קלדוניה החדשה
+name.region.NE	ניז׳ר
+name.region.NF	האי נורפוק
+name.region.NG	ניגריה
+name.region.NI	ניקרגואה
+name.region.NL	הולנד
+name.region.NO	נורווגיה
+name.region.NP	נפאל
+name.region.NR	נאורו
+name.region.NU	ניווה
+name.region.NZ	ניו זילנד
+name.region.OM	עומאן
+name.region.PA	פנמה
+name.region.PE	פרו
+name.region.PF	פולינזיה הצרפתית
+name.region.PG	פפואה גינאה החדשה
+name.region.PH	הפיליפינים
+name.region.PK	פקיסטן
+name.region.PL	פולין
+name.region.PM	סנט פייר ומיקלון
+name.region.PN	איי פיטקרן
+name.region.PR	פוארטו ריקו
+name.region.PS	השטחים הפלסטיניים
+name.region.PT	פורטוגל
+name.region.PW	פלאו
+name.region.PY	פרגוואי
+name.region.QA	קטאר
+name.region.QO	טריטוריות באוקיאניה
+name.region.RE	ראוניון
+name.region.RO	רומניה
+name.region.RS	סרביה
+name.region.RU	רוסיה
+name.region.RW	רואנדה
+name.region.SA	ערב הסעודית
+name.region.SB	איי שלמה
+name.region.SC	איי סיישל
+name.region.SD	סודן
+name.region.SE	שוודיה
+name.region.SG	סינגפור
+name.region.SH	סנט הלנה
+name.region.SI	סלובניה
+name.region.SJ	סבאלברד ויאן מאיין
+name.region.SK	סלובקיה
+name.region.SL	סיירה לאון
+name.region.SM	סן מרינו
+name.region.SN	סנגל
+name.region.SO	סומליה
+name.region.SR	סורינאם
+name.region.SS	דרום סודן
+name.region.ST	סאו טומה ופרינסיפה
+name.region.SV	אל סלבדור
+name.region.SX	סנט מארטן
+name.region.SY	סוריה
+name.region.SZ	אסוואטיני
+name.region.TA	טריסטן דה קונה
+name.region.TC	איי טרקס וקייקוס
+name.region.TD	צ׳אד
+name.region.TF	הטריטוריות הדרומיות של צרפת
+name.region.TG	טוגו
+name.region.TH	תאילנד
+name.region.TJ	טג׳יקיסטן
+name.region.TK	טוקלאו
+name.region.TL	טימור-לסטה
+name.region.TM	טורקמניסטן
+name.region.TN	תוניסיה
+name.region.TO	טונגה
+name.region.TR	טורקיה
+name.region.TT	טרינידד וטובגו
+name.region.TV	טובאלו
+name.region.TW	טייוואן
+name.region.TZ	טנזניה
+name.region.UA	אוקראינה
+name.region.UG	אוגנדה
+name.region.UM	האיים המרוחקים הקטנים של ארה״ב
+name.region.UN	האומות המאוחדות
+name.region.US	ארצות הברית
+name.region.UY	אורוגוואי
+name.region.UZ	אוזבקיסטן
+name.region.VA	הוותיקן
+name.region.VC	סנט וינסנט והגרנדינים
+name.region.VE	ונצואלה
+name.region.VG	איי הבתולה הבריטיים
+name.region.VI	איי הבתולה של ארצות הברית
+name.region.VN	וייטנאם
+name.region.VU	ונואטו
+name.region.WF	איי ווליס ופוטונה
+name.region.WS	סמואה
+name.region.XA	מבטאים חלקיים
+name.region.XB	דו-כיווני חלקי
+name.region.XK	קוסובו
+name.region.YE	תימן
+name.region.YT	מאיוט
+name.region.ZA	דרום אפריקה
+name.region.ZM	זמביה
+name.region.ZW	זימבבואה
+name.region.ZZ	אזור לא ידוע
+name.script.Adlm	אדלם
+name.script.Aghb	אלבני קווקזי
+name.script.Ahom	אהום
+name.script.Arab	ערבי
+name.script.Aran	נסתעליק
+name.script.Armi	ארמית רשמית
+name.script.Armn	ארמני
+name.script.Avst	אווסטן
+name.script.Bali	באלינזי
+name.script.Bamu	במום
+name.script.Bass	באסה ואה
+name.script.Batk	בטק
+name.script.Beng	בנגלי
+name.script.Bhks	בהיקסוקי
+name.script.Bopo	בופומופו
+name.script.Brah	ברהמי
+name.script.Brai	ברייל
+name.script.Bugi	בוגינזי
+name.script.Buhd	בוהיד
+name.script.Cakm	צ׳אקמה
+name.script.Cans	כתב הברתי קנדי ילידי מאוחד
+name.script.Cari	קריאן
+name.script.Cham	צ׳אם
+name.script.Cher	צ׳רוקי
+name.script.Chrs	כורזמיאן
+name.script.Copt	קופטי
+name.script.Cpmn	ציפרו-מינואן
+name.script.Cprt	קפריסאי
+name.script.Cyrl	קירילי
+name.script.Cyrs	קירילי סלאבוני כנסייתי עתיק
+name.script.Deva	דוואנגרי
+name.script.Diak	אותיות אי
+name.script.Dogr	דוגרה
+name.script.Dsrt	דסרט
+name.script.Dupl	קיצור של דובילרן
+name.script.Egyp	כתב חרטומים
+name.script.Elba	אלבסאן
+name.script.Elym	אלימי
+name.script.Ethi	אתיופי
+name.script.Geor	גאורגי
+name.script.Glag	גלגוליטי
+name.script.Gong	ג’ונג’לה מבולבל
+name.script.Gonm	מסארם גונדי
+name.script.Goth	גותי
+name.script.Gran	גרנתה
+name.script.Grek	יווני
+name.script.Gujr	גוג׳רטי
+name.script.Guru	גורמוקי
+name.script.Hanb	האן עם בופומופו
+name.script.Hang	האנגול
+name.script.Hani	האן
+name.script.Hano	האנונו
+name.script.Hans	פשוט
+name.script.Hant	מסורתי
+name.script.Hatr	חטרן
+name.script.Hebr	עברי
+name.script.Hira	הירגאנה
+name.script.Hluw	הירוגליפים האנטוליים
+name.script.Hmng	פאהח המונג
+name.script.Hmnp	ניאקנג פואצ׳ה המונג
+name.script.Hrkt	הברתי יפני
+name.script.Hung	הונגרי עתיק
+name.script.Inds	אינדוס
+name.script.Ital	איטלקי עתיק
+name.script.Jamo	ג׳אמו
+name.script.Java	ג׳אוונזי
+name.script.Jpan	יפני
+name.script.Kali	קאי לי
+name.script.Kana	קטקאנה
+name.script.Khar	חרושתי
+name.script.Khmr	חמרי
+name.script.Khoj	חוג׳קי
+name.script.Kits	כתב קטן של חיטן
+name.script.Knda	קאנאדה
+name.script.Kore	קוריאני
+name.script.Kthi	קאיתי
+name.script.Lana	לאנה
+name.script.Laoo	לאי
+name.script.Latg	לטיני גאלי
+name.script.Latn	לטיני
+name.script.Lepc	לפחה
+name.script.Limb	לימבו
+name.script.Lina	ליניארי א
+name.script.Linb	ליניארי ב
+name.script.Lisu	פרייזר
+name.script.Lyci	ליקי
+name.script.Lydi	לידי
+name.script.Mahj	מהג׳אני
+name.script.Maka	מקאסאר
+name.script.Mand	מנדאית
+name.script.Mani	מניצ׳י
+name.script.Marc	מרצ׳ן
+name.script.Maya	מאיה
+name.script.Medf	מדפיידרין
+name.script.Mend	מנדה
+name.script.Merc	קורסית מרואיטית
+name.script.Mero	מרואיטית
+name.script.Mlym	מליאלאם
+name.script.Modi	מודי
+name.script.Mong	מונגולי
+name.script.Mroo	מרו
+name.script.Mtei	מאיטי מאייק
+name.script.Mult	מולטיני
+name.script.Mymr	מיאנמר
+name.script.Nand	ננדינאגרי
+name.script.Narb	ערב צפון עתיק
+name.script.Nbat	נבטי
+name.script.Newa	נווארית
+name.script.Nkoo	נ׳קו
+name.script.Nshu	נושו
+name.script.Ogam	אוהם
+name.script.Olck	אול צ׳יקי
+name.script.Orkh	אורחון
+name.script.Orya	אודייה
+name.script.Osge	אוסייג׳
+name.script.Osma	אוסמניה
+name.script.Ougr	אוגורית ישנה
+name.script.Palm	פלמירן
+name.script.Pauc	פאו צ׳ין האו
+name.script.Perm	פרמית ישנה
+name.script.Phag	פאגס
+name.script.Phli	פהלווי כתובתי
+name.script.Phlp	מזמור פהלווי
+name.script.Phnx	פיניקי
+name.script.Plrd	פולארד פונטי
+name.script.Prti	פרטית כתובה
+name.script.Qaag	זאוגיי
+name.script.Rjng	רג׳אנג
+name.script.Rohg	חניפי
+name.script.Runr	רוני
+name.script.Samr	שומרונית
+name.script.Sarb	דרום ערבית
+name.script.Saur	סאוראשטרה
+name.script.Sgnw	חתימה
+name.script.Shaw	שבית
+name.script.Shrd	שרדה
+name.script.Sidd	סידהם
+name.script.Sind	חודוואדי
+name.script.Sinh	סינהלה
+name.script.Sogd	סוגדית
+name.script.Sogo	סוגדית עתיקה
+name.script.Sora	סורה סומפנג
+name.script.Soyo	סויומבו
+name.script.Sund	סונדאני
+name.script.Sylo	סילוטי נגרי
+name.script.Syrc	סורי
+name.script.Syrj	סורי מערבי
+name.script.Syrn	סורי מזרחי
+name.script.Tagb	טגבנווה
+name.script.Takr	טאקרי
+name.script.Tale	טאי לה
+name.script.Talu	טאי ליו חדש
+name.script.Taml	טמיל
+name.script.Tang	טאנגוט
+name.script.Tavt	טאי וייט
+name.script.Telu	טלוגו
+name.script.Tfng	טיפינה
+name.script.Tglg	טגלוג
+name.script.Thaa	תאנה
+name.script.Thai	תאי
+name.script.Tibt	טיבטי
+name.script.Tirh	תרותא
+name.script.Tnsa	טנגסה
+name.script.Toto	טוטו
+name.script.Ugar	אוגריתי
+name.script.Vaii	ואי
+name.script.Vith	ויטוקוקי
+name.script.Wara	ווראנג סיטי
+name.script.Wcho	וונצ׳ו
+name.script.Xpeo	פרסי עתיק
+name.script.Xsux	כתב היתדות השומרי-אכדי
+name.script.Yezi	יעזי
+name.script.Yiii	יי
+name.script.Zanb	כיכר זנבזר
+name.script.Zinh	מורש
+name.script.Zmth	סימון מתמטי
+name.script.Zsye	אמוג׳י
+name.script.Zsym	סמלים
+name.script.Zxxx	לא כתוב
+name.script.Zyyy	רגיל
+name.script.Zzzz	כתב שאינו ידוע
+name.short.field.day	יום
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	תקופה
+name.short.field.hour	שעה
+name.short.field.minute	דק׳
+name.short.field.month	חו׳
+name.short.field.quarter	רבע׳
+name.short.field.second	שנ׳
+name.short.field.timeZoneName	אזור
+name.short.field.weekOfYear	שב׳
+name.short.field.weekday	יום בשבוע
+name.short.field.year	שנ׳
+name.short.region.HK	הונג קונג
+name.short.region.MO	מקאו
+name.short.region.PS	פלסטין
+name.short.region.US	ארה״ב
+name.variant.1606NICT	צרפתית אמצעית מאוחרת עד 1606
+name.variant.1694ACAD	צרפתית מודרנית קדומה
+name.variant.1901	כתיב גרמני מסורתי
+name.variant.1959ACAD	אקדמי
+name.variant.1994	כתיב רזיאני סטנדרטי
+name.variant.1996	כתיב גרמני משנת 1996
+name.variant.ABL1943	ניסוח אורטוגרפי משנת 1943
+name.variant.AKUAPEM	אקואפם
+name.variant.ALALC97	ALA-LC הרומניזציה, מהדורת 1997
+name.variant.ALUKU	ניב אלוקו
+name.variant.AO1990	הסכם אורטוגרפי בשפה הפורטוגזית משנת 1990
+name.variant.ARANES	ארנס
+name.variant.AREVELA	מזרח ארמנית
+name.variant.AREVMDA	מערב ארמנית
+name.variant.ARKAIKA	ארקייקה
+name.variant.ASANTE	אסאנטי
+name.variant.AUVERN	אוברן
+name.variant.BAKU1926	אלפבית לטיני טורקי מאוחד
+name.variant.BALANKA	ניב בלנקה של אניי
+name.variant.BARLA	קבוצת ניב ברלבנטו של קבוברדיאנו
+name.variant.BASICENG	באסיקנג
+name.variant.BAUDDHA	באודה
+name.variant.BISCAYAN	ביסקאי
+name.variant.BISKE	ניב סן ג׳ורג׳יו / בילה
+name.variant.BOHORIC	אלפבית בוהוריץ׳
+name.variant.BOONT	פונטי
+name.variant.BORNHOLM	בורנהולם
+name.variant.CISAUP	קיסאופ
+name.variant.COLB1945	הסכם אורטוגרפי בשפה הפורטוגזית משנת 1945
+name.variant.CORNU	קורנו
+name.variant.CREISS	קריס
+name.variant.DAJNKO	דז׳נקו
+name.variant.EKAVSK	סרבית עם הגייה של האקיבי
+name.variant.EMODENG	אנגלית מודרנית מוקדמת
+name.variant.FONIPA	אלפבית פונטי בינלאומי
+name.variant.FONKIRSH	פונקירש
+name.variant.FONNAPA	פונאפה
+name.variant.FONUPA	אלפבית פונטי אוראלי
+name.variant.FONXSAMP	פונקסאמפ
+name.variant.GASCON	גסקון
+name.variant.GRCLASS	גרקלס
+name.variant.GRITAL	גריטל
+name.variant.GRMISTR	גרמיסטר
+name.variant.HEPBURN	הרמוניזציה של הפבורן
+name.variant.HOGNORSK	הונגנורסק
+name.variant.HSISTEMO	הסיסטמו
+name.variant.IJEKAVSK	סרבית עם הגייה של איג׳קביאן
+name.variant.ITIHASA	איטהאסה
+name.variant.IVANCHOV	איבנשוב
+name.variant.JAUER	יאואר
+name.variant.JYUTPING	ג׳יוטפינג
+name.variant.KKCOR	כתיב משותף
+name.variant.KOCIEWIE	קוסייווי
+name.variant.KSCOR	כתיב סטנדרטי
+name.variant.LAUKIKA	לאוקיקה
+name.variant.LEMOSIN	למוסין
+name.variant.LENGADOC	לנגדוק
+name.variant.LIPAW	ניב ליפובז של רזיאן
+name.variant.LUNA1918	לונה1918
+name.variant.METELKO	אלפבית מטלקו
+name.variant.MONOTON	מונוטונית
+name.variant.NDYUKA	ניב נידוקה
+name.variant.NEDIS	ניב נטיסון
+name.variant.NEWFOUND	ניופונד
+name.variant.NICARD	ניקארד
+name.variant.NJIVA	ניב גניבה/נג׳יבה
+name.variant.NULIK	וולפוק מודרני
+name.variant.OSOJS	ניב אוסאקו/אוסוג׳אן
+name.variant.OXENDICT	איות מילון אנגלית של אוקספורד
+name.variant.PAHAWH2	פאהווה2
+name.variant.PAHAWH3	פאהווה3
+name.variant.PAHAWH4	פאהווה4
+name.variant.PAMAKA	ניב פמקה
+name.variant.PEANO	פיאנו
+name.variant.PETR1708	פוטיר1708
+name.variant.PINYIN	פיניין, שיטת כתב סיני בתעתיק לטיני
+name.variant.POLYTON	פוליטונית
+name.variant.POSIX	מחשב
+name.variant.PROVENC	פרובאנס
+name.variant.PUTER	פוטיר
+name.variant.REVISED	כתיב מתוקן
+name.variant.RIGIK	וולפוק קלאסי
+name.variant.ROZAJ	רזיאן
+name.variant.RUMGR	רמגר
+name.variant.SAAHO	סהו
+name.variant.SCOTLAND	אנגלית סקוטית סטנדרטית
+name.variant.SCOUSE	סקוס
+name.variant.SIMPLE	פשוט
+name.variant.SOLBA	ניב סטולביצה/סולביקה
+name.variant.SOTAV	קבוצת ניב סוטוונטו של קבוברדיאנו
+name.variant.SPANGLIS	ספנגליס
+name.variant.SURMIRAN	סורמיר
+name.variant.SURSILV	סורסילב
+name.variant.SUTSILV	סוצילב
+name.variant.TARASK	כתיב טרסקייביקה
+name.variant.TONGYONG	טונגיונג
+name.variant.TUNUMIIT	טונומייט
+name.variant.UCCOR	כתיב מאוחד
+name.variant.UCRCOR	כתיב מתוקן מאוחד
+name.variant.ULSTER	אלסטר
+name.variant.UNIFON	אלפבית פונטי יוניפון
+name.variant.VAIDIKA	ויידיקה
+name.variant.VALENCIA	ולנסיה
+name.variant.VALLADER	ואלאדר
+name.variant.VECDRUKA	וקדרוקה
+name.variant.VIVARAUP	ויואראופ
+name.variant.WADEGILE	ווייד-גיילס, שיטה לתעתוק סינית לאותיות לטיניות
+name.variant.XSISTEMO	קסיסטמו
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|{0}–{1}
+relative.long.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.long.day.future	בעוד {0} ימים|one=בעוד יום ({0})|two=בעוד יומיים ({0})
+relative.long.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.long.hour.auto	0=בשעה זו
+relative.long.hour.future	בעוד {0} שעות|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.long.hour.past	לפני {0} שעות|one=לפני שעה ({0})|two=לפני שעתיים ({0})
+relative.long.minute.auto	0=בדקה זו
+relative.long.minute.future	בעוד {0} דקות|one=בעוד דקה ({0})
+relative.long.minute.past	לפני {0} דקות|one=לפני דקה ({0})
+relative.long.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.long.month.future	בעוד {0} חודשים|one=בעוד חודש ({0})|two=בעוד חודשיים ({0})
+relative.long.month.past	לפני {0} חודשים|one=לפני חודש ({0})|two=לפני חודשיים ({0})
+relative.long.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.long.quarter.future	בעוד {0} רבעונים|one=בעוד רבעון אחד ({0})|two=בעוד שני רבעונים
+relative.long.quarter.past	לפני {0} רבעונים|one=לפני רבעון אחד ({0})
+relative.long.second.auto	0=עכשיו
+relative.long.second.future	בעוד {0} שניות|one=בעוד שנייה ({0})|two=בעוד שתי שניות
+relative.long.second.past	לפני {0} שניות|one=לפני שנייה|two=לפני שתי שניות
+relative.long.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.long.week.future	בעוד {0} שבועות|one=בעוד שבוע ({0})|two=בעוד שבועיים ({0})
+relative.long.week.past	לפני {0} שבועות|one=לפני שבוע ({0})|two=לפני שבועיים ({0})
+relative.long.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.long.year.future	בעוד {0} שנים|one=בעוד שנה|two=בעוד שנתיים
+relative.long.year.past	לפני {0} שנים|one=לפני שנה|two=לפני שנתיים
+relative.narrow.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.narrow.day.future	בעוד {0} ימים|one=בעוד יום אחד ({0})|two=בעוד יומיים ({0})
+relative.narrow.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.narrow.hour.auto	0=בשעה זו
+relative.narrow.hour.future	בעוד {0} שע׳|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.narrow.hour.past	לפני {0} שע׳|one=לפני שע׳ ({0})|two=לפני שעתיים ({0})
+relative.narrow.minute.auto	0=דקה זו
+relative.narrow.minute.future	בעוד {0} דק׳|one=בעוד דק׳ ({0})
+relative.narrow.minute.past	לפני {0} דק׳|one=לפני דק׳ ({0})
+relative.narrow.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.narrow.month.future	בעוד {0} חו׳|one=בעוד חו׳|two=בעוד חודשיים ({0})
+relative.narrow.month.past	לפני {0} חו׳|one=לפני חו׳ ({0})|two=לפני חודשיים ({0})
+relative.narrow.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.narrow.quarter.future	בעוד {0} רבע׳|one=בעוד רבע׳ אחד ({0})
+relative.narrow.quarter.past	לפני {0} רבע׳|one=לפני רבע׳ אחד ({0})
+relative.narrow.second.auto	0=עכשיו
+relative.narrow.second.future	בעוד {0} שנ׳|one=בעוד שנ׳ ({0})
+relative.narrow.second.past	לפני {0} שנ׳|one=לפני שנ׳ ({0})|two=לפני שתי שנ׳
+relative.narrow.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.narrow.week.future	בעוד {0} שב׳|one=בעוד שב׳ ({0})|two=בעוד שבועיים ({0})
+relative.narrow.week.past	לפני {0} שב׳|one=לפני שב׳ ({0})|two=לפני שבועיים ({0})
+relative.narrow.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.narrow.year.future	בעוד {0} שנים|one=בעוד שנה ({0})|two=בעוד שנתיים ({0})
+relative.narrow.year.past	לפני {0} שנים|one=לפני שנה ({0})|two=לפני שנתיים ({0})
+relative.short.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.short.day.future	בעוד {0} ימים|one=בעוד יום אחד ({0})|two=בעוד יומיים ({0})
+relative.short.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.short.hour.auto	0=בשעה זו
+relative.short.hour.future	בעוד {0} שע׳|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.short.hour.past	לפני {0} שע׳|one=לפני שע׳ ({0})|two=לפני שעתיים ({0})
+relative.short.minute.auto	0=דקה זו
+relative.short.minute.future	בעוד {0} דק׳|one=בעוד דק׳ ({0})
+relative.short.minute.past	לפני {0} דק׳|one=לפני דק׳ ({0})
+relative.short.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.short.month.future	בעוד {0} חודשים|one=בעוד חודש ({0})|two=בעוד חודשיים ({0})
+relative.short.month.past	לפני {0} חודשים|one=לפני חודש ({0})|two=לפני חודשיים ({0})
+relative.short.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.short.quarter.future	בעוד {0} רבע׳|one=בעוד רבע׳ אחד ({0})
+relative.short.quarter.past	לפני {0} רבע׳|one=לפני רבע׳ אחד ({0})
+relative.short.second.auto	0=עכשיו
+relative.short.second.future	בעוד {0} שנ׳|one=בעוד שנ׳ ({0})
+relative.short.second.past	לפני {0} שנ׳|one=לפני שנ׳ ({0})|two=לפני שתי שנ׳
+relative.short.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.short.week.future	בעוד {0} שב׳|one=בעוד שב׳ ({0})|two=בעוד שבועיים ({0})
+relative.short.week.past	לפני {0} שב׳|one=לפני שב׳ ({0})|two=לפני שבועיים ({0})
+relative.short.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.short.year.future	בעוד {0} שנים|one=בעוד שנה|two=בעוד שנתיים ({0})
+relative.short.year.past	לפני {0} שנים|one=לפני שנה ({0})|two=לפני שנתיים ({0})
+symbols.latn	.|,|%|‎+|‎-|~|E|∞|NaN|:||
+unit.long.acre	אקר||{0} אקר
+unit.long.bit	ביט||{0} ביט
+unit.long.byte	בייט||{0} בייט
+unit.long.celsius	מעלות צלזיוס||{0} מעלות צלזיוס|one={0} מעלת צלזיוס
+unit.long.centimeter	סנטימטרים|{0} לסנטימטר|{0} סנטימטרים|one={0} סנטימטר
+unit.long.day	ימים|{0}/יום|{0} ימים|one={0} יום|two=יומיים|many={0} יום
+unit.long.degree	מעלות||{0} מעלות|one=מעלה אחת|two=שתי מעלות
+unit.long.fahrenheit	מעלות פרנהייט||{0} מעלות פרנהייט|one={0} מעלת פרנהייט
+unit.long.fluid-ounce	אונקיות נוזלים||{0} אונקיות נוזלים|one={0} אונקיית נוזלים
+unit.long.foot	רגל|{0} לרגל|{0} רגל
+unit.long.gallon	גלון|{0}/גלון|{0} גלונים|one={0} גלון
+unit.long.gigabit	ג׳יגה-ביט||{0} ג׳יגה-ביט
+unit.long.gigabyte	ג׳יגה-בייט||{0} ג׳יגה-בייט
+unit.long.gram	גרם|{0}/גרם|{0} גרם
+unit.long.hectare	הקטאר||{0} הקטאר
+unit.long.hour	שעות|{0} לשעה|{0} שעות|one={0} שעה|two=שעתיים
+unit.long.inch	אינץ׳|{0} לאינץ׳|{0} אינץ׳
+unit.long.kilobit	קילוביט||{0} קילוביט
+unit.long.kilobyte	קילו-בייט||{0} קילו-בייט
+unit.long.kilogram	קילוגרם|{0}/קילוגרם|{0} קילוגרם
+unit.long.kilometer	קילומטרים|{0} לקילומטר|{0} קילומטרים|one={0} קילומטר
+unit.long.kilometer-per-hour	קילומטר לשעה||{0} קילומטר לשעה
+unit.long.liter	ליטר|{0}/ליטר|{0} ליטר
+unit.long.liter-per-kilometer	ליטרים/קילומטר||{0} ליטרים/קילומטר|one={0} ליטר/קילומטר
+unit.long.megabit	מגה-ביט||{0} מגה-ביט
+unit.long.megabyte	מגה-בייט||{0} מגה-בייט
+unit.long.meter	מטרים|{0} למטר|{0} מטרים|one={0} מטר
+unit.long.meter-per-second	מטר לשנייה||{0} מטר לשנייה
+unit.long.microsecond	מיליוניות שנייה||{0} מיליוניות שנייה|one={0} מיליונית שנייה
+unit.long.mile	מייל||{0} מייל
+unit.long.mile-per-gallon	מייל/גלון||{0} מייל/גלון
+unit.long.mile-per-hour	מייל לשעה||{0} מייל לשעה
+unit.long.mile-scandinavian	מייל-סקנדינביה||{0} מייל-סקנדינביה
+unit.long.milliliter	מיליליטר||{0} מיליליטר
+unit.long.millimeter	מילימטרים||{0} מילימטרים|one={0} מילימטר
+unit.long.millisecond	אלפיות השניה||{0} אלפיות שנייה|one={0} אלפית שנייה
+unit.long.minute	דקות|{0}/דקה|{0} דקות|one={0} דקה|two=שתי דקות
+unit.long.month	חודשים|{0} לחודש|{0} חודשים|one={0} חודש|two=חודשיים
+unit.long.nanosecond	ננו שניות||{0} ננו שניות|one={0} ננו שנייה
+unit.long.ounce	אונקיות|{0}/אונקיה|{0} אונקיות|one={0} אונקיה
+unit.long.per	{0} ל{1}
+unit.long.percent	אחוז||{0} אחוז
+unit.long.petabyte	פטה-בייט||{0} פטה-בייט
+unit.long.pound	פאונד|{0}/פאונד|{0} פאונד
+unit.long.second	שניות|{0} לשניה|{0} שניות|one={0} שניה|two=שתי שניות
+unit.long.stone	סטון||{0} סטון
+unit.long.terabit	טרה-ביט||{0} טרה-ביט
+unit.long.terabyte	טרה-בייט||{0} טרה-בייט
+unit.long.week	שבועות|{0}/שבוע|{0} שבועות|one={0} שבוע|two=שבועיים
+unit.long.yard	יארד||{0} יארד
+unit.long.year	שנים|{0} לשנה|{0} שנים|one={0} שנה
+unit.narrow.acre	אקר||{0} אקר
+unit.narrow.bit	ביט||{0} ביט|one=bit‏{0}
+unit.narrow.byte	בייט||B‏{0}
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	ס״מ|{0}/ס״מ|{0} ס״מ
+unit.narrow.day	יום|{0}/יום|{0} י׳
+unit.narrow.degree	מעלות||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	רגל|{0} ‎/ft|{0} ft
+unit.narrow.gallon	גלון|{0}/גל׳|{0} גל׳
+unit.narrow.gigabit	Gbit||{0} Gb|one=Gb‏{0}
+unit.narrow.gigabyte	GB||{0} GB|one=GB‏{0}
+unit.narrow.gram	גרם|{0}/גר׳|{0}g
+unit.narrow.hectare	הקטאר||{0} ha
+unit.narrow.hour	שע׳|{0}/שע׳|{0} שע׳
+unit.narrow.inch	in|{0} ‎/in|{0} in
+unit.narrow.kilobit	kb||{0} kb|one=kb‏{0}
+unit.narrow.kilobyte	kB||{0} kB|one=kB‏{0}
+unit.narrow.kilogram	ק״ג|{0}/ק״ג|{0}kg
+unit.narrow.kilometer	ק״מ|{0}/ק״מ|{0} ק״מ
+unit.narrow.kilometer-per-hour	קמ״ש||{0} קמ״ש
+unit.narrow.liter	ליטר|{0}/ל׳|{0} ל׳
+unit.narrow.liter-per-kilometer	ליטרים/ק״מ||{0} ל׳/ק״מ
+unit.narrow.megabit	Mbit||{0} Mb|one=Mb‏{0}
+unit.narrow.megabyte	MB||{0} MB|one=MB‏{0}
+unit.narrow.meter	מטר|{0}/מ׳|{0} מ׳
+unit.narrow.meter-per-second	מ׳/שנ׳||{0} מ׳/שנ׳
+unit.narrow.microsecond	μsecs||{0} μs
+unit.narrow.mile	מייל||{0} מייל
+unit.narrow.mile-per-gallon	מייל/גלון||{0} mpg
+unit.narrow.mile-per-hour	mph||{0} mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	מ״ל||{0} מ״ל
+unit.narrow.millimeter	מ״מ||{0} מ״מ|one={0} מ″מ
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	דק׳|{0}/ד׳|{0} דק׳
+unit.narrow.month	ח׳|{0}/חודש|{0} ח׳
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||PB‏{0}
+unit.narrow.pound	lb|{0}/lb|{0} lbs|one={0} lb
+unit.narrow.second	שנ׳|{0}/שנ׳|{0} שנ׳
+unit.narrow.stone	סטון||{0} סטון
+unit.narrow.terabit	Tb||Tb‏{0}
+unit.narrow.terabyte	TB||TB‏{0}
+unit.narrow.week	שבוע|{0}/שב׳|{0} ש′
+unit.narrow.yard	יארד||{0} יארד
+unit.narrow.year	ש׳|{0}/שנה|{0} ש′
+unit.short.acre	אקר||{0} אקר
+unit.short.bit	ביט||{0} ביט
+unit.short.byte	בייט||{0} בייט
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	ס״מ|{0}/ס״מ|{0} ס״מ
+unit.short.day	ימים|{0}/יום|{0} ימ׳|one={0} יום|two=יומיים
+unit.short.degree	מעלות||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	רגל|{0} ‎/ft|{0} ft
+unit.short.gallon	גלון|{0}/גל׳|{0} גל׳
+unit.short.gigabit	Gbit||{0} Gb|one=Gb‏{0}
+unit.short.gigabyte	GB||{0} GB|one=GB‏{0}
+unit.short.gram	גרם|{0}/גר׳|{0} גר׳
+unit.short.hectare	הקטאר||{0} ha
+unit.short.hour	שע׳|{0}/שעה|{0} שע׳|one={0} שעה|two=שעתיים
+unit.short.inch	אינץ׳|{0} ‎/in|{0} in
+unit.short.kilobit	kb||{0} kb|one=kb‏{0}
+unit.short.kilobyte	kB||{0} kB|one=kB‏{0}
+unit.short.kilogram	ק״ג|{0}/ק״ג|{0} ק״ג
+unit.short.kilometer	ק״מ|{0}/ק״מ|{0} ק״מ
+unit.short.kilometer-per-hour	קמ״ש||{0} קמ״ש
+unit.short.liter	ליטר|{0}/ל׳|{0} ל׳
+unit.short.liter-per-kilometer	ליטרים/ק״מ||{0} ל׳/ק״מ
+unit.short.megabit	Mbit||{0} Mb|one=Mb‏{0}
+unit.short.megabyte	MB||{0} MB|one=MB‏{0}
+unit.short.meter	מטרים|{0}/מ׳|{0} מ׳
+unit.short.meter-per-second	מ׳/שנ׳||{0} מ׳/שנ׳
+unit.short.microsecond	μsecs||{0} μs
+unit.short.mile	מייל||{0} מייל
+unit.short.mile-per-gallon	מייל/גלון||{0} mpg
+unit.short.mile-per-hour	mph||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	מ״ל||{0} מ״ל
+unit.short.millimeter	מ״מ||{0} מ״מ|one={0} מ″מ
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	דק׳|{0}/ד׳|{0} דק׳
+unit.short.month	חודשים|{0}/חודש|{0} ח׳
+unit.short.nanosecond	ננו שניות||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||PB‏{0}
+unit.short.pound	פאונד|{0}/lb|{0} lbs|one={0} lb
+unit.short.second	שנ׳|{0}/שנ׳|{0} שנ׳
+unit.short.stone	סטון||{0} סטון
+unit.short.terabit	Tb||Tb‏{0}
+unit.short.terabyte	TB||{0} TB|one=TB‏{0}
+unit.short.week	שבועות|{0}/שבוע|{0} שבועות|one={0} שבוע|two=שבועיים
+unit.short.yard	יארד||{0} יארד
+unit.short.year	שנים|{0}/שנה|{0} שנים|one={0} שנה
+zone	GMT{0}‎|‎+HH:mm;-HH:mm‎|שעון {0}|{1} ({0})
+zone.meta.Afghanistan	|שעון אפגניסטן||||
+zone.meta.Africa_Central	|שעון מרכז אפריקה||||
+zone.meta.Africa_Eastern	|שעון מזרח אפריקה||||
+zone.meta.Africa_Southern	|שעון דרום אפריקה||||
+zone.meta.Africa_Western	|שעון מערב אפריקה||||
+zone.meta.Alaska	שעון אלסקה|שעון אלסקה (חורף)|שעון אלסקה (קיץ)|||
+zone.meta.Almaty	שעון אלמטי|שעון אלמטי (חורף)|שעון אלמטי (קיץ)|||
+zone.meta.Amazon	שעון אמזונס|שעון אמזונס (חורף)|שעון אמזונס (קיץ)|||
+zone.meta.America_Central	שעון מרכז ארה״ב|שעון מרכז ארה״ב (חורף)|שעון מרכז ארה״ב (קיץ)|||
+zone.meta.America_Eastern	שעון החוף המזרחי|שעון החוף המזרחי (חורף)|שעון החוף המזרחי (קיץ)|||
+zone.meta.America_Mountain	שעון אזור ההרים בארה״ב|שעון אזור ההרים בארה״ב (חורף)|שעון אזור ההרים בארה״ב (קיץ)|||
+zone.meta.America_Pacific	שעון מערב ארה״ב|שעון מערב ארה״ב (חורף)|שעון מערב ארה״ב (קיץ)|||
+zone.meta.Anadyr	שעון אנדיר|שעון רגיל אנדיר|שעון קיץ אנדיר|||
+zone.meta.Apia	שעון אפיה|שעון אפיה (חורף)|שעון אפיה (קיץ)|||
+zone.meta.Aqtau	שעון אקטאו|שעון אקטאו (חורף)|שעון אקטאו (קיץ)|||
+zone.meta.Aqtobe	שעון אקטובה|שעון אוקטובה (חורף)|שעון אוקטובה (קיץ)|||
+zone.meta.Arabian	שעון חצי האי ערב|שעון חצי האי ערב (חורף)|שעון חצי האי ערב (קיץ)|||
+zone.meta.Argentina	שעון ארגנטינה|שעון ארגנטינה (חורף)|שעון ארגנטינה (קיץ)|||
+zone.meta.Argentina_Western	שעון מערב ארגנטינה|שעון מערב ארגנטינה (חורף)|שעון מערב ארגנטינה (קיץ)|||
+zone.meta.Armenia	שעון ארמניה|שעון ארמניה (חורף)|שעון ארמניה (קיץ)|||
+zone.meta.Atlantic	שעון האוקיינוס האטלנטי|שעון האוקיינוס האטלנטי (חורף)|שעון האוקיינוס האטלנטי (קיץ)|||
+zone.meta.Australia_Central	שעון מרכז אוסטרליה|שעון מרכז אוסטרליה (חורף)|שעון מרכז אוסטרליה (קיץ)|||
+zone.meta.Australia_CentralWestern	שעון מרכז-מערב אוסטרליה|שעון מרכז-מערב אוסטרליה (חורף)|שעון מרכז-מערב אוסטרליה (קיץ)|||
+zone.meta.Australia_Eastern	שעון מזרח אוסטרליה|שעון מזרח אוסטרליה (חורף)|שעון מזרח אוסטרליה (קיץ)|||
+zone.meta.Australia_Western	שעון מערב אוסטרליה|שעון מערב אוסטרליה (חורף)|שעון מערב אוסטרליה (קיץ)|||
+zone.meta.Azerbaijan	שעון אזרבייג׳ן|שעון אזרבייג׳ן (חורף)|שעון אזרבייג׳ן (קיץ)|||
+zone.meta.Azores	שעון האיים האזוריים|שעון האיים האזוריים (חורף)|שעון האיים האזוריים (קיץ)|||
+zone.meta.Bangladesh	שעון בנגלדש|שעון בנגלדש (חורף)|שעון בנגלדש (קיץ)|||
+zone.meta.Bhutan	|שעון בהוטן||||
+zone.meta.Bolivia	|שעון בוליביה||||
+zone.meta.Brasilia	שעון ברזיליה|שעון ברזיליה (חורף)|שעון ברזיליה (קיץ)|||
+zone.meta.Brunei	|שעון ברוניי דארוסלאם||||
+zone.meta.Cape_Verde	שעון כף ורדה|שעון כף ורדה (חורף)|שעון כף ורדה (קיץ)|||
+zone.meta.Chamorro	|שעון צ׳אמורו||||
+zone.meta.Chatham	שעון צ׳טהאם|שעון צ׳טהאם (חורף)|שעון צ׳טהאם (קיץ)|||
+zone.meta.Chile	שעון צ׳ילה|שעון צ׳ילה (חורף)|שעון צ׳ילה (קיץ)|||
+zone.meta.China	שעון סין|שעון סין (חורף)|שעון סין (קיץ)|||
+zone.meta.Christmas	|שעון האי כריסטמס||||
+zone.meta.Cocos	|שעון איי קוקוס||||
+zone.meta.Colombia	שעון קולומביה|שעון קולומביה (חורף)|שעון קולומביה (קיץ)|||
+zone.meta.Cook	שעון איי קוק|שעון איי קוק (חורף)|שעון איי קוק (מחצית הקיץ)|||
+zone.meta.Cuba	שעון קובה|שעון קובה (חורף)|שעון קובה (קיץ)|||
+zone.meta.Davis	|שעון דיוויס||||
+zone.meta.DumontDUrville	|שעון דומון ד׳אורוויל||||
+zone.meta.East_Timor	|שעון מזרח טימור||||
+zone.meta.Easter	שעון אי הפסחא|שעון אי הפסחא (חורף)|שעון אי הפסחא (קיץ)|||
+zone.meta.Ecuador	|שעון אקוודור||||
+zone.meta.Europe_Central	שעון מרכז אירופה|שעון מרכז אירופה (חורף)|שעון מרכז אירופה (קיץ)|||
+zone.meta.Europe_Eastern	שעון מזרח אירופה|שעון מזרח אירופה (חורף)|שעון מזרח אירופה (קיץ)|||
+zone.meta.Europe_Further_Eastern	|שעון מינסק||||
+zone.meta.Europe_Western	שעון מערב אירופה|שעון מערב אירופה (חורף)|שעון מערב אירופה (קיץ)|||
+zone.meta.Falkland	שעון איי פוקלנד|שעון איי פוקלנד (חורף)|שעון איי פוקלנד (קיץ)|||
+zone.meta.Fiji	שעון פיג׳י|שעון פיג׳י (חורף)|שעון פיג׳י (קיץ)|||
+zone.meta.French_Guiana	|שעון גיאנה הצרפתית||||
+zone.meta.French_Southern	|שעון הארצות הדרומיות והאנטארקטיות של צרפת||||
+zone.meta.GMT	|שעון גריניץ׳‏||||
+zone.meta.Galapagos	|שעון איי גלאפגוס||||
+zone.meta.Gambier	|שעון איי גמבייה||||
+zone.meta.Georgia	שעון גאורגיה|שעון גאורגיה (חורף)|שעון גאורגיה (קיץ)|||
+zone.meta.Gilbert_Islands	|שעון איי גילברט||||
+zone.meta.Greenland_Eastern	שעון מזרח גרינלנד|שעון מזרח גרינלנד (חורף)|שעון מזרח גרינלנד (קיץ)|||
+zone.meta.Greenland_Western	שעון מערב גרינלנד|שעון מערב גרינלנד (חורף)|שעון מערב גרינלנד (קיץ)|||
+zone.meta.Guam	|שעון גואם||||
+zone.meta.Gulf	|שעון מדינות המפרץ||||
+zone.meta.Guyana	|שעון גיאנה||||
+zone.meta.Hawaii	|שעון האיים האלאוטיים הוואי (חורף)||||
+zone.meta.Hawaii_Aleutian	שעון האיים האלאוטיים הוואי|שעון האיים האלאוטיים הוואי (חורף)|שעון האיים האלאוטיים הוואי (קיץ)|||
+zone.meta.Hong_Kong	שעון הונג קונג|שעון הונג קונג (חורף)|שעון הונג קונג (קיץ)|||
+zone.meta.Hovd	שעון חובד|שעון חובד (חורף)|שעון חובד (קיץ)|||
+zone.meta.India	|שעון הודו||||
+zone.meta.Indian_Ocean	|שעון האוקיינוס ההודי||||
+zone.meta.Indochina	|שעון הודו-סין||||
+zone.meta.Indonesia_Central	|שעון מרכז אינדונזיה||||
+zone.meta.Indonesia_Eastern	|שעון מזרח אינדונזיה||||
+zone.meta.Indonesia_Western	|שעון מערב אינדונזיה||||
+zone.meta.Iran	שעון איראן|שעון איראן (חורף)|שעון איראן (קיץ)|||
+zone.meta.Irkutsk	שעון אירקוטסק|שעון אירקוטסק (חורף)|שעון אירקוסטק (קיץ)|||
+zone.meta.Israel	שעון ישראל|שעון ישראל (חורף)|שעון ישראל (קיץ)|||
+zone.meta.Japan	שעון יפן|שעון יפן (חורף)|שעון יפן (קיץ)|||
+zone.meta.Kamchatka	שעון פטרופבלובסק-קמצ׳טסקי|שעון רגיל פטרופבלובסק-קמצ׳טסקי|שעון קיץ פטרופבלובסק-קמצ׳טסקי|||
+zone.meta.Kazakhstan	|שעון קזחסטן||||
+zone.meta.Kazakhstan_Eastern	|שעון מזרח קזחסטן||||
+zone.meta.Kazakhstan_Western	|שעון מערב קזחסטן||||
+zone.meta.Korea	שעון קוריאה|שעון קוריאה (חורף)|שעון קוריאה (קיץ)|||
+zone.meta.Kosrae	|שעון קוסראה||||
+zone.meta.Krasnoyarsk	שעון קרסנויארסק|שעון קרסנויארסק (חורף)|שעון קרסנויארסק (קיץ)|||
+zone.meta.Kyrgystan	|שעון קירגיזסטן||||
+zone.meta.Line_Islands	|שעון איי ליין||||
+zone.meta.Lord_Howe	שעון אי הלורד האו|שעון אי הלורד האו (חורף)|שעון אי הלורד האו (קיץ)|||
+zone.meta.Macau	שעון מקאו|שעון חורף מקאו|שעון קיץ מקאו|||
+zone.meta.Magadan	שעון מגדן|שעון מגדן (חורף)|שעון מגדן (קיץ)|||
+zone.meta.Malaysia	|שעון מלזיה||||
+zone.meta.Maldives	|שעון האיים המלדיביים||||
+zone.meta.Marquesas	|שעון איי מרקיז||||
+zone.meta.Marshall_Islands	|שעון איי מרשל||||
+zone.meta.Mauritius	שעון מאוריציוס|שעון מאוריציוס (חורף)|שעון מאוריציוס (קיץ)|||
+zone.meta.Mawson	|שעון מאוסון||||
+zone.meta.Mexico_Pacific	שעון מערב מקסיקו|שעון מערב מקסיקו (חורף)|שעון מערב מקסיקו (קיץ)|||
+zone.meta.Mongolia	שעון אולאן באטור|שעון אולאן באטור (חורף)|שעון אולאן באטור (קיץ)|||
+zone.meta.Moscow	שעון מוסקבה|שעון מוסקבה (חורף)|שעון מוסקבה (קיץ)|||
+zone.meta.Myanmar	|שעון מיאנמר||||
+zone.meta.Nauru	|שעון נאורו||||
+zone.meta.Nepal	|שעון נפאל||||
+zone.meta.New_Caledonia	שעון קלדוניה החדשה|שעון קלדוניה החדשה (חורף)|שעון קלדוניה החדשה (קיץ)|||
+zone.meta.New_Zealand	שעון ניו זילנד|שעון ניו זילנד (חורף)|שעון ניו זילנד (קיץ)|||
+zone.meta.Newfoundland	שעון ניופאונדלנד|שעון ניופאונדלנד (חורף)|שעון ניופאונדלנד (קיץ)|||
+zone.meta.Niue	|שעון ניואה||||
+zone.meta.Norfolk	שעון האי נורפוק|שעון האי נורפוק (חורף)|שעון האי נורפוק (קיץ)|||
+zone.meta.Noronha	שעון פרננדו די נורוניה|שעון פרננדו די נורוניה (חורף)|שעון פרננדו די נורוניה (קיץ)|||
+zone.meta.North_Mariana	|שעון איי מריאנה הצפוניים||||
+zone.meta.Novosibirsk	שעון נובוסיבירסק|שעון נובוסיבירסק (חורף)|שעון נובוסיבירסק (קיץ)|||
+zone.meta.Omsk	שעון אומסק|שעון אומסק (חורף)|שעון אומסק (קיץ)|||
+zone.meta.Pakistan	שעון פקיסטן|שעון פקיסטן (חורף)|שעון פקיסטן (קיץ)|||
+zone.meta.Palau	|שעון פלאו||||
+zone.meta.Papua_New_Guinea	|שעון פפואה גיניאה החדשה||||
+zone.meta.Paraguay	שעון פרגוואי|שעון פרגוואי (חורף)|שעון פרגוואי (קיץ)|||
+zone.meta.Peru	שעון פרו|שעון פרו (חורף)|שעון פרו (קיץ)|||
+zone.meta.Philippines	שעון הפיליפינים|שעון הפיליפינים (חורף)|שעון הפיליפינים (קיץ)|||
+zone.meta.Phoenix_Islands	|שעון איי פיניקס||||
+zone.meta.Pierre_Miquelon	שעון סנט פייר ומיקלון|שעון סנט פייר ומיקלון (חורף)|שעון סנט פייר ומיקלון (קיץ)|||
+zone.meta.Pitcairn	|שעון פיטקרן||||
+zone.meta.Ponape	|שעון פונאפי||||
+zone.meta.Pyongyang	|שעון פיונגיאנג||||
+zone.meta.Qyzylorda	שעון קיזילורדה|שעון קיזילורדה (חורף)|שעון קיזילורדה (קיץ)|||
+zone.meta.Reunion	|שעון ראוניון||||
+zone.meta.Rothera	|שעון רות׳רה||||
+zone.meta.Sakhalin	שעון סחלין|שעון סחלין (חורף)|שעון סחלין (קיץ)|||
+zone.meta.Samara	שעון סמרה|שעון רגיל סמרה|שעון קיץ סמרה|||
+zone.meta.Samoa	שעון סמואה|שעון סמואה (חורף)|שעון סמואה (קיץ)|||
+zone.meta.Seychelles	|שעון איי סיישל||||
+zone.meta.Singapore	|שעון סינגפור||||
+zone.meta.Solomon	|שעון איי שלמה||||
+zone.meta.South_Georgia	|שעון דרום ג׳ורג׳יה||||
+zone.meta.Suriname	|שעון סורינאם||||
+zone.meta.Syowa	|שעון סייווה||||
+zone.meta.Tahiti	|שעון טהיטי||||
+zone.meta.Taipei	שעון טאיפיי|שעון טאיפיי (חורף)|שעון טאיפיי (קיץ)|||
+zone.meta.Tajikistan	|שעון טג׳יקיסטן||||
+zone.meta.Tokelau	|שעון טוקלאו||||
+zone.meta.Tonga	שעון טונגה|שעון טונגה (חורף)|שעון טונגה (קיץ)|||
+zone.meta.Truk	|שעון צ׳וק||||
+zone.meta.Turkmenistan	שעון טורקמניסטן|שעון טורקמניסטן (חורף)|שעון טורקמניסטן (קיץ)|||
+zone.meta.Tuvalu	|שעון טובאלו||||
+zone.meta.Uruguay	שעון אורוגוואי|שעון אורוגוואי (חורף)|שעון אורוגוואי (קיץ)|||
+zone.meta.Uzbekistan	שעון אוזבקיסטן|שעון אוזבקיסטן (חורף)|שעון אוזבקיסטן (קיץ)|||
+zone.meta.Vanuatu	שעון ונואטו|שעון ונואטו (חורף)|שעון ונואטו (קיץ)|||
+zone.meta.Venezuela	|שעון ונצואלה||||
+zone.meta.Vladivostok	שעון ולדיווסטוק|שעון ולדיווסטוק (חורף)|שעון ולדיווסטוק (קיץ)|||
+zone.meta.Volgograd	שעון וולגוגרד|שעון וולגוגרד (חורף)|שעון וולגוגרד (קיץ)|||
+zone.meta.Vostok	|שעון ווסטוק||||
+zone.meta.Wake	|שעון האי וייק||||
+zone.meta.Wallis	|שעון וואליס ופוטונה||||
+zone.meta.Yakutsk	שעון יקוטסק|שעון יקוטסק (חורף)|שעון יקוטסק (קיץ)|||
+zone.meta.Yekaterinburg	שעון יקטרינבורג|שעון יקטרינבורג (חורף)|שעון יקטרינבורג (קיץ)|||
+zone.meta.Yukon	|שעון יוקון||||
+zone.name.Africa/Abidjan	אביג׳אן||||||
+zone.name.Africa/Accra	אקרה||||||
+zone.name.Africa/Addis_Ababa	אדיס אבבה||||||
+zone.name.Africa/Algiers	אלג׳יר||||||
+zone.name.Africa/Asmara	אסמרה||||||
+zone.name.Africa/Bamako	במאקו||||||
+zone.name.Africa/Bangui	בנגואי||||||
+zone.name.Africa/Banjul	בנג׳ול||||||
+zone.name.Africa/Bissau	ביסאו||||||
+zone.name.Africa/Blantyre	בלנטיר||||||
+zone.name.Africa/Brazzaville	ברזוויל||||||
+zone.name.Africa/Bujumbura	בוג׳ומבורה||||||
+zone.name.Africa/Cairo	קהיר||||||
+zone.name.Africa/Casablanca	קזבלנקה||||||
+zone.name.Africa/Ceuta	סאוטה||||||
+zone.name.Africa/Conakry	קונאקרי||||||
+zone.name.Africa/Dakar	דקאר||||||
+zone.name.Africa/Dar_es_Salaam	דאר א-סלאם||||||
+zone.name.Africa/Djibouti	ג׳יבוטי||||||
+zone.name.Africa/Douala	דואלה||||||
+zone.name.Africa/El_Aaiun	אל עיון||||||
+zone.name.Africa/Freetown	פריטאון||||||
+zone.name.Africa/Gaborone	גבורונה||||||
+zone.name.Africa/Harare	הרארה||||||
+zone.name.Africa/Johannesburg	יוהנסבורג||||||
+zone.name.Africa/Juba	ג׳ובה||||||
+zone.name.Africa/Kampala	קמפאלה||||||
+zone.name.Africa/Khartoum	חרטום||||||
+zone.name.Africa/Kigali	קיגלי||||||
+zone.name.Africa/Kinshasa	קינשסה||||||
+zone.name.Africa/Lagos	לאגוס||||||
+zone.name.Africa/Libreville	ליברוויל||||||
+zone.name.Africa/Lome	לומה||||||
+zone.name.Africa/Luanda	לואנדה||||||
+zone.name.Africa/Lubumbashi	לובומבאשי||||||
+zone.name.Africa/Lusaka	לוסקה||||||
+zone.name.Africa/Malabo	מלבו||||||
+zone.name.Africa/Maputo	מאפוטו||||||
+zone.name.Africa/Maseru	מסרו||||||
+zone.name.Africa/Mbabane	מבבנה||||||
+zone.name.Africa/Mogadishu	מוגדישו||||||
+zone.name.Africa/Monrovia	מונרוביה||||||
+zone.name.Africa/Nairobi	ניירובי||||||
+zone.name.Africa/Ndjamena	נג׳מנה||||||
+zone.name.Africa/Niamey	ניאמיי||||||
+zone.name.Africa/Nouakchott	נואקצ׳וט||||||
+zone.name.Africa/Ouagadougou	וואגאדוגו||||||
+zone.name.Africa/Porto-Novo	פורטו נובו||||||
+zone.name.Africa/Sao_Tome	סאו טומה||||||
+zone.name.Africa/Tripoli	טריפולי||||||
+zone.name.Africa/Tunis	תוניס||||||
+zone.name.Africa/Windhoek	וינדהוק||||||
+zone.name.America/Adak	אדאק||||||
+zone.name.America/Anchorage	אנקורג׳||||||
+zone.name.America/Anguilla	אנגווילה||||||
+zone.name.America/Antigua	אנטיגואה||||||
+zone.name.America/Araguaina	אראגואינה||||||
+zone.name.America/Argentina/Buenos_Aires	בואנוס איירס||||||
+zone.name.America/Argentina/Catamarca	קטמרקה||||||
+zone.name.America/Argentina/Cordoba	קורדובה||||||
+zone.name.America/Argentina/Jujuy	חוחוי||||||
+zone.name.America/Argentina/La_Rioja	לה ריוחה||||||
+zone.name.America/Argentina/Mendoza	מנדוזה||||||
+zone.name.America/Argentina/Rio_Gallegos	ריו גאייגוס||||||
+zone.name.America/Argentina/Salta	סלטה||||||
+zone.name.America/Argentina/San_Juan	סן חואן||||||
+zone.name.America/Argentina/San_Luis	סן לואיס||||||
+zone.name.America/Argentina/Tucuman	טוקומן||||||
+zone.name.America/Argentina/Ushuaia	אושוואיה||||||
+zone.name.America/Aruba	ארובה||||||
+zone.name.America/Asuncion	אסונסיון||||||
+zone.name.America/Atikokan	אטיקוקן||||||
+zone.name.America/Bahia	באהיה||||||
+zone.name.America/Bahia_Banderas	באהיה בנדרס||||||
+zone.name.America/Barbados	ברבדוס||||||
+zone.name.America/Belem	בלם||||||
+zone.name.America/Belize	בליז||||||
+zone.name.America/Blanc-Sablon	בלאן-סבלון||||||
+zone.name.America/Boa_Vista	בואה ויסטה||||||
+zone.name.America/Bogota	בוגוטה||||||
+zone.name.America/Boise	בויסי||||||
+zone.name.America/Cambridge_Bay	קיימברידג׳ ביי||||||
+zone.name.America/Campo_Grande	קמפו גרנדה||||||
+zone.name.America/Cancun	קנקון||||||
+zone.name.America/Caracas	קראקס||||||
+zone.name.America/Cayenne	קאיין||||||
+zone.name.America/Cayman	קיימן||||||
+zone.name.America/Chicago	שיקגו||||||
+zone.name.America/Chihuahua	צ׳יוואווה||||||
+zone.name.America/Ciudad_Juarez	סיודד חוארס||||||
+zone.name.America/Costa_Rica	קוסטה ריקה||||||
+zone.name.America/Coyhaique	קויאיקה||||||
+zone.name.America/Creston	קרסטון||||||
+zone.name.America/Cuiaba	קויאבה||||||
+zone.name.America/Curacao	קוראסאו||||||
+zone.name.America/Danmarkshavn	דנמרקסהוון||||||
+zone.name.America/Dawson	דוסון||||||
+zone.name.America/Dawson_Creek	דוסון קריק||||||
+zone.name.America/Denver	דנוור||||||
+zone.name.America/Detroit	דטרויט||||||
+zone.name.America/Dominica	דומיניקה||||||
+zone.name.America/Edmonton	אדמונטון||||||
+zone.name.America/Eirunepe	אירונפי||||||
+zone.name.America/El_Salvador	אל סלבדור||||||
+zone.name.America/Fort_Nelson	פורט נלסון||||||
+zone.name.America/Fortaleza	פורטאלזה||||||
+zone.name.America/Glace_Bay	גלייס ביי||||||
+zone.name.America/Goose_Bay	גוס ביי||||||
+zone.name.America/Grand_Turk	גרנד טורק||||||
+zone.name.America/Grenada	גרנדה||||||
+zone.name.America/Guadeloupe	גואדלופ||||||
+zone.name.America/Guatemala	גואטמלה||||||
+zone.name.America/Guayaquil	גואיאקיל||||||
+zone.name.America/Guyana	גיאנה||||||
+zone.name.America/Halifax	הליפקס||||||
+zone.name.America/Havana	הוואנה||||||
+zone.name.America/Hermosillo	הרמוסיו||||||
+zone.name.America/Indiana/Indianapolis	אינדיאנפוליס||||||
+zone.name.America/Indiana/Knox	נוקס, אינדיאנה||||||
+zone.name.America/Indiana/Marengo	מרנגו, אינדיאנה||||||
+zone.name.America/Indiana/Petersburg	פיטרסבורג, אינדיאנה||||||
+zone.name.America/Indiana/Tell_City	טל סיטי, אינדיאנה||||||
+zone.name.America/Indiana/Vevay	ויוואיי, אינדיאנה||||||
+zone.name.America/Indiana/Vincennes	וינסנס, אינדיאנה||||||
+zone.name.America/Indiana/Winamac	וינמאק, אינדיאנה||||||
+zone.name.America/Inuvik	אינוויק||||||
+zone.name.America/Iqaluit	איקלואיט||||||
+zone.name.America/Jamaica	ג׳מייקה||||||
+zone.name.America/Juneau	ג׳ונו||||||
+zone.name.America/Kentucky/Louisville	לואיוויל||||||
+zone.name.America/Kentucky/Monticello	מונטיצ׳לו, קנטאקי||||||
+zone.name.America/Kralendijk	קרלנדייק||||||
+zone.name.America/La_Paz	לה פאס||||||
+zone.name.America/Lima	לימה||||||
+zone.name.America/Los_Angeles	לוס אנג׳לס||||||
+zone.name.America/Lower_Princes	לואוור פרינסס קוורטר||||||
+zone.name.America/Maceio	מסייאו||||||
+zone.name.America/Managua	מנגואה||||||
+zone.name.America/Manaus	מנאוס||||||
+zone.name.America/Marigot	מריגו||||||
+zone.name.America/Martinique	מרטיניק||||||
+zone.name.America/Matamoros	מטמורוס||||||
+zone.name.America/Mazatlan	מזטלן||||||
+zone.name.America/Menominee	מנומיני||||||
+zone.name.America/Merida	מרידה||||||
+zone.name.America/Metlakatla	מטלקטלה||||||
+zone.name.America/Mexico_City	מקסיקו סיטי||||||
+zone.name.America/Miquelon	מיקלון||||||
+zone.name.America/Moncton	מונקטון||||||
+zone.name.America/Monterrey	מונטריי||||||
+zone.name.America/Montevideo	מונטווידאו||||||
+zone.name.America/Montserrat	מונסראט||||||
+zone.name.America/Nassau	נסאו||||||
+zone.name.America/New_York	ניו יורק||||||
+zone.name.America/Nome	נום||||||
+zone.name.America/Noronha	נורוניה||||||
+zone.name.America/North_Dakota/Beulah	ביולה, דקוטה הצפונית||||||
+zone.name.America/North_Dakota/Center	סנטר, דקוטה הצפונית||||||
+zone.name.America/North_Dakota/New_Salem	ניו סיילם, דקוטה הצפונית||||||
+zone.name.America/Nuuk	נואוק||||||
+zone.name.America/Ojinaga	אוג׳ינאגה||||||
+zone.name.America/Panama	פנמה||||||
+zone.name.America/Paramaribo	פרמריבו||||||
+zone.name.America/Phoenix	פיניקס||||||
+zone.name.America/Port-au-Prince	פורט או פראנס||||||
+zone.name.America/Port_of_Spain	פורט אוף ספיין||||||
+zone.name.America/Porto_Velho	פורטו וליו||||||
+zone.name.America/Puerto_Rico	פוארטו ריקו||||||
+zone.name.America/Punta_Arenas	פונטה ארנס||||||
+zone.name.America/Rankin_Inlet	רנקין אינלט||||||
+zone.name.America/Recife	רסיפה||||||
+zone.name.America/Regina	רג׳ינה||||||
+zone.name.America/Resolute	רזולוט||||||
+zone.name.America/Rio_Branco	ריו ברנקו||||||
+zone.name.America/Santarem	סנטרם||||||
+zone.name.America/Santiago	סנטיאגו||||||
+zone.name.America/Santo_Domingo	סנטו דומינגו||||||
+zone.name.America/Sao_Paulo	סאו פאולו||||||
+zone.name.America/Scoresbysund	סקורסביסונד||||||
+zone.name.America/Sitka	סיטקה||||||
+zone.name.America/St_Barthelemy	סנט ברתלמי||||||
+zone.name.America/St_Johns	סנט ג׳ונס||||||
+zone.name.America/St_Kitts	סנט קיטס||||||
+zone.name.America/St_Lucia	סנט לוסיה||||||
+zone.name.America/St_Thomas	סנט תומאס||||||
+zone.name.America/St_Vincent	סנט וינסנט||||||
+zone.name.America/Swift_Current	סוויפט קרנט||||||
+zone.name.America/Tegucigalpa	טגוסיגלפה||||||
+zone.name.America/Thule	תולה||||||
+zone.name.America/Tijuana	טיחואנה||||||
+zone.name.America/Toronto	טורונטו||||||
+zone.name.America/Tortola	טורטולה||||||
+zone.name.America/Vancouver	ונקובר||||||
+zone.name.America/Whitehorse	ווייטהורס||||||
+zone.name.America/Winnipeg	וויניפג||||||
+zone.name.America/Yakutat	יקוטאט||||||
+zone.name.Antarctica/Casey	קייסי||||||
+zone.name.Antarctica/Davis	דיוויס||||||
+zone.name.Antarctica/DumontDUrville	דומון ד׳אורוויל||||||
+zone.name.Antarctica/Macquarie	מקווארי||||||
+zone.name.Antarctica/Mawson	מוסון||||||
+zone.name.Antarctica/McMurdo	מק-מרדו||||||
+zone.name.Antarctica/Palmer	פאלמר||||||
+zone.name.Antarctica/Rothera	רות׳רה||||||
+zone.name.Antarctica/Syowa	סייווה||||||
+zone.name.Antarctica/Troll	טרול||||||
+zone.name.Antarctica/Vostok	ווסטוק||||||
+zone.name.Arctic/Longyearbyen	לונגיירבין||||||
+zone.name.Asia/Aden	עדן||||||
+zone.name.Asia/Almaty	אלמאטי||||||
+zone.name.Asia/Amman	עמאן||||||
+zone.name.Asia/Anadyr	אנדיר||||||
+zone.name.Asia/Aqtau	אקטאו||||||
+zone.name.Asia/Aqtobe	אקטובה||||||
+zone.name.Asia/Ashgabat	אשגבט||||||
+zone.name.Asia/Atyrau	אטיראו||||||
+zone.name.Asia/Baghdad	בגדד||||||
+zone.name.Asia/Bahrain	בחריין||||||
+zone.name.Asia/Baku	באקו||||||
+zone.name.Asia/Bangkok	בנגקוק||||||
+zone.name.Asia/Barnaul	ברנאול||||||
+zone.name.Asia/Beirut	ביירות||||||
+zone.name.Asia/Bishkek	בישקק||||||
+zone.name.Asia/Brunei	ברוניי||||||
+zone.name.Asia/Chita	צ׳יטה||||||
+zone.name.Asia/Colombo	קולומבו||||||
+zone.name.Asia/Damascus	דמשק||||||
+zone.name.Asia/Dhaka	דאקה||||||
+zone.name.Asia/Dili	דילי||||||
+zone.name.Asia/Dubai	דובאי||||||
+zone.name.Asia/Dushanbe	דושנבה||||||
+zone.name.Asia/Famagusta	פמגוסטה||||||
+zone.name.Asia/Gaza	עזה||||||
+zone.name.Asia/Hebron	חברון||||||
+zone.name.Asia/Ho_Chi_Minh	הו צ׳י מין סיטי||||||
+zone.name.Asia/Hong_Kong	הונג קונג||||||
+zone.name.Asia/Hovd	חובד||||||
+zone.name.Asia/Irkutsk	אירקוטסק||||||
+zone.name.Asia/Jakarta	ג׳קרטה||||||
+zone.name.Asia/Jayapura	ג׳איאפורה||||||
+zone.name.Asia/Jerusalem	ירושלים||||||
+zone.name.Asia/Kabul	קאבול||||||
+zone.name.Asia/Kamchatka	קמצ׳טקה||||||
+zone.name.Asia/Karachi	קראצ׳י||||||
+zone.name.Asia/Kathmandu	קטמנדו||||||
+zone.name.Asia/Khandyga	חנדיגה||||||
+zone.name.Asia/Kolkata	קולקטה||||||
+zone.name.Asia/Krasnoyarsk	קרסנויארסק||||||
+zone.name.Asia/Kuala_Lumpur	קואלה לומפור||||||
+zone.name.Asia/Kuching	קוצ׳ינג||||||
+zone.name.Asia/Kuwait	כווית||||||
+zone.name.Asia/Macau	מקאו||||||
+zone.name.Asia/Magadan	מגדן||||||
+zone.name.Asia/Makassar	מאקאסאר||||||
+zone.name.Asia/Manila	מנילה||||||
+zone.name.Asia/Muscat	מוסקט||||||
+zone.name.Asia/Nicosia	ניקוסיה||||||
+zone.name.Asia/Novokuznetsk	נובוקוזנטסק||||||
+zone.name.Asia/Novosibirsk	נובוסיבירסק||||||
+zone.name.Asia/Omsk	אומסק||||||
+zone.name.Asia/Oral	אורל||||||
+zone.name.Asia/Phnom_Penh	פנום פן||||||
+zone.name.Asia/Pontianak	פונטיאנק||||||
+zone.name.Asia/Pyongyang	פיונגיאנג||||||
+zone.name.Asia/Qatar	קטאר||||||
+zone.name.Asia/Qostanay	קוסטנאי||||||
+zone.name.Asia/Qyzylorda	קיזילורדה||||||
+zone.name.Asia/Riyadh	ריאד||||||
+zone.name.Asia/Sakhalin	סחלין||||||
+zone.name.Asia/Samarkand	סמרקנד||||||
+zone.name.Asia/Seoul	סיאול||||||
+zone.name.Asia/Shanghai	שנחאי||||||
+zone.name.Asia/Singapore	סינגפור||||||
+zone.name.Asia/Srednekolymsk	סרדנייקולימסק||||||
+zone.name.Asia/Taipei	טאיפיי||||||
+zone.name.Asia/Tashkent	טשקנט||||||
+zone.name.Asia/Tbilisi	טביליסי||||||
+zone.name.Asia/Tehran	טהרן||||||
+zone.name.Asia/Thimphu	טהימפהו||||||
+zone.name.Asia/Tokyo	טוקיו||||||
+zone.name.Asia/Tomsk	טומסק||||||
+zone.name.Asia/Ulaanbaatar	אולאן באטור||||||
+zone.name.Asia/Urumqi	אורומקי||||||
+zone.name.Asia/Ust-Nera	אוסט-נרה||||||
+zone.name.Asia/Vientiane	ויינטיאן||||||
+zone.name.Asia/Vladivostok	ולדיווסטוק||||||
+zone.name.Asia/Yakutsk	יקוטסק||||||
+zone.name.Asia/Yangon	רנגון||||||
+zone.name.Asia/Yekaterinburg	יקטרינבורג||||||
+zone.name.Asia/Yerevan	ירוואן||||||
+zone.name.Atlantic/Azores	האיים האזוריים||||||
+zone.name.Atlantic/Bermuda	ברמודה||||||
+zone.name.Atlantic/Canary	האיים הקנריים||||||
+zone.name.Atlantic/Cape_Verde	כף ורדה||||||
+zone.name.Atlantic/Faroe	פארו||||||
+zone.name.Atlantic/Madeira	מדיירה||||||
+zone.name.Atlantic/Reykjavik	רייקיאוויק||||||
+zone.name.Atlantic/South_Georgia	דרום ג׳ורג׳יה||||||
+zone.name.Atlantic/St_Helena	סנט הלנה||||||
+zone.name.Atlantic/Stanley	סטנלי||||||
+zone.name.Australia/Adelaide	אדלייד||||||
+zone.name.Australia/Brisbane	בריסביין||||||
+zone.name.Australia/Broken_Hill	ברוקן היל||||||
+zone.name.Australia/Darwin	דרווין||||||
+zone.name.Australia/Eucla	יוקלה||||||
+zone.name.Australia/Hobart	הוברט||||||
+zone.name.Australia/Lindeman	לינדמן||||||
+zone.name.Australia/Lord_Howe	אי הלורד האו||||||
+zone.name.Australia/Melbourne	מלבורן||||||
+zone.name.Australia/Perth	פרת׳||||||
+zone.name.Australia/Sydney	סידני||||||
+zone.name.Europe/Amsterdam	אמסטרדם||||||
+zone.name.Europe/Andorra	אנדורה||||||
+zone.name.Europe/Astrakhan	אסטרחן||||||
+zone.name.Europe/Athens	אתונה||||||
+zone.name.Europe/Belgrade	בלגרד||||||
+zone.name.Europe/Berlin	ברלין||||||
+zone.name.Europe/Bratislava	ברטיסלבה||||||
+zone.name.Europe/Brussels	בריסל||||||
+zone.name.Europe/Bucharest	בוקרשט||||||
+zone.name.Europe/Budapest	בודפשט||||||
+zone.name.Europe/Busingen	ביזינגן||||||
+zone.name.Europe/Chisinau	קישינב||||||
+zone.name.Europe/Copenhagen	קופנהגן||||||
+zone.name.Europe/Dublin	דבלין|||שעון קיץ אירלנד|||
+zone.name.Europe/Gibraltar	גיברלטר||||||
+zone.name.Europe/Guernsey	גרנזי||||||
+zone.name.Europe/Helsinki	הלסינקי||||||
+zone.name.Europe/Isle_of_Man	האי מאן||||||
+zone.name.Europe/Istanbul	איסטנבול||||||
+zone.name.Europe/Jersey	ג׳רזי||||||
+zone.name.Europe/Kaliningrad	קלינינגרד||||||
+zone.name.Europe/Kirov	קירוב||||||
+zone.name.Europe/Kyiv	קייב||||||
+zone.name.Europe/Lisbon	ליסבון||||||
+zone.name.Europe/Ljubljana	לובליאנה||||||
+zone.name.Europe/London	לונדון|||שעון קיץ בריטניה|||
+zone.name.Europe/Luxembourg	לוקסמבורג||||||
+zone.name.Europe/Madrid	מדריד||||||
+zone.name.Europe/Malta	מלטה||||||
+zone.name.Europe/Mariehamn	מרייהאמן||||||
+zone.name.Europe/Minsk	מינסק||||||
+zone.name.Europe/Monaco	מונקו||||||
+zone.name.Europe/Moscow	מוסקבה||||||
+zone.name.Europe/Oslo	אוסלו||||||
+zone.name.Europe/Paris	פריז||||||
+zone.name.Europe/Podgorica	פודגוריצה||||||
+zone.name.Europe/Prague	פראג||||||
+zone.name.Europe/Riga	ריגה||||||
+zone.name.Europe/Rome	רומא||||||
+zone.name.Europe/Samara	סמרה||||||
+zone.name.Europe/San_Marino	סן מרינו||||||
+zone.name.Europe/Sarajevo	סרייבו||||||
+zone.name.Europe/Saratov	סראטוב||||||
+zone.name.Europe/Simferopol	סימפרופול||||||
+zone.name.Europe/Skopje	סקופיה||||||
+zone.name.Europe/Sofia	סופיה||||||
+zone.name.Europe/Stockholm	שטוקהולם||||||
+zone.name.Europe/Tallinn	טאלין||||||
+zone.name.Europe/Tirane	טירנה||||||
+zone.name.Europe/Ulyanovsk	אוליאנובסק||||||
+zone.name.Europe/Vaduz	ואדוץ||||||
+zone.name.Europe/Vatican	הוותיקן||||||
+zone.name.Europe/Vienna	וינה||||||
+zone.name.Europe/Vilnius	וילנה||||||
+zone.name.Europe/Volgograd	וולגוגרד||||||
+zone.name.Europe/Warsaw	ורשה||||||
+zone.name.Europe/Zagreb	זאגרב||||||
+zone.name.Europe/Zurich	ציריך||||||
+zone.name.Indian/Antananarivo	אנטננריבו||||||
+zone.name.Indian/Chagos	צ׳אגוס||||||
+zone.name.Indian/Christmas	האי כריסטמס||||||
+zone.name.Indian/Cocos	קוקוס||||||
+zone.name.Indian/Comoro	קומורו||||||
+zone.name.Indian/Kerguelen	קרגוולן||||||
+zone.name.Indian/Mahe	מהא||||||
+zone.name.Indian/Maldives	האיים המלדיביים||||||
+zone.name.Indian/Mauritius	מאוריציוס||||||
+zone.name.Indian/Mayotte	מאיוט||||||
+zone.name.Indian/Reunion	ראוניון||||||
+zone.name.Pacific/Apia	אפיה||||||
+zone.name.Pacific/Auckland	אוקלנד||||||
+zone.name.Pacific/Bougainville	בוגנוויל||||||
+zone.name.Pacific/Chatham	צ׳אטהאם||||||
+zone.name.Pacific/Chuuk	צ׳וק||||||
+zone.name.Pacific/Easter	אי הפסחא||||||
+zone.name.Pacific/Efate	אפטה||||||
+zone.name.Pacific/Fakaofo	פקאופו||||||
+zone.name.Pacific/Fiji	פיג׳י||||||
+zone.name.Pacific/Funafuti	פונפוטי||||||
+zone.name.Pacific/Galapagos	גלפאגוס||||||
+zone.name.Pacific/Gambier	איי גמבייה||||||
+zone.name.Pacific/Guadalcanal	גוודלקנאל||||||
+zone.name.Pacific/Guam	גואם||||||
+zone.name.Pacific/Honolulu	הונולולו||||||
+zone.name.Pacific/Kanton	קנטון||||||
+zone.name.Pacific/Kiritimati	קיריטימאטי||||||
+zone.name.Pacific/Kosrae	קוסרה||||||
+zone.name.Pacific/Kwajalein	קוואג׳ליין||||||
+zone.name.Pacific/Majuro	מאג׳ורו||||||
+zone.name.Pacific/Marquesas	איי מרקיז||||||
+zone.name.Pacific/Midway	מידוויי||||||
+zone.name.Pacific/Nauru	נאורו||||||
+zone.name.Pacific/Niue	ניואה||||||
+zone.name.Pacific/Norfolk	נורפוק||||||
+zone.name.Pacific/Noumea	נומאה||||||
+zone.name.Pacific/Pago_Pago	פאגו פאגו||||||
+zone.name.Pacific/Palau	פלאו||||||
+zone.name.Pacific/Pitcairn	פיטקרן||||||
+zone.name.Pacific/Pohnpei	פונפיי||||||
+zone.name.Pacific/Port_Moresby	פורט מורסבי||||||
+zone.name.Pacific/Rarotonga	רארוטונגה||||||
+zone.name.Pacific/Saipan	סאיפאן||||||
+zone.name.Pacific/Tahiti	טהיטי||||||
+zone.name.Pacific/Tarawa	טאראווה||||||
+zone.name.Pacific/Tongatapu	טונגטאפו||||||
+zone.name.Pacific/Wake	וייק||||||
+zone.name.Pacific/Wallis	ווליס||||||
+zone.name.UTC	||זמן אוניברסלי מתואם|||UTC|

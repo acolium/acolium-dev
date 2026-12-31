@@ -5,10 +5,19 @@ edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[features]
+default = ["quickjs"]
+# Runs script with QuickJS-NG.
+quickjs = ["dep:rquickjs"]
+# Runs script with acro-ecma instead, also where `quickjs` is on. To leave QuickJS-NG out of the
+# build, turn off the default features too.
+acro-engine = ["dep:acro-ecma"]
+
 [dependencies]
 acro-dom = { path = "../acro-dom" }
+acro-ecma = { path = "../acro-ecma", optional = true }
 acro-foundation = { path = "../acro-foundation" }
-rquickjs = { path = "../../vendor/rquickjs", default-features = false, features = ["std"] }
+rquickjs = { path = "../../vendor/rquickjs", default-features = false, features = ["std"], optional = true }
 
 [[bench]]
 name = "evaluation"

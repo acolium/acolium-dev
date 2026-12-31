@@ -1,0 +1,1 @@
+function run(){let s=0;for(let i=0;i<20000;i++){const t='Hello, World '+i;s+=t.toUpperCase().length+t.indexOf('World')+t.slice(3,8).length+t.split(', ').length+t.trim().length+t.padStart(30).length+(t.startsWith('Hell')?1:0);}return s;}run()

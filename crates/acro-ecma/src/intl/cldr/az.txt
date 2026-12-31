@@ -1,0 +1,3598 @@
+=az
+compact.currency.latn.03	0K ¤
+compact.currency.latn.04	00K ¤
+compact.currency.latn.05	000K ¤
+compact.currency.latn.06	0 mln ¤
+compact.currency.latn.07	00 mln ¤
+compact.currency.latn.08	000 mln ¤
+compact.currency.latn.09	0 mlrd ¤
+compact.currency.latn.10	00 mlrd ¤
+compact.currency.latn.11	000 mlrd ¤
+compact.currency.latn.12	0 trln ¤
+compact.currency.latn.13	00 trln ¤
+compact.currency.latn.14	000 trln ¤
+compact.long.latn.03	0 min
+compact.long.latn.04	00 min
+compact.long.latn.05	000 min
+compact.long.latn.06	0 milyon
+compact.long.latn.07	00 milyon
+compact.long.latn.08	000 milyon
+compact.long.latn.09	0 milyard
+compact.long.latn.10	00 milyard
+compact.long.latn.11	000 milyard
+compact.long.latn.12	0 trilyon
+compact.long.latn.13	00 trilyon
+compact.long.latn.14	000 trilyon
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0 mln
+compact.short.latn.07	00 mln
+compact.short.latn.08	000 mln
+compact.short.latn.09	0 mlrd
+compact.short.latn.10	00 mlrd
+compact.short.latn.11	000 mlrd
+compact.short.latn.12	0 trln
+compact.short.latn.13	00 trln
+compact.short.latn.14	000 trln
+currency-name.latn	{0} {1}
+currency.AED	Birləşmiş Ərəb Əmirlikləri Dirhəmi|||BƏƏ dirhəmi
+currency.AFN	Əfqanıstan Əfqanisi||؋|Əfqanıstan əfqanisi
+currency.ALL	Albaniya Leki|||Albaniya leki
+currency.AMD	Ermənistan Dramı||֏|Ermənistan dramı
+currency.AOA	Anqola Kvanzası||Kz|Anqola kvanzası
+currency.ARS	Argentina Pesosu||$|Argentina pesosu
+currency.AUD	Avstraliya Dolları|A$|$|Avstraliya dolları
+currency.AWG	Aruba Florini|||Aruba florini
+currency.AZN	Azərbaycan Manatı|₼||Azərbaycan manatı
+currency.BAM	Bosniya-Herseqovina Markası||KM|Bosniya-Herseqovina markası
+currency.BBD	Barbados Dolları||$|Barbados dolları
+currency.BDT	Banqladeş Takası||৳|Banqladeş takası
+currency.BHD	Bəhreyn Dinarı|||Bəhreyn dinarı
+currency.BIF	Burundi Frankı|||Burundi frankı
+currency.BMD	Bermuda Dolları||$|Bermuda dolları
+currency.BND	Bruney Dolları||$|Bruney dolları
+currency.BOB	Boliviya Bolivianosu||Bs|Boliviya bolivianosu
+currency.BRL	Braziliya Realı|R$||Braziliya realı
+currency.BSD	Baham Dolları||$|Baham dolları
+currency.BTN	Butan Nqultrumu|||Butan nqultrumu
+currency.BWP	Botsvana Pulası||P|Botsvana pulası
+currency.BYN	Belarus Rublu||р.|Belarus rublu
+currency.BZD	Beliz Dolları||$|Beliz dolları
+currency.CAD	Kanada Dolları|CA$|$|Kanada dolları
+currency.CDF	Konqo Frankı|||Konqo frankı
+currency.CHF	İsveçrə Frankı|||İsveçrə frankı
+currency.CLP	Çili Pesosu||$|Çili pesosu
+currency.CNY	Çin Yuanı|CN¥|¥|Çin yuanı
+currency.COP	Kolumbiya Pesosu||$|Kolombiya pesosu
+currency.CRC	Kosta Rika Kolonu||₡|Kosta Rika kolonu
+currency.CUP	Kuba Pesosu||$|Kuba pesosu
+currency.CVE	Kape Verde Eskudosu|||Kape Verde eskudosu
+currency.CZK	Çexiya Korunası||Kč|Çexiya korunası
+currency.DJF	Cibuti Frankı|||Cibuti frankı
+currency.DKK	Danimarka Kronu||kr|Danimarka kronu
+currency.DOP	Dominika Pesosu||$|Dominika pesosu
+currency.DZD	Əlcəzair Dinarı|||Əlcəzair dinarı
+currency.EGP	Misir Funtu||E£|Misir funtu
+currency.ERN	Eritreya Nakfası|||Eritreya nakfası
+currency.ETB	Efiopiya Bırrı|||Efiopiya bırrı
+currency.EUR	Avro|€|
+currency.FJD	Fici Dolları||$|Fici dolları
+currency.FKP	Folklend Adaları Funtu||£|Folklend Adaları funtu
+currency.GBP	Britaniya Funtu|£||Britaniya funtu
+currency.GEL	Gürcüstan Larisi||₾|Gürcüstan larisi
+currency.GHS	Qana Sedisi||GH₵|Qana sedisi
+currency.GIP	Cəbəli-Tariq Funtu||£|Cəbəli-Tariq funtu
+currency.GMD	Qambiya Dalasisi|||Qambiya dalasisi
+currency.GNF	Qvineya Frankı||FG|Qvineya frankı
+currency.GTQ	Qvatemala Küetzalı||Q|Qvatemala küetzalı
+currency.GYD	Qayana Dolları||$|Qayana dolları
+currency.HKD	Honq Konq Dolları|HK$|$|Honq Konq dolları
+currency.HNL	Honduras Lempirası||L|Honduras lempirası
+currency.HTG	Haiti Qourdu|||Haiti qourdu
+currency.HUF	Macarıstan Forinti||Ft|Macarıstan forinti
+currency.IDR	İndoneziya Rupisi||Rp|İndoneziya rupisi
+currency.ILS	İsrail Yeni Şekeli|₪||İsrail yeni şekeli
+currency.INR	Hindistan Rupisi|₹||Hindistan rupisi
+currency.IQD	İraq Dinarı|||İraq dinarı
+currency.IRR	İran Rialı|||İran rialı
+currency.ISK	İslandiya Kronu||kr|İslandiya kronu
+currency.JMD	Yamayka Dolları||$|Yamayka dolları
+currency.JOD	İordaniya Dinarı|||İordaniya dinarı
+currency.JPY	Yaponiya Yeni|JP¥|¥|Yaponiya yeni
+currency.KES	Keniya Şillinqi|||Keniya şillinqi
+currency.KGS	Qırğızıstan Somu||⃀|Qırğızıstan somu
+currency.KHR	Kamboca Rieli||៛|Kamboca rieli
+currency.KMF	Komor Frankı||CF|Komor frankı
+currency.KPW	Şimali Koreya Vonu||₩|Şimali Koreya vonu
+currency.KRW	Cənubi Koreya Vonu|₩||Cənubi Koreya vonu
+currency.KWD	Küveyt Dinarı|||Küveyt dinarı
+currency.KYD	Kayman Adaları Dolları||$|Kayman Adaları dolları
+currency.KZT	Qazaxıstan Tengesi||₸|Qazaxıstan tengesi
+currency.LAK	Laos Kipi||₭|Laos kipi
+currency.LBP	Livan Funtu||L£|Livan funtu
+currency.LKR	Şri Lanka Rupisi||Rs|Şri Lanka rupisi
+currency.LRD	Liberiya Dolları||$|Liberiya dolları
+currency.LSL	Lesoto Lotisi|||Lesoto lotisi
+currency.LYD	Liviya Dinarı|||Liviya dinarı
+currency.MAD	Mərakeş Dirhəmi|||Mərakeş dirhəmi
+currency.MDL	Moldova Leyi|||Moldova leyi
+currency.MGA	Madaqaskar Ariarisi||Ar|Madaqaskar ariarisi
+currency.MKD	Makedoniya Dinarı|||Makedoniya dinarı
+currency.MMK	Myanma Kiyatı||K|Myanmar kiyatı
+currency.MNT	Monqoliya Tuqriki||₮|Monqoliya tuqriki
+currency.MOP	Makao Patakası|||Makao patakası
+currency.MRU	Mavritaniya Ugiyası|||Mavritaniya ugiyası
+currency.MUR	Mavriki Rupisi||Rs|Mavriki rupisi
+currency.MVR	Maldiv Rufiyası|||Maldiv rufiyası
+currency.MWK	Malavi Kvaçası|||Malavi kvaçası
+currency.MXN	Meksika Pesosu|MX$|$|Meksika pesosu
+currency.MYR	Malayziya Ringiti||RM|Malayziya ringiti
+currency.MZN	Mozambik Metikalı|||Mozambik metikalı
+currency.NAD	Namibiya Dolları||$|Namibiya dolları
+currency.NGN	Nigeriya Nairası||₦|Nigeriya nairası
+currency.NIO	Nikaraqua Kordobası||C$|Nikaraqua kordobası
+currency.NOK	Norveç Kronu||kr|Norveç kronu
+currency.NPR	Nepal Rupisi||Rs|Nepal rupisi
+currency.NZD	Yeni Zelandiya Dolları|NZ$|$|Yeni Zelandiya dolları
+currency.OMR	Oman Rialı|||Oman rialı
+currency.PAB	Panama Balboası|||Panama balboası
+currency.PEN	Peru Solu|||Peru solu
+currency.PGK	Papua Yeni Qvineya Kinası|||Papua Yeni Qvineya kinası
+currency.PHP	Filippin Pesosu||₱|Filippin pesosu
+currency.PKR	Pakistan Rupisi||Rs|Pakistan rupisi
+currency.PLN	Polşa Zlotısı||zł|Polşa zlotısı
+currency.PYG	Paraqvay Quaranisi||₲|Paraqvay quaranisi
+currency.QAR	Qatar Rialı|||Qatar rialı
+currency.RON	Rumıniya Leyi||ley|Rumıniya leyi
+currency.RSD	Serbiya Dinarı|||Serbiya dinarı
+currency.RUB	Rusiya Rublu||₽|Rusiya rublu
+currency.RWF	Ruanda Frankı||RF|Ruanda frankı
+currency.SAR	Səudiyyə Riyalı|||Səudiyyə riyalı
+currency.SBD	Solomon Adaları Dolları||$|Solomon Adaları dolları
+currency.SCR	Seyşel Rupisi|||Seyşel rupisi
+currency.SDG	Sudan Funtu|||Sudan funtu
+currency.SEK	İsveç Kronu||kr|İsveç kronu
+currency.SGD	Sinqapur Dolları||$|Sinqapur dolları
+currency.SHP	Müqəddəs Yelena Funtu||£|Müqəddəs Yelena funtu
+currency.SLE	Sierra Leon Leonu|||Sierra Leon leonu
+currency.SOS	Somali Şillinqi|||Somali şillinqi
+currency.SRD	Surinam Dolları||$|Surinam dolları
+currency.SSP	Cənubi Sudan Funtu||£|Cənubi Sudan funtu
+currency.STN	San Tom və Prinsip Dobrası||Db|San Tom və Prinsip dobrası
+currency.SYP	Suriya Funtu||S£|Suriya funtu
+currency.SZL	Svazilend Lilangenini|||Svazilend emalangenini|one=Svazilend lilangenini
+currency.THB	Tayland Batı|฿||Tayland batı
+currency.TJS	Tacikistan Somonisi|||Tacikistan somonisi
+currency.TMT	Türkmənistan Manatı|||Türkmənistan manatı
+currency.TND	Tunis Dinarı|||Tunis dinarı
+currency.TOP	Tonqa Panqası||T$|Tonqa panqası
+currency.TRY	Türkiyə Lirəsi||₺|Türkiyə lirəsi
+currency.TTD	Trinidad və Tobaqo Dolları||$|Trinidad və Tobaqo dolları
+currency.TWD	Tayvan Yeni Dolları|NT$||Tayvan yeni dolları
+currency.TZS	Tanzaniya Şillinqi|||Tanzaniya şillinqi
+currency.UAH	Ukrayna Qrivnası||₴|Ukrayna qrivnası
+currency.UGX	Uqanda Şillinqi|||Uqanda şillinqi
+currency.USD	ABŞ Dolları|US$|$|ABŞ dolları
+currency.UYU	Uruqvay Pesosu||$|Uruqvay pesosu
+currency.UZS	Özbəkistan Somu|||Özbəkistan somu
+currency.VES	Venesuela Bolivarı|||Venesuela bolivarı
+currency.VND	Vyetnam Donqu|₫||Vyetnam donqu
+currency.VUV	Vanuatu Vatusu|||Vanuatu vatusu
+currency.WST	Samoa Talası|||Samoa talası
+currency.XAF	Kamerun Frankı|FCFA||Kamerun frankı
+currency.XCD	Şərqi Karib Dolları|EC$|$|Şərqi Karib dolları
+currency.XCG	Karib gilderi|Cg.|
+currency.XOF	Fil Dişi Sahili Frankı|F CFA||Fil Dişi Sahili frankı
+currency.XPF	Fransız Polineziyası Frankı|CFPF||Fransız Polineziyası frankı
+currency.XXX	Naməlum Valyuta|¤||(naməlum valyuta)|one=(naməlum valyuta vahidi)
+currency.YER	Yəmən Rialı|||Yəmən rialı
+currency.ZAR	Cənubi Afrika Randı||R|Cənubi Afrika randı
+currency.ZMW	Zambiya Kvaçası||ZK|Zambiya kvaçası
+currency.ZWG	Zimbabve Qızılı|||Zimbabve qızılı
+date.buddhist.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.buddhist.era.a	BE
+date.buddhist.month.fa	yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek
+date.buddhist.month.fw	yanvar|fevral|mart|aprel|may|iyun|iyul|avqust|sentyabr|oktyabr|noyabr|dekabr
+date.buddhist.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.dangi.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.ethiopic.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.generic.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Bh	h B
+date.generic.format.Bhm	h:mm B
+date.generic.format.Bhms	h:mm:ss B
+date.generic.format.EBhm	E h:mm B
+date.generic.format.EBhms	E h:mm:ss B
+date.generic.format.Ed	d, E
+date.generic.format.GyM	G MM/y
+date.generic.format.GyMEd	G dd/MM/y, E
+date.generic.format.GyMd	GGGGG d M y
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMMd	MMMM d
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG MM y
+date.generic.format.yyyyMEd	GGGGG dd.MM.y, E
+date.generic.format.yyyyMMM	G MMM y
+date.generic.format.yyyyMMMEd	G d MMM y, E
+date.generic.format.yyyyMMMM	G MMMM y
+date.generic.format.yyyyMMMd	G d MMM y
+date.generic.format.yyyyMd	GGGGG dd.MM.y
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.generic.range.Bh	B=B h – B h|h=B h – h
+date.generic.range.Bhm	B=B h:mm – B h:mm|h=B h:mm – h:mm|m=B h:mm – h:mm
+date.generic.range.GyM	G=GGGGG MM/y– GGGGG MM/y|M=GGGGG MM/y – MM/y|y=GGGGG MM/y – MM/y
+date.generic.range.GyMEd	d=GGGGG dd/MM/y, E – dd/MM/y, E|G=GGGGG dd/MM/y, E – GGGGG dd/MM/y, E|M=GGGGG dd/MM/y, E – dd/MM/y, E|y=GGGGG dd/MM/y, E – dd/MM/y, E
+date.generic.range.GyMMMEd	d=G d MMM, E – d MMM y, E|G=G d MMM y, E – G d MMM y, E|M=G d MMM, E – d MMM y, E|y=G d MMM y, E – d MMM y, E
+date.generic.range.GyMd	d=GGGGG dd/MM/y – dd/MM/y|G=GGGGG dd/MM/y – GGGGG dd/MM/y|M=GGGGG dd/MM/y – dd/MM/y|y=GGGGG dd/MM/y – dd/MM/y
+date.generic.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.generic.range.MMMd	d=d – d MMM|M=MMM d – MMM d
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=GGGGG MM/y – MM/y|y=GGGGG MM/y – MM/y
+date.generic.range.yMEd	d=GGGGG dd/MM/y , E – dd/MM/y, E|M=GGGGG dd/MM/y , E – dd/MM/y, E|y=GGGGG dd/MM/y , E – dd/MM/y, E
+date.generic.range.yMMM	M=G MMM–MMM y|y=G MMM y – MMM y
+date.generic.range.yMMMEd	d=G d MMM y, E – d MMM, E|M=G d MMM y, E – d MMM, E|y=G d MMM y, E – d MMM y, E
+date.generic.range.yMMMM	M=G MMMM y –MMMM|y=G MMMM y – MMMM y
+date.generic.range.yMMMd	d=G MMM d – d, y|M=G MMM d – MMM d, y|y=G d MMM y – d MMM y
+date.generic.range.yMd	d=GGGGG dd/MM/y – dd/MM/y|M=GGGGG dd/MM/y – dd/MM/y|y=GGGGG dd/MM/y – dd/MM/y
+date.generic.styles	G d MMMM y, EEEE|G d MMMM, y|G d MMM y|GGGGG dd.MM.y
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	B.|B.e.|Ç.a.|Ç.|C.a.|C.|Ş.
+date.gregorian.day.fn	7|1|2|3|4|5|6
+date.gregorian.day.fw	bazar|bazar ertəsi|çərşənbə axşamı|çərşənbə|cümə axşamı|cümə|şənbə
+date.gregorian.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.gregorian.era.a	e.ə.|y.e.
+date.gregorian.era.w	eramızdan əvvəl|yeni era
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	G M y
+date.gregorian.format.GyMEd	G d M y, E
+date.gregorian.format.GyMMM	G MMM y
+date.gregorian.format.GyMMMEd	G d MMM y, E
+date.gregorian.format.GyMMMd	G d MMM y
+date.gregorian.format.GyMd	G d M y
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	dd.MM, E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	d MMM, E
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	dd.MM.y, E
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	d MMM y, E
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1}/{0}|{1}/{0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	yanvar|fevral|mart|aprel|may|iyun|iyul|avqust|sentyabr|oktyabr|noyabr|dekabr
+date.gregorian.period.fa	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.gregorian.period.fn	midnight=gecəyarı|am=a|noon=g|pm=p|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.gregorian.period.fw	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.gregorian.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.gregorian.range.Bh	B=B h – B h|h=B h–h
+date.gregorian.range.Bhm	B=B h:mm–B h:mm|h=B h:mm–h:mm|m=B h:mm–h:mm
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=GGGGG MM.y – GGGGG MM.y|M=GGGGG MM.y – MM.y|y=GGGGG MM.y – MM.y
+date.gregorian.range.GyMEd	d=GGGGG dd.MM.y, E – dd.MM.y, E|G=GGGGG dd.MM.y, E – GGGGG dd.MM.y, E|M=GGGGG dd.MM.y, E – dd.MM.y, E|y=GGGGG dd.MM.y, E – dd.MM.y, E
+date.gregorian.range.GyMMM	G=G MMM y – G MMM y|M=G MMM – MMM y|y=G MMM y – MMM y
+date.gregorian.range.GyMMMEd	d=G d MMM, E – d MMM, E, y|G=G d MMM y, E – d MMM y, E|M=G d MMM, E – d MMM y, E|y=G d MMM y, E – d MMM y, E
+date.gregorian.range.GyMMMd	d=G d – d MMM y|G=G d MMM y – G d MMM y|M=G d MMM – d MMM y|y=G d MMM y – d MMM y
+date.gregorian.range.GyMd	d=GGGGG dd.MM.y – dd.MM.y|G=GGGGG dd.MM.y – GGGGG dd.MM.y|M=GGGGG dd.MM.y – dd.MM.y|y=GGGGG dd.MM.y – dd.MM.y
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=MM–MM
+date.gregorian.range.MEd	d=dd.MM, E – dd.MM, E|M=dd.MM, E – dd.MM, E
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=d MMM, E – d MMM, E|M=d MMM, E – d MMM, E
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM – dd.MM|M=dd.MM – dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=dd.MM.y, E – dd.MM.y, E|M=dd.MM.y, E – dd.MM.y, E|y=dd.MM.y, E – dd.MM.y, E
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=d MMM y, E – d MMM y, E
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d – d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	d MMMM y, EEEE|d MMMM y|d MMM y|dd.MM.yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.indian.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.islamic.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Məh.|Səf.|Rəb. I|Rəb. II|Cəm. I|Cəm. II|Rəc.|Şab.|Ram.|Şəv.|Zilq.|Zilh.
+date.islamic.month.fw	Məhərrəm|Səfər|Rəbiüləvvəl|Rəbiülaxır|Cəmadiyələvvəl|Cəmadiyəlaxır|Rəcəb|Şaban|Ramazan|Şəvval|Zilqədə|Zilhiccə
+date.islamic.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.japanese.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek
+date.japanese.month.fw	yanvar|fevral|mart|aprel|may|iyun|iyul|avqust|sentyabr|oktyabr|noyabr|dekabr
+date.japanese.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.persian.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.persian.era.a	AP
+date.persian.month.fa	fərvərdin|ordibeheşt|xordəd|tir|mordəd|şəhrivar|mehr|abən|azər|dey|bəhmən|isfənd
+date.persian.month.fw	fərvərdin|ordibeheşt|xordəd|tir|mordəd|şəhrivar|mehr|abən|azər|dey|bəhmən|isfənd
+date.persian.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+date.roc.day.sa	B.|B.E.|Ç.A.|Ç.|C.A.|C.|Ş.
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	yan|fev|mar|apr|may|iyn|iyl|avq|sen|okt|noy|dek
+date.roc.month.fw	yanvar|fevral|mart|aprel|may|iyun|iyul|avqust|sentyabr|oktyabr|noyabr|dekabr
+date.roc.period.sn	midnight=gecəyarı|am=AM|noon=günorta|pm=PM|morning1=sübh|morning2=səhər|afternoon1=gündüz|evening1=axşamüstü|night1=axşam|night2=gecə
+grouping	1
+list.conjunction.long	{0} və {1}|{0}, {1}|{0}, {1}|{0} və {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} və {1}|{0}, {1}|{0}, {1}|{0} və {1}
+list.disjunction.long	{0} yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.disjunction.narrow	{0}, yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.disjunction.short	{0}, yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	Buddist təqvimi
+name.calendar.chinese	Çin təqvimi
+name.calendar.coptic	Kopt təqvimi
+name.calendar.dangi	Dangi təqvimi
+name.calendar.ethioaa	Efiop amet-alem təqvimi
+name.calendar.ethiopic	Efiop təqvimi
+name.calendar.gregory	Qriqori təqvimi
+name.calendar.hebrew	Yəhudi Təqvimi
+name.calendar.indian	Hindi təqvimi
+name.calendar.islamic	Hicri təqvimi
+name.calendar.islamic-civil	Hicri təqvimi (tabulyar, vətəndaşlıq dövrü)
+name.calendar.islamic-tbla	Hicri təqvim (tabulyar, astromonik dövr)
+name.calendar.islamic-umalqura	Hicri təqvim (Umm əl-Qura)
+name.calendar.iso8601	ISO-8601 Təqvimi
+name.calendar.japanese	Yapon Təqvimi
+name.calendar.persian	İran Təqvimi
+name.calendar.roc	Minquo Təqvimi
+name.language.aa	afar
+name.language.ab	abxaz
+name.language.ace	akin
+name.language.ach	akoli
+name.language.ada	adanqme
+name.language.ady	adıgey
+name.language.ae	avestan
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aqhem
+name.language.ain	aynu
+name.language.ak	akan
+name.language.akk	akkad
+name.language.ale	aleut
+name.language.am	amhar
+name.language.an	araqon
+name.language.ang	qədim ingilis
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	ərəb
+name.language.ar-001	müasir standart ərəb
+name.language.arc	aramik
+name.language.arn	mapuçe
+name.language.arp	arapaho
+name.language.ars	Nəcd ərəbcəsi
+name.language.arw	aravak
+name.language.as	assam
+name.language.asa	asu
+name.language.ast	asturiya
+name.language.atj	Atikamek
+name.language.av	avar
+name.language.awa	avadhi
+name.language.ay	aymara
+name.language.az	azərbaycan
+name.language.az-Arab	cənubi azərbaycan
+name.language.ba	başqırd
+name.language.bal	baluc
+name.language.ban	bali
+name.language.bas	basa
+name.language.be	belarus
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bg	bolqar
+name.language.bgc	Haryanvi
+name.language.bgn	qərbi bəluc
+name.language.bho	bxoçpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bla	siksikə
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	benqal
+name.language.bo	tibet
+name.language.br	breton
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosniya
+name.language.bua	buryat
+name.language.bug	bugin
+name.language.byn	blin
+name.language.ca	katalan
+name.language.cad	keddo
+name.language.car	karib
+name.language.cay	Kayuqa
+name.language.cch	atsam
+name.language.ccp	Çakma
+name.language.ce	çeçen
+name.language.ceb	sebuan
+name.language.cgg	çiqa
+name.language.ch	çamoro
+name.language.chb	çibça
+name.language.chg	çağatay
+name.language.chk	çukiz
+name.language.chm	mari
+name.language.chn	çinuk ləhçəsi
+name.language.cho	çoktau
+name.language.chp	çipevyan
+name.language.chr	çeroki
+name.language.chy	çeyen
+name.language.ckb	Mərkəzi kürdcə
+name.language.clc	Çilotin
+name.language.co	korsika
+name.language.cop	kopt
+name.language.cr	kri
+name.language.crg	miçif
+name.language.crh	krım türkcəsi
+name.language.crj	cənub-şərqi kri
+name.language.crk	ova kricəsi
+name.language.crl	şimal-şəqri kri
+name.language.crm	muz kri
+name.language.crr	Karolina alonkincəsi
+name.language.crs	Seyşel kreol fransızcası
+name.language.cs	çex
+name.language.csb	kaşubyan
+name.language.csw	bataqlıq kricəsi
+name.language.cu	slavyan
+name.language.cv	çuvaş
+name.language.cy	uels
+name.language.da	danimarka
+name.language.dak	dakota
+name.language.dar	darqva
+name.language.dav	taita
+name.language.de	alman
+name.language.de-AT	Avstriya almancası
+name.language.del	delaver
+name.language.den	slavey
+name.language.dgr	doqrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	doqri
+name.language.dsb	aşağı sorb
+name.language.dua	duala
+name.language.dum	orta holland
+name.language.dv	maldiv
+name.language.dyo	diola
+name.language.dyu	dyula
+name.language.dz	dzonqxa
+name.language.dzg	dazaqa
+name.language.ebu	embu
+name.language.ee	eve
+name.language.efi	efik
+name.language.egy	qədim misir
+name.language.eka	ekacuk
+name.language.el	yunan
+name.language.elx	elamit
+name.language.en	ingilis
+name.language.en-AU	Avstraliya ingiliscəsi
+name.language.en-CA	Kanada ingiliscəsi
+name.language.en-GB	Britaniya ingiliscəsi
+name.language.en-US	Amerika ingiliscəsi
+name.language.enm	orta ingilis
+name.language.eo	esperanto
+name.language.es	ispan
+name.language.es-419	Latın Amerikası ispancası
+name.language.es-ES	Kastiliya ispancası
+name.language.es-MX	Meksika ispancası
+name.language.et	eston
+name.language.eu	bask
+name.language.ewo	evondo
+name.language.fa	fars
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fula
+name.language.fi	fin
+name.language.fil	filippin
+name.language.fj	fici
+name.language.fo	farer
+name.language.fr	fransız
+name.language.fr-CA	Kanada fransızcası
+name.language.fr-CH	İsveçrə fransızcası
+name.language.frc	Kacun fransızcası
+name.language.frm	orta fransız
+name.language.fro	qədim fransız
+name.language.frr	şimali fris
+name.language.fur	friul
+name.language.fy	qərbi friz
+name.language.ga	irland
+name.language.gaa	qa
+name.language.gag	qaqauz
+name.language.gan	qan
+name.language.gay	qayo
+name.language.gba	qabaya
+name.language.gd	Şotlandiya keltcəsi
+name.language.gez	qez
+name.language.gil	qilbert
+name.language.gl	qalisiya
+name.language.gmh	orta yüksək alman
+name.language.gn	quarani
+name.language.goh	qədim alman
+name.language.gon	qondi
+name.language.gor	qorontalo
+name.language.got	qotika
+name.language.grb	qrebo
+name.language.grc	qədim yunan
+name.language.gsw	İsveçrə almancası
+name.language.gu	qucarat
+name.language.guz	qusi
+name.language.gv	manks
+name.language.gwi	qviçin
+name.language.ha	hausa
+name.language.hai	hayda
+name.language.hak	hakka
+name.language.haw	havay
+name.language.hax	cənubi haida
+name.language.he	ivrit
+name.language.hi	hind
+name.language.hi-Latn	Hindi (latın)
+name.language.hil	hiliqaynon
+name.language.hit	hittit
+name.language.hmn	monq
+name.language.ho	hiri motu
+name.language.hr	xorvat
+name.language.hsb	yuxarı sorb
+name.language.hsn	syan
+name.language.ht	haiti kreol
+name.language.hu	macar
+name.language.hup	hupa
+name.language.hur	Halkomelem
+name.language.hy	erməni
+name.language.hz	herero
+name.language.ia	interlinqua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indoneziya
+name.language.ie	interlinqve
+name.language.ig	iqbo
+name.language.ii	siçuan yi
+name.language.ik	inupiaq
+name.language.ikt	qərbi Kanada inuktitutu
+name.language.ilo	iloko
+name.language.inh	inquş
+name.language.io	ido
+name.language.is	island
+name.language.it	italyan
+name.language.iu	inuktitut
+name.language.ja	yapon
+name.language.jbo	loğban
+name.language.jgo	nqomba
+name.language.jmc	maçam
+name.language.jpr	ivrit-fars
+name.language.jrb	ivrit-ərəb
+name.language.jv	yava
+name.language.ka	gürcü
+name.language.kaa	qaraqalpaq
+name.language.kab	kabile
+name.language.kac	kaçin
+name.language.kaj	ju
+name.language.kam	kamba
+name.language.kaw	kavi
+name.language.kbd	kabarda-çərkəz
+name.language.kcg	tiyap
+name.language.kde	makond
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	konqo
+name.language.kgp	kaynqanq
+name.language.kha	xazi
+name.language.kho	xotan
+name.language.khq	koyra çiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	qazax
+name.language.kkj	kako
+name.language.kl	kalaallisut
+name.language.kln	kalencin
+name.language.km	kxmer
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreya
+name.language.koi	komi-permyak
+name.language.kok	konkani
+name.language.kos	kosreyan
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	qaraçay-balkar
+name.language.krl	karel
+name.language.kru	kurux
+name.language.ks	kəşmir
+name.language.ksb	şambala
+name.language.ksf	bafia
+name.language.ksh	köln
+name.language.ku	kürd
+name.language.kum	kumık
+name.language.kut	kutenay
+name.language.kv	komi
+name.language.kw	korn
+name.language.kwk	Kvakvala
+name.language.kxv	kuvi
+name.language.ky	qırğız
+name.language.la	latın
+name.language.lad	sefard
+name.language.lag	langi
+name.language.lah	qərbi pəncab
+name.language.lam	lamba
+name.language.lb	lüksemburq
+name.language.lez	ləzgi
+name.language.lg	qanda
+name.language.li	limburq
+name.language.lij	liquriya dili
+name.language.lil	Liluet
+name.language.lkt	lakota
+name.language.lmo	lombard dili
+name.language.ln	linqala
+name.language.lo	laos
+name.language.lol	monqo
+name.language.lou	Luiziana kreolu
+name.language.loz	lozi
+name.language.lrc	şimali luri
+name.language.lsm	saamia
+name.language.lt	litva
+name.language.lu	luba-katanqa
+name.language.lua	luba-lulua
+name.language.lui	luyseno
+name.language.lun	lunda
+name.language.lus	mizo
+name.language.luy	luyia
+name.language.lv	latış
+name.language.mad	maduriz
+name.language.mag	maqahi
+name.language.mai	maitili
+name.language.mak	makasar
+name.language.man	məndinqo
+name.language.mas	masay
+name.language.mdf	mokşa
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisien
+name.language.mg	malaqas
+name.language.mga	orta irland
+name.language.mgh	maxuva-meetto
+name.language.mgo	meta’
+name.language.mh	marşal
+name.language.mi	māori
+name.language.mic	mikmak
+name.language.min	minanqkaban
+name.language.mk	makedon
+name.language.ml	malayalam
+name.language.mn	monqol
+name.language.mnc	mançu
+name.language.mni	manipüri
+name.language.moe	İnnu-aimun
+name.language.moh	mohavk
+name.language.mos	mosi
+name.language.mr	marathi
+name.language.ms	malay
+name.language.mt	malta
+name.language.mua	mundanq
+name.language.mul	çoxsaylı dillər
+name.language.mus	krik
+name.language.mwl	mirand
+name.language.mwr	maruari
+name.language.my	birman
+name.language.myv	erzya
+name.language.mzn	mazandaran
+name.language.na	nauru
+name.language.nan	Min Nan
+name.language.nap	neapolitan
+name.language.naq	nama
+name.language.nb	bokmal norveç
+name.language.nd	şimali ndebele
+name.language.nds	aşağı alman
+name.language.nds-NL	aşağı sakson
+name.language.ne	nepal
+name.language.new	nevari
+name.language.ng	ndonqa
+name.language.nia	nias
+name.language.niu	niyuan
+name.language.nl	holland
+name.language.nl-BE	flamand
+name.language.nmg	kvasio
+name.language.nn	nünorsk norveç
+name.language.nnh	ngiemboon
+name.language.no	norveç
+name.language.nog	noqay
+name.language.non	qədim nors
+name.language.nqo	nko
+name.language.nr	cənubi ndebele
+name.language.nso	şimal soto
+name.language.nus	nuer
+name.language.nv	navayo
+name.language.ny	nyanca
+name.language.nym	nyamvezi
+name.language.nyn	nyankol
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	oksitan
+name.language.oj	ocibva
+name.language.ojb	şimal-qərbi ocibva
+name.language.ojc	Mərkəzi ocibva
+name.language.ojs	ocikri
+name.language.ojw	qərbi ocibva
+name.language.oka	okanaqan
+name.language.om	oromo
+name.language.or	odiya
+name.language.os	osetin
+name.language.osa	osage
+name.language.ota	osman
+name.language.pa	pəncab
+name.language.pag	panqasinan
+name.language.pal	pəhləvi
+name.language.pam	pampanqa
+name.language.pap	papyamento
+name.language.pau	palayan
+name.language.pcm	niger kreol
+name.language.peo	qədim fars
+name.language.phn	foyenik
+name.language.pi	pali
+name.language.pis	picin
+name.language.pl	polyak
+name.language.pon	ponpey
+name.language.pqm	malesit-passamakvodi
+name.language.prg	pruss
+name.language.pro	qədim provansal
+name.language.ps	puştu
+name.language.pt	portuqal
+name.language.pt-BR	Braziliya portuqalcası
+name.language.pt-PT	Portuqaliya portuqalcası
+name.language.qu	keçua
+name.language.quc	kiçe
+name.language.raj	racastani
+name.language.rap	rapanui
+name.language.rar	rarotonqan
+name.language.rhg	Rohinca
+name.language.rm	romanş
+name.language.rn	rundi
+name.language.ro	rumın
+name.language.ro-MD	moldav
+name.language.rof	rombo
+name.language.rom	roman
+name.language.ru	rus
+name.language.rup	aroman
+name.language.rw	kinyarvanda
+name.language.rwk	rua
+name.language.sa	sanskrit
+name.language.sad	sandave
+name.language.sah	saxa
+name.language.sam	samaritan
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santal
+name.language.sba	nqambay
+name.language.sbp	sanqu
+name.language.sc	sardin
+name.language.scn	siciliya
+name.language.sco	skots
+name.language.sd	sindhi
+name.language.sdh	cənubi kürd
+name.language.se	şimali sami
+name.language.seh	sena
+name.language.sel	selkup
+name.language.ses	koyraboro senni
+name.language.sg	sanqo
+name.language.sga	qədim irland
+name.language.sh	serb-xorvat
+name.language.shi	taçelit
+name.language.shn	şan
+name.language.si	sinhala
+name.language.sid	sidamo
+name.language.sk	slovak
+name.language.sl	sloven
+name.language.slh	cənubi luşusid
+name.language.sm	samoa
+name.language.sma	cənubi sami
+name.language.smj	lule sami
+name.language.smn	inari sami
+name.language.sms	skolt sami
+name.language.sn	şona
+name.language.snk	soninke
+name.language.so	somali
+name.language.sog	soqdiyen
+name.language.sq	alban
+name.language.sr	serb
+name.language.srn	sranan tonqo
+name.language.srr	serer
+name.language.ss	svati
+name.language.ssy	saho
+name.language.st	sesoto
+name.language.str	streyts saliş
+name.language.su	sundan
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumeryan
+name.language.sv	isveç
+name.language.sw	suahili
+name.language.sw-CD	Konqo suahilicəsi
+name.language.swb	komor
+name.language.syr	suriya
+name.language.szl	silez dili
+name.language.ta	tamil
+name.language.tce	cənubi tuçon
+name.language.te	teluqu
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tacik
+name.language.tgx	taq
+name.language.th	tay
+name.language.tht	taltan
+name.language.ti	tiqrin
+name.language.tig	tiqre
+name.language.tk	türkmən
+name.language.tkl	tokelay
+name.language.tl	taqaloq
+name.language.tlh	klinqon
+name.language.tli	tlinqit
+name.language.tmh	tamaşek
+name.language.tn	svana
+name.language.to	tonqa
+name.language.tog	nyasa tonqa
+name.language.tok	tokipona
+name.language.tpi	tok pisin
+name.language.tr	türk
+name.language.trv	taroko
+name.language.ts	sonqa
+name.language.tsi	simşyan
+name.language.tt	tatar
+name.language.ttm	şimali tuçon
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	tvi
+name.language.twq	tasavaq
+name.language.ty	taxiti
+name.language.tyv	tuvinyan
+name.language.tzm	Mərkəzi Atlas tamazicəsi
+name.language.udm	udmurt
+name.language.ug	uyğur
+name.language.uga	uqarit
+name.language.uk	ukrayna
+name.language.umb	umbundu
+name.language.und	naməlum dil
+name.language.ur	urdu
+name.language.uz	özbək
+name.language.ve	venda
+name.language.vec	venet dili
+name.language.vi	vyetnam
+name.language.vmw	makua dili
+name.language.vo	volapük
+name.language.vot	votik
+name.language.vun	vunyo
+name.language.wa	valun
+name.language.wae	valles
+name.language.wal	valamo
+name.language.war	varay
+name.language.was	vaşo
+name.language.wbp	valpiri
+name.language.wo	volof
+name.language.wuu	vu
+name.language.xal	kalmık
+name.language.xh	xosa
+name.language.xnr	kanqri
+name.language.xog	soqa
+name.language.yap	yapiz
+name.language.yav	yanqben
+name.language.ybb	yemba
+name.language.yi	idiş
+name.language.yo	yoruba
+name.language.yrl	nyenqatu
+name.language.yue	kanton
+name.language.za	çjuan
+name.language.zap	zapotek
+name.language.zbl	blisimbols
+name.language.zen	zenaqa
+name.language.zgh	tamazi
+name.language.zh	çin
+name.language.zh-Hans	sadələşmiş çin
+name.language.zh-Hant	ənənəvi çin
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	dil məzmunu yoxdur
+name.language.zza	zaza
+name.long.field.day	Gün
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	Era
+name.long.field.hour	Saat
+name.long.field.minute	Dəqiqə
+name.long.field.month	Ay
+name.long.field.quarter	Rüb
+name.long.field.second	Saniyə
+name.long.field.timeZoneName	Saat Qurşağı
+name.long.field.weekOfYear	Həftə
+name.long.field.weekday	Həftənin Günü
+name.long.field.year	İl
+name.narrow.field.day	Gün
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	Era
+name.narrow.field.hour	saat
+name.narrow.field.minute	dəq.
+name.narrow.field.month	ay
+name.narrow.field.quarter	rüb
+name.narrow.field.second	san.
+name.narrow.field.timeZoneName	qurşaq
+name.narrow.field.weekOfYear	həftə
+name.narrow.field.weekday	hft. günü
+name.narrow.field.year	il
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Dünya
+name.region.002	Afrika
+name.region.003	Şimali Amerika
+name.region.005	Cənubi Amerika
+name.region.009	Okeaniya
+name.region.011	Qərbi Afrika
+name.region.013	Mərkəzi Amerika
+name.region.014	Şərqi Afrika
+name.region.015	Şimali Afrika
+name.region.017	Mərkəzi Afrika
+name.region.018	Cənubi Afrika
+name.region.019	Amerika
+name.region.021	Şimal Amerikası
+name.region.029	Karib
+name.region.030	Şərqi Asiya
+name.region.034	Cənubi Asiya
+name.region.035	Cənub-Şərqi Asiya
+name.region.039	Cənubi Avropa
+name.region.053	Avstralaziya
+name.region.054	Melaneziya
+name.region.057	Mikroneziya Regionu
+name.region.061	Polineziya
+name.region.142	Asiya
+name.region.143	Mərkəzi Asiya
+name.region.145	Qərbi Asiya
+name.region.150	Avropa
+name.region.151	Şərqi Avropa
+name.region.154	Şimali Avropa
+name.region.155	Qərbi Avropa
+name.region.202	Saharadan cənub
+name.region.419	Latın Amerikası
+name.region.AC	Askenson adası
+name.region.AD	Andorra
+name.region.AE	Birləşmiş Ərəb Əmirlikləri
+name.region.AF	Əfqanıstan
+name.region.AG	Antiqua və Barbuda
+name.region.AI	Angilya
+name.region.AL	Albaniya
+name.region.AM	Ermənistan
+name.region.AO	Anqola
+name.region.AQ	Antarktika
+name.region.AR	Argentina
+name.region.AS	Amerika Samoası
+name.region.AT	Avstriya
+name.region.AU	Avstraliya
+name.region.AW	Aruba
+name.region.AX	Aland adaları
+name.region.AZ	Azərbaycan
+name.region.BA	Bosniya və Herseqovina
+name.region.BB	Barbados
+name.region.BD	Banqladeş
+name.region.BE	Belçika
+name.region.BF	Burkina Faso
+name.region.BG	Bolqarıstan
+name.region.BH	Bəhreyn
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Sent-Bartelemi
+name.region.BM	Bermud adaları
+name.region.BN	Bruney
+name.region.BO	Boliviya
+name.region.BQ	Karib Niderlandı
+name.region.BR	Braziliya
+name.region.BS	Baham adaları
+name.region.BT	Butan
+name.region.BV	Buve adası
+name.region.BW	Botsvana
+name.region.BY	Belarus
+name.region.BZ	Beliz
+name.region.CA	Kanada
+name.region.CC	Kokos (Kilinq) adaları
+name.region.CD	Konqo - Kinşasa
+name.region.CF	Mərkəzi Afrika Respublikası
+name.region.CG	Konqo - Brazzavil
+name.region.CH	İsveçrə
+name.region.CI	Kotd’ivuar
+name.region.CK	Kuk adaları
+name.region.CL	Çili
+name.region.CM	Kamerun
+name.region.CN	Çin
+name.region.CO	Kolumbiya
+name.region.CP	Klipperton adası
+name.region.CQ	sark (ingilis dili) dialekti
+name.region.CR	Kosta Rika
+name.region.CU	Kuba
+name.region.CV	Kabo-Verde
+name.region.CW	Kurasao
+name.region.CX	Milad adası
+name.region.CY	Kipr
+name.region.CZ	Çexiya
+name.region.DE	Almaniya
+name.region.DG	Dieqo Qarsiya
+name.region.DJ	Cibuti
+name.region.DK	Danimarka
+name.region.DM	Dominika
+name.region.DO	Dominikan Respublikası
+name.region.DZ	Əlcəzair
+name.region.EA	Seuta və Melilya
+name.region.EC	Ekvador
+name.region.EE	Estoniya
+name.region.EG	Misir
+name.region.EH	Qərbi Saxara
+name.region.ER	Eritreya
+name.region.ES	İspaniya
+name.region.ET	Efiopiya
+name.region.EU	Avropa Birliyi
+name.region.EZ	Avrozona
+name.region.FI	Finlandiya
+name.region.FJ	Fici
+name.region.FK	Folklend adaları
+name.region.FM	Mikroneziya
+name.region.FO	Farer adaları
+name.region.FR	Fransa
+name.region.GA	Qabon
+name.region.GB	Birləşmiş Krallıq
+name.region.GD	Qrenada
+name.region.GE	Gürcüstan
+name.region.GF	Fransa Qvianası
+name.region.GG	Gernsi
+name.region.GH	Qana
+name.region.GI	Cəbəllütariq
+name.region.GL	Qrenlandiya
+name.region.GM	Qambiya
+name.region.GN	Qvineya
+name.region.GP	Qvadelupa
+name.region.GQ	Ekvatorial Qvineya
+name.region.GR	Yunanıstan
+name.region.GS	Cənubi Corciya və Cənubi Sendviç adaları
+name.region.GT	Qvatemala
+name.region.GU	Quam
+name.region.GW	Qvineya-Bisau
+name.region.GY	Qayana
+name.region.HK	Honq Konq Xüsusi İnzibati Rayonu Çin
+name.region.HM	Herd və Makdonald adaları
+name.region.HN	Honduras
+name.region.HR	Xorvatiya
+name.region.HT	Haiti
+name.region.HU	Macarıstan
+name.region.IC	Kanar adaları
+name.region.ID	İndoneziya
+name.region.IE	İrlandiya
+name.region.IL	İsrail
+name.region.IM	Men adası
+name.region.IN	Hindistan
+name.region.IO	Britaniyanın Hind Okeanı Ərazisi
+name.region.IQ	İraq
+name.region.IR	İran
+name.region.IS	İslandiya
+name.region.IT	İtaliya
+name.region.JE	Cersi
+name.region.JM	Yamayka
+name.region.JO	İordaniya
+name.region.JP	Yaponiya
+name.region.KE	Keniya
+name.region.KG	Qırğızıstan
+name.region.KH	Kamboca
+name.region.KI	Kiribati
+name.region.KM	Komor adaları
+name.region.KN	Sent-Kits və Nevis
+name.region.KP	Şimali Koreya
+name.region.KR	Cənubi Koreya
+name.region.KW	Küveyt
+name.region.KY	Kayman adaları
+name.region.KZ	Qazaxıstan
+name.region.LA	Laos
+name.region.LB	Livan
+name.region.LC	Sent-Lusiya
+name.region.LI	Lixtenşteyn
+name.region.LK	Şri-Lanka
+name.region.LR	Liberiya
+name.region.LS	Lesoto
+name.region.LT	Litva
+name.region.LU	Lüksemburq
+name.region.LV	Latviya
+name.region.LY	Liviya
+name.region.MA	Mərakeş
+name.region.MC	Monako
+name.region.MD	Moldova
+name.region.ME	Monteneqro
+name.region.MF	Sent Martin
+name.region.MG	Madaqaskar
+name.region.MH	Marşal adaları
+name.region.MK	Şimali Makedoniya
+name.region.ML	Mali
+name.region.MM	Myanma
+name.region.MN	Monqolustan
+name.region.MO	Makao XİR Çin
+name.region.MP	Şimali Marian adaları
+name.region.MQ	Martinik
+name.region.MR	Mavritaniya
+name.region.MS	Monserat
+name.region.MT	Malta
+name.region.MU	Mavriki
+name.region.MV	Maldiv adaları
+name.region.MW	Malavi
+name.region.MX	Meksika
+name.region.MY	Malayziya
+name.region.MZ	Mozambik
+name.region.NA	Namibiya
+name.region.NC	Yeni Kaledoniya
+name.region.NE	Niger
+name.region.NF	Norfolk adası
+name.region.NG	Nigeriya
+name.region.NI	Nikaraqua
+name.region.NL	Niderland
+name.region.NO	Norveç
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Yeni Zelandiya
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Fransa Polineziyası
+name.region.PG	Papua-Yeni Qvineya
+name.region.PH	Filippin
+name.region.PK	Pakistan
+name.region.PL	Polşa
+name.region.PM	Müqəddəs Pyer və Mikelon
+name.region.PN	Pitkern adaları
+name.region.PR	Puerto Riko
+name.region.PS	Fələstin Əraziləri
+name.region.PT	Portuqaliya
+name.region.PW	Palau
+name.region.PY	Paraqvay
+name.region.QA	Qətər
+name.region.QO	Uzaq Okeaniya
+name.region.RE	Reyunyon
+name.region.RO	Rumıniya
+name.region.RS	Serbiya
+name.region.RU	Rusiya
+name.region.RW	Ruanda
+name.region.SA	Səudiyyə Ərəbistanı
+name.region.SB	Solomon adaları
+name.region.SC	Seyşel adaları
+name.region.SD	Sudan
+name.region.SE	İsveç
+name.region.SG	Sinqapur
+name.region.SH	Müqəddəs Yelena
+name.region.SI	Sloveniya
+name.region.SJ	Svalbard və Yan-Mayen
+name.region.SK	Slovakiya
+name.region.SL	Syerra-Leone
+name.region.SM	San-Marino
+name.region.SN	Seneqal
+name.region.SO	Somali
+name.region.SR	Surinam
+name.region.SS	Cənubi Sudan
+name.region.ST	San-Tome və Prinsipi
+name.region.SV	Salvador
+name.region.SX	Sint-Marten
+name.region.SY	Suriya
+name.region.SZ	Esvatini
+name.region.TA	Tristan da Kunya
+name.region.TC	Törks və Kaykos adaları
+name.region.TD	Çad
+name.region.TF	Fransanın Cənub Əraziləri
+name.region.TG	Toqo
+name.region.TH	Tailand
+name.region.TJ	Tacikistan
+name.region.TK	Tokelau
+name.region.TL	Şərqi Timor
+name.region.TM	Türkmənistan
+name.region.TN	Tunis
+name.region.TO	Tonqa
+name.region.TR	Türkiyə
+name.region.TT	Trinidad və Tobaqo
+name.region.TV	Tuvalu
+name.region.TW	Tayvan
+name.region.TZ	Tanzaniya
+name.region.UA	Ukrayna
+name.region.UG	Uqanda
+name.region.UM	ABŞ-a bağlı kiçik adacıqlar
+name.region.UN	Birləşmiş Millətlər Təşkilatı
+name.region.US	Amerika Birləşmiş Ştatları
+name.region.UY	Uruqvay
+name.region.UZ	Özbəkistan
+name.region.VA	Vatikan
+name.region.VC	Sent-Vinsent və Qrenadinlər
+name.region.VE	Venesuela
+name.region.VG	Britaniyanın Virgin adaları
+name.region.VI	ABŞ Virgin adaları
+name.region.VN	Vyetnam
+name.region.VU	Vanuatu
+name.region.WF	Uollis və Futuna
+name.region.WS	Samoa
+name.region.XA	Psevdo-Aksent
+name.region.XB	Psevdo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yəmən
+name.region.YT	Mayot
+name.region.ZA	Cənub Afrika
+name.region.ZM	Zambiya
+name.region.ZW	Zimbabve
+name.region.ZZ	Naməlum Region
+name.script.Adlm	adlam
+name.script.Arab	ərəb
+name.script.Aran	aran
+name.script.Armi	armi
+name.script.Armn	erməni
+name.script.Avst	avestan
+name.script.Bali	bali
+name.script.Batk	batak
+name.script.Beng	benqal
+name.script.Blis	blissymbols
+name.script.Bopo	bopomofo
+name.script.Brah	brahmi
+name.script.Brai	brayl
+name.script.Bugi	buqin
+name.script.Buhd	buhid
+name.script.Cakm	çakma
+name.script.Cans	birləşmiş kanada yerli yazısı
+name.script.Cari	kariyan
+name.script.Cham	çam
+name.script.Cher	çiroki
+name.script.Cirt	sirt
+name.script.Copt	koptik
+name.script.Cprt	kipr
+name.script.Cyrl	kiril
+name.script.Cyrs	qədimi kilsa kirili
+name.script.Deva	devanaqari
+name.script.Dsrt	deseret
+name.script.Egyd	misir demotik
+name.script.Egyh	misir hiyeratik
+name.script.Egyp	misir hiyeroqlif
+name.script.Ethi	efiop
+name.script.Geok	gürcü xutsuri
+name.script.Geor	gürcü
+name.script.Glag	qlaqolitik
+name.script.Goth	qotik
+name.script.Grek	yunan
+name.script.Gujr	qucarat
+name.script.Guru	qurmuxi
+name.script.Hanb	hanb
+name.script.Hang	hanqıl
+name.script.Hani	han
+name.script.Hano	hanunu
+name.script.Hans	sadələşmiş
+name.script.Hant	ənənəvi
+name.script.Hebr	ibrani
+name.script.Hira	iraqana
+name.script.Hmng	pahav monq
+name.script.Hrkt	hecalı yapon əlifbası
+name.script.Hung	qədimi macar
+name.script.Inds	hindistan
+name.script.Ital	qədimi italyalı
+name.script.Jamo	jamo
+name.script.Java	cava
+name.script.Jpan	yapon
+name.script.Kali	kayax li
+name.script.Kana	katakana
+name.script.Khar	xaroşti
+name.script.Khmr	kxmer
+name.script.Knda	kannada
+name.script.Kore	koreya
+name.script.Kthi	kti
+name.script.Lana	lanna
+name.script.Laoo	lao
+name.script.Latf	fraktur latını
+name.script.Latg	gael latını
+name.script.Latn	latın
+name.script.Lepc	lepçə
+name.script.Limb	limbu
+name.script.Lyci	lusian
+name.script.Lydi	ludian
+name.script.Mand	mandayen
+name.script.Mani	maniçayen
+name.script.Maya	maya hiyeroqlifi
+name.script.Mero	meroytik
+name.script.Mlym	malayalam
+name.script.Mong	monqol
+name.script.Moon	mun
+name.script.Mtei	meytey mayek
+name.script.Mymr	myanmar
+name.script.Nkoo	nko
+name.script.Ogam	oğam
+name.script.Olck	ol çiki
+name.script.Orkh	orxon
+name.script.Orya	oriya
+name.script.Osma	osmanya
+name.script.Perm	qədimi permik
+name.script.Phag	faqs-pa
+name.script.Phli	fli
+name.script.Phlp	flp
+name.script.Phlv	kitab paxlavi
+name.script.Phnx	foenik
+name.script.Plrd	polard fonetik
+name.script.Prti	prti
+name.script.Rjng	recəng
+name.script.Rohg	hanifi
+name.script.Roro	ronqoronqo
+name.script.Runr	runik
+name.script.Samr	samaritan
+name.script.Sara	sarati
+name.script.Saur	saurastra
+name.script.Sgnw	işarət yazısı
+name.script.Shaw	şavyan
+name.script.Sinh	sinhal
+name.script.Sund	sundan
+name.script.Sylo	siloti nəqri
+name.script.Syrc	siryak
+name.script.Syre	estrangela süryanice
+name.script.Tagb	taqbanva
+name.script.Tale	tay le
+name.script.Talu	təzə tay lu
+name.script.Taml	tamil
+name.script.Tavt	tavt
+name.script.Telu	teluqu
+name.script.Teng	tengvar
+name.script.Tfng	tifinaq
+name.script.Tglg	taqaloq
+name.script.Thaa	thana
+name.script.Thai	tay
+name.script.Tibt	tibet
+name.script.Ugar	uqarit
+name.script.Vaii	vay
+name.script.Visp	danışma səsləri
+name.script.Xpeo	qədimi fars
+name.script.Xsux	sumer-akadyan kuneyform
+name.script.Yiii	yi
+name.script.Zmth	riyazi notasiya
+name.script.Zsye	emoji
+name.script.Zsym	simvollar
+name.script.Zxxx	yazısız
+name.script.Zyyy	ümumi yazı
+name.script.Zzzz	tanınmayan yazı
+name.short.field.day	Gün
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	Era
+name.short.field.hour	saat
+name.short.field.minute	dəq.
+name.short.field.month	ay
+name.short.field.quarter	rüb
+name.short.field.second	san.
+name.short.field.timeZoneName	qurşaq
+name.short.field.weekOfYear	həftə
+name.short.field.weekday	hft. günü
+name.short.field.year	il
+name.short.language.az	azəri
+name.short.language.en-GB	ingilis (BK)
+name.short.language.en-US	ingilis (ABŞ)
+name.short.region.GB	BK
+name.short.region.HK	Honq Konq
+name.short.region.MO	Makao
+name.short.region.PS	Fələstin
+name.short.region.UN	BMT
+name.short.region.US	ABŞ
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.long.day.future	{0} gün ərzində
+relative.long.day.past	{0} gün öncə
+relative.long.hour.auto	0=bu saat
+relative.long.hour.future	{0} saat ərzində
+relative.long.hour.past	{0} saat öncə
+relative.long.minute.auto	0=bu dəqiqə
+relative.long.minute.future	{0} dəqiqə ərzində
+relative.long.minute.past	{0} dəqiqə öncə
+relative.long.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.long.month.future	{0} ay ərzində
+relative.long.month.past	{0} ay öncə
+relative.long.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.long.quarter.future	{0} rüb ərzində
+relative.long.quarter.past	{0} rüb öncə
+relative.long.second.auto	0=indi
+relative.long.second.future	{0} saniyə ərzində
+relative.long.second.past	{0} saniyə öncə
+relative.long.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.long.week.future	{0} həftə ərzində
+relative.long.week.past	{0} həftə öncə
+relative.long.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.long.year.future	{0} il ərzində
+relative.long.year.past	{0} il öncə
+relative.narrow.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.narrow.day.future	{0} gün ərzində
+relative.narrow.day.past	{0} gün öncə
+relative.narrow.hour.auto	0=bu saat
+relative.narrow.hour.future	{0} saat ərzində
+relative.narrow.hour.past	{0} saat öncə
+relative.narrow.minute.auto	0=bu dəqiqə
+relative.narrow.minute.future	{0} dəqiqə ərzində
+relative.narrow.minute.past	{0} dəqiqə öncə
+relative.narrow.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.narrow.month.future	{0} ay ərzində
+relative.narrow.month.past	{0} ay öncə
+relative.narrow.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.narrow.quarter.future	{0} rüb ərzində
+relative.narrow.quarter.past	{0} rüb öncə
+relative.narrow.second.auto	0=indi
+relative.narrow.second.future	{0} saniyə ərzində
+relative.narrow.second.past	{0} saniyə öncə
+relative.narrow.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.narrow.week.future	{0} həftə ərzində
+relative.narrow.week.past	{0} həftə öncə
+relative.narrow.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.narrow.year.future	{0} il ərzində
+relative.narrow.year.past	{0} il öncə
+relative.short.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.short.day.future	{0} gün ərzində
+relative.short.day.past	{0} gün öncə
+relative.short.hour.auto	0=bu saat
+relative.short.hour.future	{0} saat ərzində
+relative.short.hour.past	{0} saat öncə
+relative.short.minute.auto	0=bu dəqiqə
+relative.short.minute.future	{0} dəqiqə ərzində
+relative.short.minute.past	{0} dəqiqə öncə
+relative.short.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.short.month.future	{0} ay ərzində
+relative.short.month.past	{0} ay öncə
+relative.short.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.short.quarter.future	{0} rüb ərzində
+relative.short.quarter.past	{0} rüb öncə
+relative.short.second.auto	0=indi
+relative.short.second.future	{0} saniyə ərzində
+relative.short.second.past	{0} saniyə öncə
+relative.short.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.short.week.future	{0} həftə ərzində
+relative.short.week.past	{0} həftə öncə
+relative.short.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.short.year.future	{0} il ərzində
+relative.short.year.past	{0} il öncə
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	akr||{0} akr
+unit.long.bit	bit||{0} bit
+unit.long.byte	bayt||{0} bayt
+unit.long.celsius	dərəcə Selsi||{0} dərəcə Selsi
+unit.long.centimeter	santimetr|{0}/sm|{0} santimetr
+unit.long.day	gün|{0}/gün|{0} gün
+unit.long.degree	dərəcə||{0} dərəcə
+unit.long.fahrenheit	dərəcə Farengeyt||{0} dərəcə Farengeyt
+unit.long.fluid-ounce	maye unsiyası||{0} maye unsiyası
+unit.long.foot	fut|{0}/ft|{0} fut
+unit.long.gallon	qallon|{0}/qal|{0} qallon
+unit.long.gigabit	giqabit||{0} giqabit
+unit.long.gigabyte	giqabayt||{0} giqabayt
+unit.long.gram	qram|{0}/q|{0} qram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	saat|{0}/saat|{0} saat
+unit.long.inch	düym|{0}/in|{0} düym
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobayt||{0} kilobayt
+unit.long.kilogram	kiloqram|{0}/kq|{0} kiloqram
+unit.long.kilometer	kilometr|{0}/km|{0} kilometr
+unit.long.kilometer-per-hour	kilometr/saat||{0} kilometr/saat
+unit.long.liter	litr|{0}/l|{0} litr
+unit.long.liter-per-kilometer	litr/kilometr||{0} litr/kilometr
+unit.long.megabit	meqabit||{0} meqabit
+unit.long.megabyte	meqabayt||{0} meqabayt
+unit.long.meter	metr|{0}/m|{0} metr
+unit.long.meter-per-second	metr/saniyə||{0} metr/saniyə
+unit.long.microsecond	mikrosaniyə||{0} mikrosaniyə
+unit.long.mile	mil||{0} mil
+unit.long.mile-per-gallon	qallona mil||qallona {0} mil
+unit.long.mile-per-hour	mil/saat||{0} mil/saat
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	millilitr||{0} millilitr
+unit.long.millimeter	millimetr||{0} millimetr
+unit.long.millisecond	millisaniyə||{0} millisaniyə
+unit.long.minute	dəqiqə|{0}/dəqiqə|{0} dəqiqə
+unit.long.month	ay|{0}/ay|{0} ay
+unit.long.nanosecond	nanosaniyə||{0} nanosaniyə
+unit.long.ounce	unsiya|{0}/oz|{0} unsiya
+unit.long.per	{0}/{1}
+unit.long.percent	faiz||{0} faiz
+unit.long.petabyte	petabayt||{0} petabayt
+unit.long.pound	funt|{0}/lb|{0} funt
+unit.long.second	saniyə|{0}/saniyə|{0} saniyə
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabayt||{0} terabayt
+unit.long.week	həftə|{0}/həftə|{0} həftə
+unit.long.yard	yard||{0} yard
+unit.long.year	il|{0}/il|{0} il
+unit.narrow.acre	akr||{0} ak
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	bayt||{0} bayt
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	sm|{0}/sm|{0} sm
+unit.narrow.day	gün|{0}/gün|{0} gün
+unit.narrow.degree	dərəcə||{0} dər
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	qal|{0}/qal|{0} qal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	qram|{0}/q|{0} q
+unit.narrow.hectare	hektar||{0} ha
+unit.narrow.hour	saat|{0}/saat|{0} saat
+unit.narrow.inch	düym|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kiloqram|{0}/kq|{0} kq
+unit.narrow.kilometer	kilometr|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	kilometr/saat||{0} km/saat
+unit.narrow.liter	litr|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	metr|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μsan||{0} μsan
+unit.narrow.mile	mil||{0} mil
+unit.narrow.mile-per-gallon	mil/qal||{0} mil/qal
+unit.narrow.mile-per-hour	mil/saat||{0} mil/saat
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	millimetr||{0} mm
+unit.narrow.millisecond	msan||{0} msan
+unit.narrow.minute	dəq|{0}/dəq|{0} dəq
+unit.narrow.month	ay|{0}/ay|{0} ay
+unit.narrow.nanosecond	nsan||{0} nsan
+unit.narrow.ounce	unsiya|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PBayt||{0} PB
+unit.narrow.pound	funt|{0}/lb|{0} lb
+unit.narrow.second	san|{0}/san|{0} san
+unit.narrow.stone	stoun||{0} stoun
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	hft|{0}/hft|{0} hft
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	il|{0}/il|{0} il
+unit.short.acre	akr||{0} ak
+unit.short.bit	bit||{0} bit
+unit.short.byte	bayt||{0} bayt
+unit.short.celsius	dərəcə Selsi||{0}°C
+unit.short.centimeter	sm|{0}/sm|{0} sm
+unit.short.day	gün|{0}/gün|{0} gün
+unit.short.degree	dərəcə||{0} dər
+unit.short.fahrenheit	dərəcə Farengeyt||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	fut|{0}/ft|{0} ft
+unit.short.gallon	qal|{0}/qal|{0} qal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	qram|{0}/q|{0} q
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	saat|{0}/saat|{0} saat
+unit.short.inch	düym|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kiloqram|{0}/kq|{0} kq
+unit.short.kilometer	kilometr|{0}/km|{0} km
+unit.short.kilometer-per-hour	kilometr/saat||{0} km/saat
+unit.short.liter	litr|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	metr|{0}/m|{0} m
+unit.short.meter-per-second	metr/saniyə||{0} m/s
+unit.short.microsecond	μsan||{0} μsan
+unit.short.mile	mil||{0} mil
+unit.short.mile-per-gallon	mil/qal||{0} mil/qal
+unit.short.mile-per-hour	mil/saat||{0} mil/saat
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	millimetr||{0} mm
+unit.short.millisecond	millisaniyə||{0} msan
+unit.short.minute	dəqiqə|{0}/dəq|{0} dəq
+unit.short.month	ay|{0}/ay|{0} ay
+unit.short.nanosecond	nsan||{0} nsan
+unit.short.ounce	unsiya|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	faiz||{0}%
+unit.short.petabyte	PBayt||{0} PB
+unit.short.pound	funt|{0}/lb|{0} lb
+unit.short.second	saniyə|{0}/san|{0} san
+unit.short.stone	stone||{0} stone
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	həftə|{0}/hft|{0} hft
+unit.short.yard	yard||{0} yd
+unit.short.year	il|{0}/il|{0} il
+zone	GMT{0}|+HH:mm;-HH:mm|{0} Vaxtı|{1} ({0})
+zone.meta.Afghanistan	|Əfqanıstan Vaxtı||||
+zone.meta.Africa_Central	|Mərkəzi Afrika Vaxtı||||
+zone.meta.Africa_Eastern	|Şərqi Afrika Vaxtı||||
+zone.meta.Africa_Southern	|Cənubi Afrika Vaxtı||||
+zone.meta.Africa_Western	|Qərbi Afrika Vaxtı||||
+zone.meta.Alaska	Alyaska Vaxtı|Alyaska Standart Vaxtı|Alyaska Yay Vaxtı|||
+zone.meta.Amazon	Amazon Vaxtı|Amazon Standart Vaxtı|Amazon Yay Vaxtı|||
+zone.meta.America_Central	Mərkəzi Amerika saat qurşağı|Mərkəzi Amerika Standart Vaxtı|Mərkəzi Amerika yay vaxtı|||
+zone.meta.America_Eastern	Şimali Şərqi Amerika Vaxtı|Şimali Şərqi Amerika Standart Vaxtı|Şimali Şərqi Amerika Yay Vaxtı|||
+zone.meta.America_Mountain	Şimali Dağlıq Amerika Vaxtı|Şimali Dağlıq Amerika Standart Vaxtı|Şimali Dağlıq Amerika Yay Vaxtı|||
+zone.meta.America_Pacific	Şimali Amerika Sakit Okean Vaxtı|Şimali Amerika Sakit Okean Standart Vaxtı|Şimali Amerika Sakit Okean Yay Vaxtı|||
+zone.meta.Apia	Apia Vaxtı|Apia Standart Vaxtı|Apia Yay Vaxtı|||
+zone.meta.Arabian	Ərəbistan Vaxtı|Ərəbistan Standart Vaxtı|Ərəbistan Yay Vaxtı|||
+zone.meta.Argentina	Argentina Vaxtı|Argentina Standart Vaxtı|Argentina Yay Vaxtı|||
+zone.meta.Argentina_Western	Qərbi Argentina Vaxtı|Qərbi Argentina Standart Vaxtı|Qərbi Argentina Yay Vaxtı|||
+zone.meta.Armenia	Ermənistan Vaxtı|Ermənistan Standart Vaxtı|Ermənistan Yay Vaxtı|||
+zone.meta.Atlantic	Atlantik saat qurşağı|Atlantik Standart Vaxt|Atlantik Yay Vaxtı|||
+zone.meta.Australia_Central	Mərkəzi Avstraliya Vaxtı|Mərkəzi Avstraliya Standart Vaxtı|Mərkəzi Avstraliya Yay Vaxtı|||
+zone.meta.Australia_CentralWestern	Mərkəzi Qərbi Avstraliya Vaxtı|Mərkəzi Qərbi Avstraliya Standart Vaxtı|Mərkəzi Qərbi Avstraliya Yay Vaxtı|||
+zone.meta.Australia_Eastern	Şərqi Avstraliya Vaxtı|Şərqi Avstraliya Standart Vaxtı|Şərqi Avstraliya Yay Vaxtı|||
+zone.meta.Australia_Western	Qərbi Avstraliya Vaxtı|Qərbi Avstraliya Standart Vaxtı|Qərbi Avstraliya Yay Vaxtı|||
+zone.meta.Azerbaijan	Azərbaycan Vaxtı|Azərbaycan Standart Vaxtı|Azərbaycan Yay Vaxtı|||
+zone.meta.Azores	Azor Vaxtı|Azor Standart Vaxtı|Azor Yay Vaxtı|||
+zone.meta.Bangladesh	Banqladeş Vaxtı|Banqladeş Standart Vaxtı|Banqladeş Yay Vaxtı|||
+zone.meta.Bhutan	|Butan Vaxtı||||
+zone.meta.Bolivia	|Boliviya Vaxtı||||
+zone.meta.Brasilia	Braziliya Vaxtı|Braziliya Standart Vaxtı|Braziliya Yay Vaxtı|||
+zone.meta.Brunei	|Brunei Darussalam vaxtı||||
+zone.meta.Cape_Verde	Kape Verde Vaxtı|Kape Verde Standart Vaxtı|Kape Verde Yay Vaxtı|||
+zone.meta.Chamorro	|Çamorro Vaxtı||||
+zone.meta.Chatham	Çatham Vaxtı|Çatham Standart Vaxtı|Çatham Yay Vaxtı|||
+zone.meta.Chile	Çili Vaxtı|Çili Standart Vaxtı|Çili Yay Vaxtı|||
+zone.meta.China	Çin Vaxtı|Çin Standart Vaxtı|Çin Yay Vaxtı|||
+zone.meta.Christmas	|Milad Adası Vaxtı||||
+zone.meta.Cocos	|Kokos Adaları Vaxtı||||
+zone.meta.Colombia	Kolumbiya Vaxtı|Kolumbiya Standart Vaxtı|Kolumbiya Yay Vaxtı|||
+zone.meta.Cook	Kuk Adaları Vaxtı|Kuk Adaları Standart Vaxtı|Kuk Adaları Yarım Yay Vaxtı|||
+zone.meta.Cuba	Kuba Vaxtı|Kuba Standart Vaxtı|Kuba Yay Vaxtı|||
+zone.meta.Davis	|Devis Vaxtı||||
+zone.meta.DumontDUrville	|Dümon-d’Ürvil Vaxtı||||
+zone.meta.East_Timor	|Şərqi Timor Vaxtı||||
+zone.meta.Easter	Pasxa Adası Vaxtı|Pasxa Adası Standart Vaxtı|Pasxa Adası Yay Vaxtı|||
+zone.meta.Ecuador	|Ekvador Vaxtı||||
+zone.meta.Europe_Central	Mərkəzi Avropa Vaxtı|Mərkəzi Avropa Standart Vaxtı|Mərkəzi Avropa Yay Vaxtı|||
+zone.meta.Europe_Eastern	Şərqi Avropa Vaxtı|Şərqi Avropa Standart Vaxtı|Şərqi Avropa Yay Vaxtı|||
+zone.meta.Europe_Further_Eastern	|Kənar Şərqi Avropa Vaxtı||||
+zone.meta.Europe_Western	Qərbi Avropa Vaxtı|Qərbi Avropa Standart Vaxtı|Qərbi Avropa Yay Vaxtı|||
+zone.meta.Falkland	Folklend Adaları Vaxtı|Folklend Adaları Standart Vaxtı|Folklend Adaları Yay Vaxtı|||
+zone.meta.Fiji	Fici Vaxtı|Fici Standart Vaxtı|Fici Yay Vaxtı|||
+zone.meta.French_Guiana	|Fransız Qvianası Vaxtı||||
+zone.meta.French_Southern	|Fransız Cənubi və Antarktik Vaxtı||||
+zone.meta.GMT	|Qrinviç Orta Vaxtı||||
+zone.meta.Galapagos	|Qalapaqos Vaxtı||||
+zone.meta.Gambier	|Qambier Vaxtı||||
+zone.meta.Georgia	Gurcüstan Vaxtı|Gurcüstan Standart Vaxtı|Gurcüstan Yay Vaxtı|||
+zone.meta.Gilbert_Islands	|Gilbert Adaları Vaxtı||||
+zone.meta.Greenland_Eastern	Şərqi Qrenlandiya Vaxtı|Şərqi Qrenlandiya Standart Vaxtı|Şərqi Qrenlandiya Yay Vaxtı|||
+zone.meta.Greenland_Western	Qərbi Qrenlandiya Vaxtı|Qərbi Qrenlandiya Standart Vaxtı|Qərbi Qrenlandiya Yay Vaxtı|||
+zone.meta.Gulf	|Körfəz Vaxtı||||
+zone.meta.Guyana	|Qayana Vaxtı||||
+zone.meta.Hawaii	|Havay-Aleut Standart Vaxtı||||
+zone.meta.Hawaii_Aleutian	Havay-Aleut Vaxtı|Havay-Aleut Standart Vaxtı|Havay-Aleut Yay Vaxtı|||
+zone.meta.Hong_Kong	Honq Konq Vaxtı|Honq Konq Standart Vaxtı|Honq Konq Yay Vaxtı|||
+zone.meta.Hovd	Hovd Vaxtı|Hovd Standart Vaxtı|Hovd Yay Vaxtı|||
+zone.meta.India	|Hindistan Vaxtı||||
+zone.meta.Indian_Ocean	|Hind Okeanı Vaxtı||||
+zone.meta.Indochina	|Hindçin Vaxtı||||
+zone.meta.Indonesia_Central	|Mərkəzi İndoneziya Vaxtı||||
+zone.meta.Indonesia_Eastern	|Şərqi İndoneziya Vaxtı||||
+zone.meta.Indonesia_Western	|Qərbi İndoneziya Vaxtı||||
+zone.meta.Iran	İran Vaxtı|İran Standart Vaxtı|İran Yay Vaxtı|||
+zone.meta.Irkutsk	İrkutsk Vaxtı|İrkutsk Standart Vaxtı|İrkutsk Yay Vaxtı|||
+zone.meta.Israel	İsrail Vaxtı|İsrail Standart Vaxtı|İsrail Yay Vaxtı|||
+zone.meta.Japan	Yaponiya Vaxtı|Yaponiya Standart Vaxtı|Yaponiya Yay Vaxtı|||
+zone.meta.Kazakhstan	|Qazaxıstan vaxtı||||
+zone.meta.Kazakhstan_Eastern	|Şərqi Qazaxıstan Vaxtı||||
+zone.meta.Kazakhstan_Western	|Qərbi Qazaxıstan Vaxtı||||
+zone.meta.Korea	Koreya Vaxtı|Koreya Standart Vaxtı|Koreya Yay Vaxtı|||
+zone.meta.Kosrae	|Korse Vaxtı||||
+zone.meta.Krasnoyarsk	Krasnoyarsk Vaxtı|Krasnoyarsk Standart Vaxtı|Krasnoyarsk Yay Vaxtı|||
+zone.meta.Kyrgystan	|Qırğızıstan Vaxtı||||
+zone.meta.Line_Islands	|Layn Adaları Vaxtı||||
+zone.meta.Lord_Howe	Lord Hau Vaxtı|Lord Hau Standart Vaxtı|Lord Hau Yay vaxtı|||
+zone.meta.Magadan	Maqadan Vaxtı|Maqadan Standart Vaxtı|Maqadan Yay Vaxtı|||
+zone.meta.Malaysia	|Malayziya Vaxtı||||
+zone.meta.Maldives	|Maldiv Vaxtı||||
+zone.meta.Marquesas	|Markesas Vaxtı||||
+zone.meta.Marshall_Islands	|Marşal Adaları Vaxtı||||
+zone.meta.Mauritius	Mavriki Vaxtı|Mavriki Standart Vaxtı|Mavriki Yay Vaxtı|||
+zone.meta.Mawson	|Mouson Vaxtı||||
+zone.meta.Mexico_Pacific	Meksika Sakit Okean Vaxtı|Meksika Sakit Okean Standart Vaxtı|Meksika Sakit Okean Yay Vaxtı|||
+zone.meta.Mongolia	Ulanbator Vaxtı|Ulanbator Standart Vaxtı|Ulanbator Yay Vaxtı|||
+zone.meta.Moscow	Moskva Vaxtı|Moskva Standart Vaxtı|Moskva Yay vaxtı|||
+zone.meta.Myanmar	|Myanma Vaxtı||||
+zone.meta.Nauru	|Nauru Vaxtı||||
+zone.meta.Nepal	|Nepal vaxtı||||
+zone.meta.New_Caledonia	Yeni Kaledoniya Vaxtı|Yeni Kaledoniya Standart Vaxtı|Yeni Kaledoniya Yay Vaxtı|||
+zone.meta.New_Zealand	Yeni Zelandiya Vaxtı|Yeni Zelandiya Standart Vaxtı|Yeni Zelandiya Yay Vaxtı|||
+zone.meta.Newfoundland	Nyufaundlend Vaxtı|Nyufaundlend Standart Vaxtı|Nyufaundlend Yay Vaxtı|||
+zone.meta.Niue	|Niue Vaxtı||||
+zone.meta.Norfolk	Norfolk Adası Vaxtı|Norfolk Adası Standart Vaxtı|Norfolk Adası Yay Vaxtı|||
+zone.meta.Noronha	Fernando de Noronya Vaxtı|Fernando de Noronya Standart Vaxtı|Fernando de Noronya Yay Vaxtı|||
+zone.meta.Novosibirsk	Novosibirsk Vaxtı|Novosibirsk Standart Vaxtı|Novosibirsk Yay Vaxtı|||
+zone.meta.Omsk	Omsk Vaxtı|Omsk Standart Vaxtı|Omsk Yay Vaxtı|||
+zone.meta.Pakistan	Pakistan Vaxtı|Pakistan Standart vaxtı|Pakistan Yay Vaxtı|||
+zone.meta.Palau	|Palau Vaxtı||||
+zone.meta.Papua_New_Guinea	|Papua Yeni Qvineya Vaxtı||||
+zone.meta.Paraguay	Paraqvay Vaxtı|Paraqvay Standart Vaxtı|Paraqvay Yay Vaxtı|||
+zone.meta.Peru	Peru Vaxtı|Peru Standart Vaxtı|Peru Yay Vaxtı|||
+zone.meta.Philippines	Filippin Vaxtı|Filippin Standart Vaxtı|Filippin Yay Vaxtı|||
+zone.meta.Phoenix_Islands	|Feniks Adaları Vaxtı||||
+zone.meta.Pierre_Miquelon	Müqəddəs Pyer və Mikelon Vaxtı|Müqəddəs Pyer və Mikelon Standart Vaxtı|Müqəddəs Pyer və Mikelon Yay Vaxtı|||
+zone.meta.Pitcairn	|Pitkern Vaxtı||||
+zone.meta.Ponape	|Ponape Vaxtı||||
+zone.meta.Pyongyang	|Pxenyan Vaxtı||||
+zone.meta.Reunion	|Reyunyon||||
+zone.meta.Rothera	|Rotera Vaxtı||||
+zone.meta.Sakhalin	Saxalin Vaxtı|Saxalin Standart Vaxtı|Saxalin Yay Vaxtı|||
+zone.meta.Samara	Samara vaxtı|Samara standart vaxtı|Samara yay vaxtı|||
+zone.meta.Samoa	Samoa Vaxtı|Samoa Standart Vaxtı|Samoa Yay Vaxtı|||
+zone.meta.Seychelles	|Seyşel Adaları Vaxtı||||
+zone.meta.Singapore	|Sinqapur Vaxtı||||
+zone.meta.Solomon	|Solomon Adaları Vaxtı||||
+zone.meta.South_Georgia	|Cənubi Corciya Vaxtı||||
+zone.meta.Suriname	|Surinam Vaxtı||||
+zone.meta.Syowa	|Syova Vaxtı||||
+zone.meta.Tahiti	|Tahiti Vaxtı||||
+zone.meta.Taipei	Taybey Vaxtı|Taybey Standart Vaxtı|Taybey Yay Vaxtı|||
+zone.meta.Tajikistan	|Tacikistan Vaxtı||||
+zone.meta.Tokelau	|Tokelau Vaxtı||||
+zone.meta.Tonga	Tonqa Vaxtı|Tonqa Standart Vaxtı|Tonqa Yay Vaxtı|||
+zone.meta.Truk	|Çuuk Vaxtı||||
+zone.meta.Turkey	Türkiya vaxtı|Türkiya standart vaxtı|Türkiya yay vaxtı|||
+zone.meta.Turkmenistan	Türkmənistan Vaxtı|Türkmənistan Standart Vaxtı|Türkmənistan Yay Vaxtı|||
+zone.meta.Tuvalu	|Tuvalu Vaxtı||||
+zone.meta.Uruguay	Uruqvay Vaxtı|Uruqvay Standart Vaxtı|Uruqvay Yay Vaxtı|||
+zone.meta.Uzbekistan	Özbəkistan Vaxtı|Özbəkistan Standart Vaxtı|Özbəkistan Yay Vaxtı|||
+zone.meta.Vanuatu	Vanuatu Vaxtı|Vanuatu Standart Vaxtı|Vaunatu Yay Vaxtı|||
+zone.meta.Venezuela	|Venesuela Vaxtı||||
+zone.meta.Vladivostok	Vladivostok Vaxtı|Vladivostok Standart Vaxtı|Vladivostok Yay Vaxtı|||
+zone.meta.Volgograd	Volqoqrad Vaxtı|Volqoqrad Standart Vaxtı|Volqoqrad Yay Vaxtı|||
+zone.meta.Vostok	|Vostok Vaxtı||||
+zone.meta.Wake	|Ueyk Vaxtı||||
+zone.meta.Wallis	|Uollis və Futuna Vaxtı||||
+zone.meta.Yakutsk	Yakutsk Vaxtı|Yakutsk Standart Vaxtı|Yakutsk Yay Vaxtı|||
+zone.meta.Yekaterinburg	Yekaterinburq Vaxtı|Yekaterinburq Standart Vaxtı|Yekaterinburq Yay Vaxtı|||
+zone.meta.Yukon	|Yukon Vaxtı||||
+zone.name.Africa/Abidjan	Abican||||||
+zone.name.Africa/Accra	Akkra||||||
+zone.name.Africa/Addis_Ababa	Əddis Əbəbə||||||
+zone.name.Africa/Algiers	Əlcəzair||||||
+zone.name.Africa/Asmara	Əsmərə||||||
+zone.name.Africa/Bangui	Banqui||||||
+zone.name.Africa/Banjul	Bancul||||||
+zone.name.Africa/Blantyre	Blantir||||||
+zone.name.Africa/Brazzaville	Brazzavil||||||
+zone.name.Africa/Cairo	Qahirə||||||
+zone.name.Africa/Casablanca	Kasablanka||||||
+zone.name.Africa/Ceuta	Seuta||||||
+zone.name.Africa/Conakry	Konakri||||||
+zone.name.Africa/Dar_es_Salaam	Dar es Salam||||||
+zone.name.Africa/Djibouti	Cibuti||||||
+zone.name.Africa/Douala	Duala||||||
+zone.name.Africa/El_Aaiun	Əl Əyun||||||
+zone.name.Africa/Freetown	Fritaun||||||
+zone.name.Africa/Gaborone	Qaboron||||||
+zone.name.Africa/Johannesburg	Yohanesburq||||||
+zone.name.Africa/Khartoum	Xartum||||||
+zone.name.Africa/Kigali	Kiqali||||||
+zone.name.Africa/Kinshasa	Kinşasa||||||
+zone.name.Africa/Lagos	Laqos||||||
+zone.name.Africa/Libreville	Librevil||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Lubumbashi	Lubumbaşi||||||
+zone.name.Africa/Mogadishu	Moqadişu||||||
+zone.name.Africa/Ndjamena	Ncamena||||||
+zone.name.Africa/Nouakchott	Nouakşot||||||
+zone.name.Africa/Ouagadougou	Uqaduqu||||||
+zone.name.Africa/Sao_Tome	San Tom||||||
+zone.name.Africa/Windhoek	Vindhuk||||||
+zone.name.America/Anchorage	Ankorac||||||
+zone.name.America/Anguilla	Angilya||||||
+zone.name.America/Antigua	Antiqua||||||
+zone.name.America/Araguaina	Araguayna||||||
+zone.name.America/Argentina/Buenos_Aires	Buenos Ayres||||||
+zone.name.America/Argentina/Catamarca	Katamarka||||||
+zone.name.America/Argentina/Cordoba	Kordoba||||||
+zone.name.America/Argentina/La_Rioja	Rioxa||||||
+zone.name.America/Argentina/Rio_Gallegos	Rio Qalyeqos||||||
+zone.name.America/Argentina/San_Juan	San Xuan||||||
+zone.name.America/Argentina/Tucuman	Tukuman||||||
+zone.name.America/Argentina/Ushuaia	Uşuaya||||||
+zone.name.America/Asuncion	Asunsion||||||
+zone.name.America/Bahia	Bahiya||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Belize	Beliz||||||
+zone.name.America/Blanc-Sablon	Blank-Sablon||||||
+zone.name.America/Bogota	Boqota||||||
+zone.name.America/Boise	Boyse||||||
+zone.name.America/Cambridge_Bay	Kembric Körfəzi||||||
+zone.name.America/Campo_Grande	Kampo Qrande||||||
+zone.name.America/Cancun	Kankun||||||
+zone.name.America/Caracas	Karakas||||||
+zone.name.America/Cayenne	Kayen||||||
+zone.name.America/Cayman	Kayman||||||
+zone.name.America/Chicago	Çikaqo||||||
+zone.name.America/Chihuahua	Çihuahua||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Costa_Rica	Kosta Rika||||||
+zone.name.America/Coyhaique	Koyayke||||||
+zone.name.America/Creston	Kreston||||||
+zone.name.America/Cuiaba	Kuyaba||||||
+zone.name.America/Curacao	Kurasao||||||
+zone.name.America/Danmarkshavn	Danmarkşavn||||||
+zone.name.America/Dawson	Douson||||||
+zone.name.America/Dawson_Creek	Douson Krik||||||
+zone.name.America/Detroit	Detroyt||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Edmonton	Edmondton||||||
+zone.name.America/Eirunepe	İrunepe||||||
+zone.name.America/El_Salvador	Salvador||||||
+zone.name.America/Glace_Bay	Qleys Körfəzi||||||
+zone.name.America/Goose_Bay	Quz Körfəzi||||||
+zone.name.America/Grand_Turk	Qrand Turk||||||
+zone.name.America/Grenada	Qrenada||||||
+zone.name.America/Guadeloupe	Qvadelupa||||||
+zone.name.America/Guatemala	Qvatemala||||||
+zone.name.America/Guayaquil	Quayakil||||||
+zone.name.America/Guyana	Qayana||||||
+zone.name.America/Halifax	Halifaks||||||
+zone.name.America/Hermosillo	Hermosilo||||||
+zone.name.America/Indiana/Indianapolis	İndianapolis||||||
+zone.name.America/Indiana/Knox	Noks||||||
+zone.name.America/Indiana/Marengo	Marenqo||||||
+zone.name.America/Indiana/Petersburg	Pitersburq||||||
+zone.name.America/Indiana/Tell_City	Tell||||||
+zone.name.America/Indiana/Vevay	Vivey||||||
+zone.name.America/Indiana/Vincennes	Vinsen||||||
+zone.name.America/Indiana/Winamac	Vinamak||||||
+zone.name.America/Inuvik	İnuvik||||||
+zone.name.America/Iqaluit	İqaluit||||||
+zone.name.America/Jamaica	Yamayka||||||
+zone.name.America/Juneau	Cuno||||||
+zone.name.America/Kentucky/Louisville	Luisvil||||||
+zone.name.America/Kentucky/Monticello	Montiçello||||||
+zone.name.America/Kralendijk	Kralendik||||||
+zone.name.America/La_Paz	La Pas||||||
+zone.name.America/Los_Angeles	Los Anceles||||||
+zone.name.America/Lower_Princes	Aşağı Prins Kvartalı||||||
+zone.name.America/Maceio	Maseyo||||||
+zone.name.America/Managua	Manaqua||||||
+zone.name.America/Marigot	Mariqot||||||
+zone.name.America/Martinique	Martinik||||||
+zone.name.America/Mazatlan	Mazaltan||||||
+zone.name.America/Menominee	Menomini||||||
+zone.name.America/Mexico_City	Mexiko||||||
+zone.name.America/Miquelon	Mikelon||||||
+zone.name.America/Moncton	Monkton||||||
+zone.name.America/Monterrey	Monterey||||||
+zone.name.America/Montserrat	Monserat||||||
+zone.name.America/New_York	Nyu York||||||
+zone.name.America/Nome	Nom||||||
+zone.name.America/Noronha	Noronya||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Şimali Dakota||||||
+zone.name.America/North_Dakota/Center	Mərkəz, Şimal Dakota||||||
+zone.name.America/North_Dakota/New_Salem	Nyu Salem||||||
+zone.name.America/Ojinaga	Ocinaqa||||||
+zone.name.America/Phoenix	Feniks||||||
+zone.name.America/Port-au-Prince	Port-o-Prins||||||
+zone.name.America/Port_of_Spain	İspan Limanı||||||
+zone.name.America/Porto_Velho	Porto Velyo||||||
+zone.name.America/Puerto_Rico	Puerto Riko||||||
+zone.name.America/Rankin_Inlet	Rankin Girişi||||||
+zone.name.America/Recife	Resif||||||
+zone.name.America/Regina	Recina||||||
+zone.name.America/Resolute	Rezolyut||||||
+zone.name.America/Rio_Branco	Rio Branko||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Santiago	Santyaqo||||||
+zone.name.America/Santo_Domingo	Santo Dominqo||||||
+zone.name.America/Sao_Paulo	San Paulo||||||
+zone.name.America/Scoresbysund	Skoresbisund||||||
+zone.name.America/St_Barthelemy	Sent-Bartelemi||||||
+zone.name.America/St_Johns	Sent Cons||||||
+zone.name.America/St_Kitts	San Kits||||||
+zone.name.America/St_Lucia	San Lüsiya||||||
+zone.name.America/St_Thomas	San Tomas||||||
+zone.name.America/St_Vincent	San Vinsent||||||
+zone.name.America/Swift_Current	Svift Kurent||||||
+zone.name.America/Tegucigalpa	Tequsiqalpa||||||
+zone.name.America/Thule	Tul||||||
+zone.name.America/Tijuana	Tixuana||||||
+zone.name.America/Vancouver	Vankuver||||||
+zone.name.America/Whitehorse	Uaythors||||||
+zone.name.America/Winnipeg	Vinnipeq||||||
+zone.name.Antarctica/Casey	Keysi||||||
+zone.name.Antarctica/Davis	Deyvis||||||
+zone.name.Antarctica/DumontDUrville	Dumont d’Urvil||||||
+zone.name.Antarctica/Macquarie	Makuari||||||
+zone.name.Antarctica/Mawson	Mouson||||||
+zone.name.Antarctica/McMurdo	Mak Murdo||||||
+zone.name.Antarctica/Syowa	Syova||||||
+zone.name.Arctic/Longyearbyen	Lonqyir||||||
+zone.name.Asia/Almaty	Almatı||||||
+zone.name.Asia/Anadyr	Anadır||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Ashgabat	Aşqabat||||||
+zone.name.Asia/Atyrau	Atırau||||||
+zone.name.Asia/Baghdad	Bağdad||||||
+zone.name.Asia/Bahrain	Bəhreyn||||||
+zone.name.Asia/Baku	Bakı||||||
+zone.name.Asia/Bangkok	Banqkok||||||
+zone.name.Asia/Beirut	Beyrut||||||
+zone.name.Asia/Bishkek	Bişkek||||||
+zone.name.Asia/Brunei	Bruney||||||
+zone.name.Asia/Chita	Çita||||||
+zone.name.Asia/Colombo	Kolombo||||||
+zone.name.Asia/Damascus	Dəməşq||||||
+zone.name.Asia/Dhaka	Dəkkə||||||
+zone.name.Asia/Dubai	Dubay||||||
+zone.name.Asia/Dushanbe	Düşənbə||||||
+zone.name.Asia/Famagusta	Famaqusta||||||
+zone.name.Asia/Gaza	Qəza||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Şi Min||||||
+zone.name.Asia/Hong_Kong	Honq Konq||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	İrkutsk||||||
+zone.name.Asia/Jakarta	Cakarta||||||
+zone.name.Asia/Jayapura	Cayapura||||||
+zone.name.Asia/Jerusalem	Yerusəlim||||||
+zone.name.Asia/Kabul	Kabil||||||
+zone.name.Asia/Kamchatka	Kamçatka||||||
+zone.name.Asia/Karachi	Karaçi||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Xandıqa||||||
+zone.name.Asia/Kolkata	Kəlkətə||||||
+zone.name.Asia/Kuching	Kuçinq||||||
+zone.name.Asia/Kuwait	Küveyt||||||
+zone.name.Asia/Macau	Makao||||||
+zone.name.Asia/Magadan	Maqadan||||||
+zone.name.Asia/Makassar	Makasar||||||
+zone.name.Asia/Muscat	Muskat||||||
+zone.name.Asia/Nicosia	Nikosiya||||||
+zone.name.Asia/Phnom_Penh	Pnom Pen||||||
+zone.name.Asia/Pyongyang	Pxenyan||||||
+zone.name.Asia/Qyzylorda	Qızılorda||||||
+zone.name.Asia/Riyadh	Riyad||||||
+zone.name.Asia/Sakhalin	Saxalin||||||
+zone.name.Asia/Samarkand	Səmərqənd||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Shanghai	Şanxay||||||
+zone.name.Asia/Singapore	Sinqapur||||||
+zone.name.Asia/Srednekolymsk	Srednekolımsk||||||
+zone.name.Asia/Taipei	Taybey||||||
+zone.name.Asia/Tashkent	Daşkənd||||||
+zone.name.Asia/Ulaanbaatar	Ulanbator||||||
+zone.name.Asia/Urumqi	Urumçi||||||
+zone.name.Asia/Vientiane	Vyentyan||||||
+zone.name.Asia/Yangon	Ranqun||||||
+zone.name.Asia/Yekaterinburg	Yekaterinburq||||||
+zone.name.Atlantic/Azores	Azor||||||
+zone.name.Atlantic/Bermuda	Bermud adaları||||||
+zone.name.Atlantic/Canary	Kanar||||||
+zone.name.Atlantic/Cape_Verde	Kape Verde||||||
+zone.name.Atlantic/Faroe	Farer||||||
+zone.name.Atlantic/Madeira	Madeyra||||||
+zone.name.Atlantic/Reykjavik	Reykyavik||||||
+zone.name.Atlantic/South_Georgia	Cənubi Corciya||||||
+zone.name.Atlantic/St_Helena	Müqəddəs Yelena||||||
+zone.name.Atlantic/Stanley	Stenli||||||
+zone.name.Australia/Adelaide	Adelaida||||||
+zone.name.Australia/Brisbane	Brisbeyn||||||
+zone.name.Australia/Darwin	Darvin||||||
+zone.name.Australia/Eucla	Yukla||||||
+zone.name.Australia/Lord_Howe	Lord Hau||||||
+zone.name.Australia/Melbourne	Melburn||||||
+zone.name.Australia/Perth	Pert||||||
+zone.name.Australia/Sydney	Sidney||||||
+zone.name.Europe/Astrakhan	Həştərxan||||||
+zone.name.Europe/Athens	Afina||||||
+zone.name.Europe/Belgrade	Belqrad||||||
+zone.name.Europe/Brussels	Brüssel||||||
+zone.name.Europe/Bucharest	Buxarest||||||
+zone.name.Europe/Budapest	Budapeşt||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Kişinyov||||||
+zone.name.Europe/Copenhagen	Kopenhagen||||||
+zone.name.Europe/Dublin	|||İrlandiya Yay Vaxtı|||
+zone.name.Europe/Gibraltar	Cəbəli-Tariq||||||
+zone.name.Europe/Guernsey	Gernzey||||||
+zone.name.Europe/Isle_of_Man	Men Adası||||||
+zone.name.Europe/Istanbul	İstanbul||||||
+zone.name.Europe/Jersey	Cersi||||||
+zone.name.Europe/Kaliningrad	Kalininqrad||||||
+zone.name.Europe/Kyiv	Kiyev||||||
+zone.name.Europe/Lisbon	Lissabon||||||
+zone.name.Europe/Ljubljana	Lyublyana||||||
+zone.name.Europe/London	|||Britaniya Yay Vaxtı|||
+zone.name.Europe/Luxembourg	Lüksemburq||||||
+zone.name.Europe/Mariehamn	Mariham||||||
+zone.name.Europe/Monaco	Monako||||||
+zone.name.Europe/Moscow	Moskva||||||
+zone.name.Europe/Podgorica	Podqoritsa||||||
+zone.name.Europe/Prague	Praqa||||||
+zone.name.Europe/Riga	Riqa||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/Sarajevo	Sarayevo||||||
+zone.name.Europe/Skopje	Skopye||||||
+zone.name.Europe/Sofia	Sofiya||||||
+zone.name.Europe/Stockholm	Stokholm||||||
+zone.name.Europe/Tallinn	Tallin||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Vaduz	Vaduts||||||
+zone.name.Europe/Vatican	Vatikan||||||
+zone.name.Europe/Vienna	Vyana||||||
+zone.name.Europe/Vilnius	Vilnüs||||||
+zone.name.Europe/Volgograd	Volqoqrad||||||
+zone.name.Europe/Warsaw	Varşava||||||
+zone.name.Europe/Zagreb	Zaqreb||||||
+zone.name.Europe/Zurich	Sürix||||||
+zone.name.Indian/Chagos	Çaqos||||||
+zone.name.Indian/Christmas	Milad||||||
+zone.name.Indian/Cocos	Kokos||||||
+zone.name.Indian/Comoro	Komoro||||||
+zone.name.Indian/Kerguelen	Kergelen||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldiv||||||
+zone.name.Indian/Mauritius	Mavriki||||||
+zone.name.Indian/Mayotte	Mayot||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Auckland	Oklənd||||||
+zone.name.Pacific/Bougainville	Buqanvil||||||
+zone.name.Pacific/Chatham	Çatam||||||
+zone.name.Pacific/Chuuk	Çuuk||||||
+zone.name.Pacific/Easter	Pasxa||||||
+zone.name.Pacific/Fiji	Fici||||||
+zone.name.Pacific/Galapagos	Qalapaqos||||||
+zone.name.Pacific/Gambier	Qambiyer||||||
+zone.name.Pacific/Guadalcanal	Quadalkanal||||||
+zone.name.Pacific/Guam	Quam||||||
+zone.name.Pacific/Kiritimati	Kirimati||||||
+zone.name.Pacific/Kosrae	Kosraye||||||
+zone.name.Pacific/Kwajalein	Kvajaleyn||||||
+zone.name.Pacific/Majuro	Macuro||||||
+zone.name.Pacific/Marquesas	Markesas||||||
+zone.name.Pacific/Midway	Midvey||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pago_Pago	Paqo Paqo||||||
+zone.name.Pacific/Pitcairn	Pitkern||||||
+zone.name.Pacific/Port_Moresby	Port Moresbi||||||
+zone.name.Pacific/Rarotonga	Rarotonqa||||||
+zone.name.Pacific/Saipan	Saypan||||||
+zone.name.Pacific/Tarawa	Tarava||||||
+zone.name.Pacific/Tongatapu	Tonqapatu||||||
+zone.name.Pacific/Wake	Veyk||||||
+zone.name.Pacific/Wallis	Uollis||||||
+zone.name.UTC	||Koordinasiya edilmiş ümumdünya vaxtı|||UTC|
+=az-Cyrl
+compact.currency.latn.03	¤ 0K
+compact.currency.latn.04	¤ 00K
+compact.currency.latn.05	¤ 000K
+compact.currency.latn.06	¤ 0M
+compact.currency.latn.07	¤ 00M
+compact.currency.latn.08	¤ 000M
+compact.currency.latn.09	¤ 0G
+compact.currency.latn.10	¤ 00G
+compact.currency.latn.11	¤ 000G
+compact.currency.latn.12	¤ 0T
+compact.currency.latn.13	¤ 00T
+compact.currency.latn.14	¤ 000T
+compact.long.latn.03	0K
+compact.long.latn.04	00K
+compact.long.latn.05	000K
+compact.long.latn.06	0M
+compact.long.latn.07	00M
+compact.long.latn.08	000M
+compact.long.latn.09	0G
+compact.long.latn.10	00G
+compact.long.latn.11	000G
+compact.long.latn.12	0T
+compact.long.latn.13	00T
+compact.long.latn.14	000T
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0G
+compact.short.latn.10	00G
+compact.short.latn.11	000G
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+currency-name.latn	{0} {1}
+currency.AFN	AFN||؋
+currency.AMD	AMD||֏
+currency.AOA	AOA||Kz
+currency.ARS	ARS||$
+currency.AUD	AUD|A$|$
+currency.AZN	AZN|₼|
+currency.BAM	BAM||KM
+currency.BBD	BBD||$
+currency.BDT	BDT||৳
+currency.BMD	BMD||$
+currency.BND	BND||$
+currency.BOB	BOB||Bs
+currency.BRL	BRL|R$|
+currency.BSD	BSD||$
+currency.BWP	BWP||P
+currency.BZD	BZD||$
+currency.CAD	CAD|CA$|$
+currency.CLP	CLP||$
+currency.CNY	CNY|CN¥|¥
+currency.COP	COP||$
+currency.CRC	CRC||₡
+currency.CUP	CUP||$
+currency.CZK	CZK||Kč
+currency.DKK	DKK||kr
+currency.DOP	DOP||$
+currency.EGP	EGP||E£
+currency.EUR	EUR|€|
+currency.FJD	FJD||$
+currency.FKP	FKP||£
+currency.GBP	GBP|£|
+currency.GEL	GEL||₾
+currency.GHS	GHS||GH₵
+currency.GIP	GIP||£
+currency.GNF	GNF||FG
+currency.GTQ	GTQ||Q
+currency.GYD	GYD||$
+currency.HKD	HKD|HK$|$
+currency.HNL	HNL||L
+currency.HUF	HUF||Ft
+currency.IDR	IDR||Rp
+currency.ILS	ILS|₪|
+currency.INR	INR|₹|
+currency.ISK	ISK||kr
+currency.JMD	JMD||$
+currency.JPY	JPY|JP¥|¥
+currency.KGS	KGS||⃀
+currency.KHR	KHR||៛
+currency.KMF	KMF||CF
+currency.KPW	KPW||₩
+currency.KRW	KRW|₩|
+currency.KYD	KYD||$
+currency.KZT	KZT||₸
+currency.LAK	LAK||₭
+currency.LBP	LBP||L£
+currency.LKR	LKR||Rs
+currency.LRD	LRD||$
+currency.MGA	MGA||Ar
+currency.MMK	MMK||K
+currency.MNT	MNT||₮
+currency.MUR	MUR||Rs
+currency.MXN	MXN|MX$|$
+currency.MYR	MYR||RM
+currency.NAD	NAD||$
+currency.NGN	NGN||₦
+currency.NIO	NIO||C$
+currency.NOK	NOK||kr
+currency.NPR	NPR||Rs
+currency.NZD	NZD|NZ$|$
+currency.PHP	PHP|₱|
+currency.PKR	PKR||Rs
+currency.PLN	PLN||zł
+currency.PYG	PYG||₲
+currency.RON	RON||lei
+currency.RUB	RUB||₽
+currency.RWF	RWF||RF
+currency.SAR	SAR||
+currency.SBD	SBD||$
+currency.SEK	SEK||kr
+currency.SGD	SGD||$
+currency.SHP	SHP||£
+currency.SRD	SRD||$
+currency.SSP	SSP||£
+currency.STN	STN||Db
+currency.SYP	SYP||£
+currency.THB	THB||฿
+currency.TOP	TOP||T$
+currency.TRY	TRY||₺
+currency.TTD	TTD||$
+currency.TWD	TWD|NT$|$
+currency.UAH	UAH||₴
+currency.USD	USD|US$|$
+currency.UYU	UYU||$
+currency.VND	VND|₫|
+currency.XAF	XAF|FCFA|
+currency.XCD	XCD|EC$|$
+currency.XCG	XCG|Cg.|
+currency.XOF	XOF|F CFA|
+currency.XPF	XPF|CFPF|
+currency.XXX	XXX|¤|
+currency.ZAR	ZAR||R
+currency.ZMW	ZMW||ZK
+date.buddhist.era.a	BE
+date.buddhist.month.fa	јан|фев|мар|апр|май|ијн|ијл|авг|сен|окт|ној|дек
+date.buddhist.month.fw	јанвар|феврал|март|апрел|май|ијун|ијул|август|сентјабр|октјабр|нојабр|декабр
+date.buddhist.month.sw	Јанвар|Феврал|Март|Апрел|Май|Ијун|Ијул|Август|Сентјабр|Октјабр|Нојабр|Декабр
+date.buddhist.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Ed	d, E
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG MM y
+date.generic.format.yyyyMEd	GGGGG dd.MM.y, E
+date.generic.format.yyyyMMM	G MMM y
+date.generic.format.yyyyMMMEd	G d MMM y, E
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	G d MMM y
+date.generic.format.yyyyMd	GGGGG dd.MM.y
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.generic.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.generic.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=GGGGG MM/y – MM/y|y=GGGGG MM/y – MM/y
+date.generic.range.yMEd	d=GGGGG dd/MM/y , E – dd/MM/y, E|M=GGGGG dd/MM/y , E – dd/MM/y, E|y=GGGGG dd/MM/y , E – dd/MM/y, E
+date.generic.range.yMMM	M=G MMM–MMM y|y=G MMM y – MMM y
+date.generic.range.yMMMEd	d=G d MMM y, E – d MMM, E|M=G d MMM y, E – d MMM, E|y=G d MMM y, E – d MMM y, E
+date.generic.range.yMMMM	M=G MMMM y –MMMM|y=G MMMM y – MMMM y
+date.generic.range.yMMMd	d=G d–d MMM y|M=G d MMM y – d MMM|y=G d MMM y – d MMM y
+date.generic.range.yMd	d=GGGGG dd/MM/y – dd/MM/y|M=GGGGG dd/MM/y – dd/MM/y|y=GGGGG dd/MM/y – dd/MM/y
+date.generic.styles	G d MMMM y, EEEE|G d MMMM, y|G d MMM y|GGGGG dd.MM.y
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Б.|Б.Е.|Ч.А.|Ч.|Ҹ.А.|Ҹ.|Ш.
+date.gregorian.day.fn	7|1|2|3|4|5|6
+date.gregorian.day.fw	базар|базар ертәси|чәршәнбә ахшамы|чәршәнбә|ҹүмә ахшамы|ҹүмә|шәнбә
+date.gregorian.era.a	е.ә.|ј.е.
+date.gregorian.era.w	ерамыздан әввәл|јени ера
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	G MMM y
+date.gregorian.format.GyMMMEd	G d MMM y, E
+date.gregorian.format.GyMMMd	G d MMM y
+date.gregorian.format.GyMd	G y-MM-dd
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	dd.MM, E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	d MMM, E
+date.gregorian.format.MMMMd	MMMM d
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	dd.MM.y, E
+date.gregorian.format.yMMM	MMM, y
+date.gregorian.format.yMMMEd	d MMM y, E
+date.gregorian.format.yMMMM	y MMMM
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	јан|фев|мар|апр|май|ијн|ијл|авг|сен|окт|ној|дек
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	јанвар|феврал|март|апрел|май|ијун|ијул|август|сентјабр|октјабр|нојабр|декабр
+date.gregorian.month.sw	Јанвар|Феврал|Март|Апрел|Май|Ијун|Ијул|Август|Сентјабр|Октјабр|Нојабр|Декабр
+date.gregorian.period.fa	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.gregorian.period.fn	midnight=ҝеҹәјары|am=а|noon=ҝ|pm=п|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.gregorian.period.fw	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.gregorian.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=MM–MM
+date.gregorian.range.MEd	d=dd.MM, E – dd.MM, E|M=dd.MM, E – dd.MM, E
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=d MMM, E – d MMM, E|M=d MMM, E – d MMM, E
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM – dd.MM|M=dd.MM – dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=dd.MM.y, E – dd.MM.y, E|M=dd.MM.y, E – dd.MM.y, E|y=dd.MM.y, E – dd.MM.y, E
+date.gregorian.range.yMMM	M=MMM – MMM y|y=y MMM – y MMM
+date.gregorian.range.yMMMEd	d=d MMM y, E – d MMM, E|M=d MMM y, E – d MMM, E|y=d MMM y, E – d MMM y, E
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=y MMM d–d|M=d MMM y – d MMM|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	d MMMM y, EEEE|d MMMM y|d MMM y|dd.MM.yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	јан|фев|мар|апр|май|ијн|ијл|авг|сен|окт|ној|дек
+date.japanese.month.fw	јанвар|феврал|март|апрел|май|ијун|ијул|август|сентјабр|октјабр|нојабр|декабр
+date.japanese.month.sw	Јанвар|Феврал|Март|Апрел|Май|Ијун|Ијул|Август|Сентјабр|Октјабр|Нојабр|Декабр
+date.japanese.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	јан|фев|мар|апр|май|ијн|ијл|авг|сен|окт|ној|дек
+date.roc.month.fw	јанвар|феврал|март|апрел|май|ијун|ијул|август|сентјабр|октјабр|нојабр|декабр
+date.roc.month.sw	Јанвар|Феврал|Март|Апрел|Май|Ијун|Ијул|Август|Сентјабр|Октјабр|Нојабр|Декабр
+date.roc.period.sn	midnight=ҝеҹәјары|am=АМ|noon=ҝүнорта|pm=ПМ|morning1=сүбһ|morning2=сәһәр|afternoon1=ҝүндүз|evening1=ахшамүстү|night1=ахшам|night2=ҝеҹә
+grouping	1
+list.conjunction.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.language.aa	афар
+name.language.ab	абхаз
+name.language.ace	акин
+name.language.ada	адангме
+name.language.ady	адуҝе
+name.language.af	африкаанс
+name.language.agq	агһем
+name.language.ain	ајну
+name.language.ak	акан
+name.language.ale	алеут
+name.language.am	амһар
+name.language.an	арагон
+name.language.anp	анҝика
+name.language.ar	әрәб
+name.language.ar-001	мүасир стандарт әрәб
+name.language.arn	арауканҹа
+name.language.arp	арапаһо
+name.language.as	ассам
+name.language.asa	асу
+name.language.ast	астурија
+name.language.av	авар
+name.language.awa	авадһи
+name.language.ay	ајмара
+name.language.az	азәрбајҹан
+name.language.ba	башгырд
+name.language.ban	балли
+name.language.bas	баса
+name.language.be	беларус
+name.language.bem	бемба
+name.language.bez	бена
+name.language.bg	булгар
+name.language.bho	бхочпури
+name.language.bi	бислама
+name.language.bin	бини
+name.language.bla	сиксикә
+name.language.bm	бамбара
+name.language.bn	бенгал
+name.language.bo	тибет
+name.language.br	бретон
+name.language.brx	бодо
+name.language.bs	босниак
+name.language.bug	буҝин
+name.language.byn	блин
+name.language.ca	каталан
+name.language.ce	чечен
+name.language.ceb	себуан
+name.language.cgg	чига
+name.language.ch	чаморо
+name.language.chk	чукиз
+name.language.chm	мари
+name.language.cho	чоктау
+name.language.chr	чероки
+name.language.chy	чејен
+name.language.ckb	соран
+name.language.co	корсика
+name.language.crs	сејшел креолу
+name.language.cs	чех
+name.language.cu	славјан
+name.language.cv	чуваш
+name.language.cy	уелс
+name.language.da	данимарка
+name.language.dak	дакота
+name.language.dar	даргва
+name.language.dav	таита
+name.language.de	алман
+name.language.de-AT	Австрија алманҹасы
+name.language.de-CH	Исвечрә јүксәк алманҹасы
+name.language.dgr	догриб
+name.language.dje	зарма
+name.language.dsb	ашағы сорб
+name.language.dua	дуала
+name.language.dv	малдив
+name.language.dyo	диола
+name.language.dz	дзонга
+name.language.dzg	дазага
+name.language.ebu	ембу
+name.language.ee	еве
+name.language.efi	ефик
+name.language.eka	екаҹук
+name.language.el	јунан
+name.language.en	инҝилис
+name.language.en-AU	Австралија инҝилисҹәси
+name.language.en-CA	Канада инҝилисҹәси
+name.language.en-GB	Британија инҝилисҹәси
+name.language.en-US	Америка инҝилисҹәси
+name.language.eo	есперанто
+name.language.es	испан
+name.language.es-419	Латын Америкасы испанҹасы
+name.language.es-ES	Кастилија испанҹасы
+name.language.es-MX	Мексика испанҹасы
+name.language.et	естон
+name.language.eu	баск
+name.language.ewo	евондо
+name.language.fa	фарс
+name.language.ff	фула
+name.language.fi	фин
+name.language.fil	филиппин
+name.language.fj	фиҹи
+name.language.fo	фарер
+name.language.fon	фон
+name.language.fr	франсыз
+name.language.fr-CA	Канада франсызҹасы
+name.language.fr-CH	Исвечрә франсызҹасы
+name.language.fur	фриул
+name.language.fy	гәрби фриз
+name.language.ga	ирланд
+name.language.gaa	га
+name.language.gd	шотланд келт
+name.language.gez	гез
+name.language.gil	гилберт
+name.language.gl	галисија
+name.language.gn	гуарани
+name.language.gor	горонтало
+name.language.gsw	Исвечрә алманҹасы
+name.language.gu	гуҹарат
+name.language.guz	гуси
+name.language.gv	манкс
+name.language.gwi	гвичин
+name.language.ha	һауса
+name.language.haw	һавај
+name.language.he	иврит
+name.language.hi	һинд
+name.language.hil	һилигајнон
+name.language.hmn	монг
+name.language.hr	хорват
+name.language.hsb	јухары сорб
+name.language.ht	һаити креол
+name.language.hu	маҹар
+name.language.hup	һупа
+name.language.hy	ермәни
+name.language.hz	һереро
+name.language.ia	интерлингве
+name.language.iba	ибан
+name.language.ibb	ибибио
+name.language.id	индонезија
+name.language.ig	игбо
+name.language.ilo	илоко
+name.language.inh	ингуш
+name.language.io	идо
+name.language.is	исланд
+name.language.it	италјан
+name.language.iu	инуктитут
+name.language.ja	јапон
+name.language.jbo	лоғбан
+name.language.jgo	нгомба
+name.language.jmc	мачам
+name.language.jv	јава
+name.language.ka	ҝүрҹү
+name.language.kab	кабиле
+name.language.kac	качин
+name.language.kaj	жу
+name.language.kam	камба
+name.language.kbd	кабарда-чәркәз
+name.language.kcg	тви
+name.language.kde	маконде
+name.language.kea	кабувердиан
+name.language.kfo	коро
+name.language.kha	хази
+name.language.khq	којра чиини
+name.language.ki	кикују
+name.language.kj	куанјама
+name.language.kk	газах
+name.language.kkj	како
+name.language.kl	калааллисут
+name.language.kln	каленҹин
+name.language.km	кхмер
+name.language.kmb	кимбунду
+name.language.kn	каннада
+name.language.ko	кореја
+name.language.kok	конкани
+name.language.kpe	кпелле
+name.language.kr	канури
+name.language.krc	гарачај-балкар
+name.language.krl	карел
+name.language.kru	курух
+name.language.ks	кәшмир
+name.language.ksb	шамбала
+name.language.ksf	бафиа
+name.language.ksh	көлн
+name.language.ku	күрд
+name.language.kum	кумык
+name.language.kv	коми
+name.language.kw	корн
+name.language.ky	гырғыз
+name.language.la	латын
+name.language.lad	сефард
+name.language.lag	ланҝи
+name.language.lb	лүксембург
+name.language.lez	ләзҝи
+name.language.lg	ганда
+name.language.li	лимбург
+name.language.lkt	лакота
+name.language.ln	лингала
+name.language.lo	лаос
+name.language.loz	лози
+name.language.lrc	шимали лури
+name.language.lt	литва
+name.language.lu	луба-катанга
+name.language.lua	луба-лулуа
+name.language.lun	лунда
+name.language.luo	луо
+name.language.lus	мизо
+name.language.luy	лујиа
+name.language.lv	латыш
+name.language.mad	мадуриз
+name.language.mag	магаһи
+name.language.mai	маитили
+name.language.mak	макасар
+name.language.mas	масај
+name.language.mdf	мокша
+name.language.men	менде
+name.language.mer	меру
+name.language.mfe	морисиен
+name.language.mg	малагас
+name.language.mgh	махува-меетто
+name.language.mgo	метаʼ
+name.language.mh	маршал
+name.language.mi	маори
+name.language.mic	микмак
+name.language.min	минангкабан
+name.language.mk	македон
+name.language.ml	малајалам
+name.language.mn	монгол
+name.language.mni	манипүри
+name.language.moh	моһавк
+name.language.mos	моси
+name.language.mr	маратһи
+name.language.ms	малај
+name.language.mt	малта
+name.language.mua	мунданг
+name.language.mul	чохсајлы дилләр
+name.language.mus	крик
+name.language.mwl	миранд
+name.language.my	бирман
+name.language.myv	ерзја
+name.language.mzn	мазандаран
+name.language.na	науру
+name.language.nap	неаполитан
+name.language.naq	нама
+name.language.nb	бокмал норвеч
+name.language.nd	шимали ндебеле
+name.language.nds-NL	ашағы саксон
+name.language.ne	непал
+name.language.new	невари
+name.language.ng	ндонга
+name.language.nia	ниас
+name.language.niu	нијуан
+name.language.nl	һолланд
+name.language.nl-BE	фламанд
+name.language.nmg	квасио
+name.language.nn	нүнорск норвеч
+name.language.nnh	нҝиембоон
+name.language.nog	ногај
+name.language.nqo	нго
+name.language.nr	ҹәнуби ндебеле
+name.language.nso	шимали сото
+name.language.nus	нуер
+name.language.nv	навајо
+name.language.ny	нјанҹа
+name.language.nyn	нјанкол
+name.language.oc	окситан
+name.language.om	оромо
+name.language.or	одија
+name.language.os	осетин
+name.language.pa	пәнҹаб
+name.language.pag	пангасинан
+name.language.pam	пампанга
+name.language.pap	папјаменто
+name.language.pau	палајан
+name.language.pcm	ниҝер креол
+name.language.pl	полјак
+name.language.prg	прусс
+name.language.ps	пушту
+name.language.pt	португал
+name.language.pt-BR	Бразилија португалҹасы
+name.language.pt-PT	Португалија португалҹасы
+name.language.qu	кечуа
+name.language.quc	киче
+name.language.rap	рапануи
+name.language.rar	раротонган
+name.language.rm	романш
+name.language.rn	рунди
+name.language.ro	румын
+name.language.rof	ромбо
+name.language.ru	рус
+name.language.rup	ароман
+name.language.rw	кинјарванда
+name.language.rwk	руа
+name.language.sa	санскрит
+name.language.sad	сандаве
+name.language.sah	саха
+name.language.saq	самбуру
+name.language.sat	сантал
+name.language.sba	нгамбај
+name.language.sbp	сангу
+name.language.sc	сардин
+name.language.scn	сиҹилија
+name.language.sco	скотс
+name.language.sd	синдһи
+name.language.se	шимали сами
+name.language.seh	сена
+name.language.ses	којраборо сенни
+name.language.sg	санго
+name.language.shi	тачелит
+name.language.shn	шан
+name.language.si	синһала
+name.language.sk	словак
+name.language.sl	словен
+name.language.sm	самоа
+name.language.sma	ҹәнуби сами
+name.language.smj	луле сами
+name.language.smn	инари сами
+name.language.sms	сколт сами
+name.language.sn	шона
+name.language.snk	сонинке
+name.language.so	сомали
+name.language.sq	албан
+name.language.sr	серб
+name.language.srn	сранан тонго
+name.language.ss	свати
+name.language.ssy	саһо
+name.language.st	сесото
+name.language.su	сундан
+name.language.suk	сукума
+name.language.sv	исвеч
+name.language.sw	суаһили
+name.language.sw-CD	Конго суаһилиҹәси
+name.language.swb	комор
+name.language.syr	сурија
+name.language.ta	тамил
+name.language.te	телугу
+name.language.tem	тимне
+name.language.teo	тесо
+name.language.tet	тетум
+name.language.tg	таҹик
+name.language.th	тај
+name.language.ti	тигрин
+name.language.tig	тигре
+name.language.tk	түркмән
+name.language.tlh	клингон
+name.language.tn	свана
+name.language.to	тонган
+name.language.tpi	ток писин
+name.language.tr	түрк
+name.language.trv	тароко
+name.language.ts	сонга
+name.language.tt	татар
+name.language.tum	тумбука
+name.language.tvl	тувалу
+name.language.twq	тасаваг
+name.language.ty	тахити
+name.language.tyv	тувинјан
+name.language.tzm	Мәркәзи Атлас тамазиҹәси
+name.language.udm	удмурт
+name.language.ug	ујғур
+name.language.uk	украјна
+name.language.umb	умбунду
+name.language.und	намәлум дил
+name.language.ur	урду
+name.language.uz	өзбәк
+name.language.vai	ваи
+name.language.ve	венда
+name.language.vi	вјетнам
+name.language.vo	волапүк
+name.language.vun	вунјо
+name.language.wa	валун
+name.language.wae	валлес
+name.language.wal	валамо
+name.language.war	варај
+name.language.wo	волоф
+name.language.xal	калмык
+name.language.xh	хоса
+name.language.xog	сога
+name.language.yav	јангбен
+name.language.ybb	јемба
+name.language.yi	идиш
+name.language.yo	јоруба
+name.language.yue	кантон
+name.language.zgh	тамази
+name.language.zh	чин
+name.language.zh-Hans	садәләшмиш чин
+name.language.zh-Hant	әнәнәви чин
+name.language.zu	зулу
+name.language.zun	зуни
+name.language.zxx	дил мәзмуну јохдур
+name.language.zza	заза
+name.long.field.day	Day
+name.long.field.dayPeriod	Dayperiod
+name.long.field.era	Era
+name.long.field.hour	Hour
+name.long.field.minute	Minute
+name.long.field.month	Month
+name.long.field.quarter	Quarter
+name.long.field.second	Second
+name.long.field.timeZoneName	Zone
+name.long.field.weekOfYear	Week
+name.long.field.weekday	Day of the Week
+name.long.field.year	Year
+name.narrow.field.day	Day
+name.narrow.field.dayPeriod	Dayperiod
+name.narrow.field.era	Era
+name.narrow.field.hour	Hour
+name.narrow.field.minute	Minute
+name.narrow.field.month	Month
+name.narrow.field.quarter	Quarter
+name.narrow.field.second	Second
+name.narrow.field.timeZoneName	Zone
+name.narrow.field.weekOfYear	Week
+name.narrow.field.weekday	Day of the Week
+name.narrow.field.year	Year
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Дүнја
+name.region.002	Африка
+name.region.003	Шимали Америка
+name.region.005	Ҹәнуби Америка
+name.region.009	Океанија
+name.region.011	Гәрби Африка
+name.region.013	Мәркәзи Америка
+name.region.014	Шәрги Африка
+name.region.015	Шимали Африка
+name.region.017	Мәркәзи Африка
+name.region.018	Ҹәнуби Африка
+name.region.019	Америка
+name.region.021	Шимал Америкасы
+name.region.029	Кариб
+name.region.030	Шәрги Асија
+name.region.034	Ҹәнуби Асија
+name.region.035	Ҹәнуб-Шәрги Асија
+name.region.039	Ҹәнуби Авропа
+name.region.053	Австралазија
+name.region.054	Меланезија
+name.region.057	Микронезија Реҝиону
+name.region.061	Полинезија
+name.region.142	Асија
+name.region.143	Мәркәзи Асија
+name.region.145	Гәрби Асија
+name.region.150	Авропа
+name.region.151	Шәрги Авропа
+name.region.154	Шимали Авропа
+name.region.155	Гәрби Авропа
+name.region.419	Латын Америкасы
+name.region.AC	Аскенсон адасы
+name.region.AD	Андорра
+name.region.AE	Бирләшмиш Әрәб Әмирликләри
+name.region.AF	Әфганыстан
+name.region.AG	Антигуа вә Барбуда
+name.region.AI	Анҝилја
+name.region.AL	Албанија
+name.region.AM	Ермәнистан
+name.region.AO	Ангола
+name.region.AQ	Антарктика
+name.region.AR	Арҝентина
+name.region.AS	Америка Самоасы
+name.region.AT	Австрија
+name.region.AU	Австралија
+name.region.AW	Аруба
+name.region.AX	Аланд адалары
+name.region.AZ	Азәрбајҹан
+name.region.BA	Боснија вә Һерсеговина
+name.region.BB	Барбадос
+name.region.BD	Бангладеш
+name.region.BE	Белчика
+name.region.BF	Буркина Фасо
+name.region.BG	Болгарыстан
+name.region.BH	Бәһрејн
+name.region.BI	Бурунди
+name.region.BJ	Бенин
+name.region.BL	Сент-Бартелеми
+name.region.BM	Бермуд адалары
+name.region.BN	Брунеј
+name.region.BO	Боливија
+name.region.BR	Бразилија
+name.region.BS	Баһам адалары
+name.region.BT	Бутан
+name.region.BV	Буве адасы
+name.region.BW	Ботсвана
+name.region.BY	Беларус
+name.region.BZ	Белиз
+name.region.CA	Канада
+name.region.CC	Кокос (Килинг) адалары
+name.region.CD	Конго-Киншаса
+name.region.CF	Мәркәзи Африка Республикасы
+name.region.CG	Конго-Браззавил
+name.region.CH	Исвечрә
+name.region.CI	Котд’ивуар
+name.region.CK	Кук адалары
+name.region.CL	Чили
+name.region.CM	Камерун
+name.region.CN	Чин
+name.region.CO	Колумбија
+name.region.CP	Клиппертон адасы
+name.region.CR	Коста Рика
+name.region.CU	Куба
+name.region.CV	Кабо-Верде
+name.region.CW	Курасао
+name.region.CX	Милад адасы
+name.region.CY	Кипр
+name.region.CZ	Чехија
+name.region.DE	Алманија
+name.region.DG	Диего Гарсија
+name.region.DJ	Ҹибути
+name.region.DK	Данимарка
+name.region.DM	Доминика
+name.region.DO	Доминикан Республикасы
+name.region.DZ	Әлҹәзаир
+name.region.EA	Сеута вә Мелилја
+name.region.EC	Еквадор
+name.region.EE	Естонија
+name.region.EG	Мисир
+name.region.ER	Еритреја
+name.region.ES	Испанија
+name.region.ET	Ефиопија
+name.region.EU	Авропа Бирлији
+name.region.FI	Финландија
+name.region.FJ	Фиҹи
+name.region.FK	Фолкленд адалары
+name.region.FM	Микронезија
+name.region.FO	Фарер адалары
+name.region.FR	Франса
+name.region.GA	Габон
+name.region.GB	Бирләшмиш Краллыг
+name.region.GD	Гренада
+name.region.GE	Ҝүрҹүстан
+name.region.GF	Франса Гвианасы
+name.region.GG	Ҝернси
+name.region.GH	Гана
+name.region.GI	Ҹәбәллүтариг
+name.region.GL	Гренландија
+name.region.GM	Гамбија
+name.region.GN	Гвинеја
+name.region.GP	Гваделупа
+name.region.GQ	Екваториал Гвинеја
+name.region.GR	Јунаныстан
+name.region.GS	Ҹәнуби Ҹорҹија вә Ҹәнуби Сендвич адалары
+name.region.GT	Гватемала
+name.region.GU	Гуам
+name.region.GW	Гвинеја-Бисау
+name.region.GY	Гајана
+name.region.HK	Һонк Конг Хүсуси Инзибати Әрази Чин
+name.region.HM	Һерд вә Макдоналд адалары
+name.region.HN	Һондурас
+name.region.HR	Хорватија
+name.region.HT	Һаити
+name.region.HU	Маҹарыстан
+name.region.IC	Канар адалары
+name.region.ID	Индонезија
+name.region.IE	Ирландија
+name.region.IL	Исраил
+name.region.IM	Мен адасы
+name.region.IN	Һиндистан
+name.region.IQ	Ираг
+name.region.IR	Иран
+name.region.IS	Исландија
+name.region.IT	Италија
+name.region.JE	Ҹерси
+name.region.JM	Јамајка
+name.region.JO	Иорданија
+name.region.JP	Јапонија
+name.region.KE	Кенија
+name.region.KG	Гырғызыстан
+name.region.KH	Камбоҹа
+name.region.KI	Кирибати
+name.region.KM	Комор адалары
+name.region.KN	Сент-Китс вә Невис
+name.region.KP	Шимали Кореја
+name.region.KR	Ҹәнуби Кореја
+name.region.KW	Күвејт
+name.region.KY	Кајман адалары
+name.region.KZ	Газахыстан
+name.region.LA	Лаос
+name.region.LB	Ливан
+name.region.LC	Сент-Лусија
+name.region.LI	Лихтенштејн
+name.region.LK	Шри-Ланка
+name.region.LR	Либерија
+name.region.LS	Лесото
+name.region.LT	Литва
+name.region.LU	Лүксембург
+name.region.LV	Латвија
+name.region.LY	Ливија
+name.region.MA	Мәракеш
+name.region.MC	Монако
+name.region.MD	Молдова
+name.region.ME	Монтенегро
+name.region.MF	Сент Мартин
+name.region.MG	Мадагаскар
+name.region.MH	Маршал адалары
+name.region.ML	Мали
+name.region.MM	Мјанма
+name.region.MN	Монголустан
+name.region.MO	Макао Хүсуси Инзибати Әрази Чин
+name.region.MP	Шимали Мариан адалары
+name.region.MQ	Мартиник
+name.region.MR	Мавританија
+name.region.MS	Монсерат
+name.region.MT	Малта
+name.region.MU	Маврики
+name.region.MV	Малдив адалары
+name.region.MW	Малави
+name.region.MX	Мексика
+name.region.MY	Малајзија
+name.region.MZ	Мозамбик
+name.region.NA	Намибија
+name.region.NC	Јени Каледонија
+name.region.NE	Ниҝер
+name.region.NF	Норфолк адасы
+name.region.NG	Ниҝерија
+name.region.NI	Никарагуа
+name.region.NL	Нидерланд
+name.region.NO	Норвеч
+name.region.NP	Непал
+name.region.NR	Науру
+name.region.NU	Ниуе
+name.region.NZ	Јени Зеландија
+name.region.OM	Оман
+name.region.PA	Панама
+name.region.PE	Перу
+name.region.PF	Франса Полинезијасы
+name.region.PG	Папуа-Јени Гвинеја
+name.region.PH	Филиппин
+name.region.PK	Пакистан
+name.region.PL	Полша
+name.region.PM	Мүгәддәс Пјер вә Микелон
+name.region.PN	Питкерн адалары
+name.region.PR	Пуерто Рико
+name.region.PT	Португалија
+name.region.PW	Палау
+name.region.PY	Парагвај
+name.region.QA	Гәтәр
+name.region.QO	Узаг Океанија
+name.region.RE	Рејунјон
+name.region.RO	Румынија
+name.region.RS	Сербија
+name.region.RU	Русија
+name.region.RW	Руанда
+name.region.SA	Сәудијјә Әрәбистаны
+name.region.SB	Соломон адалары
+name.region.SC	Сејшел адалары
+name.region.SD	Судан
+name.region.SE	Исвеч
+name.region.SG	Сингапур
+name.region.SH	Мүгәддәс Јелена
+name.region.SI	Словенија
+name.region.SJ	Свалбард вә Јан-Мајен
+name.region.SK	Словакија
+name.region.SL	Сјерра-Леоне
+name.region.SM	Сан-Марино
+name.region.SN	Сенегал
+name.region.SO	Сомали
+name.region.SR	Суринам
+name.region.SS	Ҹәнуби Судан
+name.region.ST	Сан-Томе вә Принсипи
+name.region.SV	Салвадор
+name.region.SX	Синт-Мартен
+name.region.SY	Сурија
+name.region.SZ	Свазиленд
+name.region.TA	Тристан да Кунја
+name.region.TC	Төркс вә Кајкос адалары
+name.region.TD	Чад
+name.region.TF	Франсанын Ҹәнуб Әразиләри
+name.region.TG	Того
+name.region.TH	Таиланд
+name.region.TJ	Таҹикистан
+name.region.TK	Токелау
+name.region.TL	Шәрги Тимор
+name.region.TM	Түркмәнистан
+name.region.TN	Тунис
+name.region.TO	Тонга
+name.region.TR	Түркијә
+name.region.TT	Тринидад вә Тобаго
+name.region.TV	Тувалу
+name.region.TW	Тајван
+name.region.TZ	Танзанија
+name.region.UA	Украјна
+name.region.UG	Уганда
+name.region.UM	АБШ-а бағлы кичик адаҹыглар
+name.region.US	Америка Бирләшмиш Штатлары
+name.region.UY	Уругвај
+name.region.UZ	Өзбәкистан
+name.region.VA	Ватикан
+name.region.VC	Сент-Винсент вә Гренадинләр
+name.region.VE	Венесуела
+name.region.VG	Британијанын Вирҝин адалары
+name.region.VI	АБШ Вирҝин адалары
+name.region.VN	Вјетнам
+name.region.VU	Вануату
+name.region.WF	Уоллис вә Футуна
+name.region.WS	Самоа
+name.region.XK	Косово
+name.region.YE	Јәмән
+name.region.YT	Мајот
+name.region.ZA	Ҹәнуб Африка
+name.region.ZM	Замбија
+name.region.ZW	Зимбабве
+name.region.ZZ	Намәлум Реҝион
+name.script.Cyrl	Кирил
+name.short.field.day	Day
+name.short.field.dayPeriod	Dayperiod
+name.short.field.era	Era
+name.short.field.hour	Hour
+name.short.field.minute	Minute
+name.short.field.month	Month
+name.short.field.quarter	Quarter
+name.short.field.second	Second
+name.short.field.timeZoneName	Zone
+name.short.field.weekOfYear	Week
+name.short.field.weekday	Day of the Week
+name.short.field.year	Year
+name.short.language.en-GB	инҝилис (Б.К.)
+name.short.language.en-US	инҝилис (АБШ)
+name.short.region.GB	БК
+name.short.region.HK	Һонг Конг
+name.short.region.MO	Макао
+name.short.region.US	АБШ
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.long.day.future	+{0} d
+relative.long.day.past	-{0} d
+relative.long.hour.auto	0=this hour
+relative.long.hour.future	+{0} h
+relative.long.hour.past	-{0} h
+relative.long.minute.auto	0=this minute
+relative.long.minute.future	+{0} min
+relative.long.minute.past	-{0} min
+relative.long.month.auto	-1=last month|0=this month|1=next month
+relative.long.month.future	+{0} m
+relative.long.month.past	-{0} m
+relative.long.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.long.quarter.future	+{0} Q
+relative.long.quarter.past	-{0} Q
+relative.long.second.auto	0=now
+relative.long.second.future	+{0} s
+relative.long.second.past	-{0} s
+relative.long.week.auto	-1=last week|0=this week|1=next week
+relative.long.week.future	+{0} w
+relative.long.week.past	-{0} w
+relative.long.year.auto	-1=last year|0=this year|1=next year
+relative.long.year.future	+{0} y
+relative.long.year.past	-{0} y
+relative.narrow.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.narrow.day.future	+{0} d
+relative.narrow.day.past	-{0} d
+relative.narrow.hour.auto	0=this hour
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.auto	0=this minute
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	-{0} min
+relative.narrow.month.auto	-1=last month|0=this month|1=next month
+relative.narrow.month.future	+{0} m
+relative.narrow.month.past	-{0} m
+relative.narrow.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.narrow.quarter.future	+{0} Q
+relative.narrow.quarter.past	-{0} Q
+relative.narrow.second.auto	0=now
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=last week|0=this week|1=next week
+relative.narrow.week.future	+{0} w
+relative.narrow.week.past	-{0} w
+relative.narrow.year.auto	-1=last year|0=this year|1=next year
+relative.narrow.year.future	+{0} y
+relative.narrow.year.past	-{0} y
+relative.short.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.short.day.future	+{0} d
+relative.short.day.past	-{0} d
+relative.short.hour.auto	0=this hour
+relative.short.hour.future	+{0} h
+relative.short.hour.past	-{0} h
+relative.short.minute.auto	0=this minute
+relative.short.minute.future	+{0} min
+relative.short.minute.past	-{0} min
+relative.short.month.auto	-1=last month|0=this month|1=next month
+relative.short.month.future	+{0} m
+relative.short.month.past	-{0} m
+relative.short.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.short.quarter.future	+{0} Q
+relative.short.quarter.past	-{0} Q
+relative.short.second.auto	0=now
+relative.short.second.future	+{0} s
+relative.short.second.past	-{0} s
+relative.short.week.auto	-1=last week|0=this week|1=next week
+relative.short.week.future	+{0} w
+relative.short.week.past	-{0} w
+relative.short.year.auto	-1=last year|0=this year|1=next year
+relative.short.year.future	+{0} y
+relative.short.year.past	-{0} y
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acre||{0} ac
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	°C||{0}°C
+unit.long.centimeter	cm|{0}/cm|{0} cm
+unit.long.day	day|{0}/d|{0} d
+unit.long.degree	deg||{0}°
+unit.long.fahrenheit	°F||{0}°F
+unit.long.fluid-ounce	US fl oz||{0} fl oz US
+unit.long.foot	ft|{0}/ft|{0} ft
+unit.long.gallon	US gal|{0}/gal US|{0} gal US
+unit.long.gigabit	Gb||{0} Gb
+unit.long.gigabyte	GB||{0} GB
+unit.long.gram	gram|{0}/g|{0} g
+unit.long.hectare	hectare||{0} ha
+unit.long.hour	hr|{0}/h|{0} h
+unit.long.inch	in|{0}/in|{0} in
+unit.long.kilobit	kb||{0} kb
+unit.long.kilobyte	kB||{0} kB
+unit.long.kilogram	kg|{0}/kg|{0} kg
+unit.long.kilometer	km|{0}/km|{0} km
+unit.long.kilometer-per-hour	km/h||{0} km/h
+unit.long.liter	liter|{0}/l|{0} l
+unit.long.liter-per-kilometer	L/km||{0} L/km
+unit.long.megabit	Mb||{0} Mb
+unit.long.megabyte	MB||{0} MB
+unit.long.meter	meter|{0}/m|{0} m
+unit.long.meter-per-second	m/s||{0} m/s
+unit.long.microsecond	μs||{0} μs
+unit.long.mile	mi||{0} mi
+unit.long.mile-per-gallon	mpg US||{0} mpg US
+unit.long.mile-per-hour	mi/h||{0} mi/h
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	mL||{0} mL
+unit.long.millimeter	mm||{0} mm
+unit.long.millisecond	ms||{0} ms
+unit.long.minute	min|{0}/min|{0} min
+unit.long.month	mon|{0}/m|{0} m
+unit.long.nanosecond	ns||{0} ns
+unit.long.ounce	oz|{0}/oz|{0} oz
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	PB||{0} PB
+unit.long.pound	lb|{0}/lb|{0} lb
+unit.long.second	sec|{0}/s|{0} s
+unit.long.stone	st||{0} st
+unit.long.terabit	Tb||{0} Tb
+unit.long.terabyte	TB||{0} TB
+unit.long.week	wk|{0}/w|{0} w
+unit.long.yard	yd||{0} yd
+unit.long.year	yr|{0}/y|{0} y
+unit.narrow.acre	acre||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	day|{0}/d|{0} d
+unit.narrow.degree	deg||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	US fl oz||{0} fl oz US
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	US gal|{0}/gal US|{0} gal US
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hectare||{0} ha
+unit.narrow.hour	hr|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg US||{0} mpg US
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} min
+unit.narrow.month	mon|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sec|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	wk|{0}/w|{0} w
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	yr|{0}/y|{0} y
+unit.short.acre	acre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	day|{0}/d|{0} d
+unit.short.degree	deg||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	US fl oz||{0} fl oz US
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	US gal|{0}/gal US|{0} gal US
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hectare||{0} ha
+unit.short.hour	hr|{0}/h|{0} h
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg US||{0} mpg US
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mon|{0}/m|{0} m
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sec|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	wk|{0}/w|{0} w
+unit.short.yard	yd||{0} yd
+unit.short.year	yr|{0}/y|{0} y
+zone	GMT{0}|+HH:mm;-HH:mm|{0}|{1} ({0})
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	|||||UTC|
+=az-Latn

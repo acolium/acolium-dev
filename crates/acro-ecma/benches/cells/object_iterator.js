@@ -1,0 +1,1 @@
+class R{constructor(n){this.n=n;}[Symbol.iterator](){let i=0;const n=this.n;return{next(){return i<n?{value:i++,done:false}:{value:undefined,done:true};}};}}function run(){let s=0;for(let k=0;k<40;k++)for(const v of new R(1000))s+=v;return s;}run()

@@ -1,0 +1,1 @@
+(()=>{ class A{constructor(x){this.x=x} v(){return this.x}} class B extends A{constructor(x){super(x);this.y=1} v(){return super.v()+this.y}} let n=0; for(let i=0;i<100000;i++) n+=new B(i).v(); return n; })()

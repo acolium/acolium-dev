@@ -1,0 +1,2378 @@
+=bn
+compact.currency.beng.03	0 হা¤
+compact.currency.beng.04	00 হা¤
+compact.currency.beng.05	0 লা¤
+compact.currency.beng.06	00 লা¤
+compact.currency.beng.07	0 কো¤
+compact.currency.beng.08	00 কো¤
+compact.currency.beng.09	000 কো¤
+compact.currency.beng.10	0শত কো¤|one=0 শত কো¤
+compact.currency.beng.11	0কো¤
+compact.currency.beng.12	0 লা.কো.¤
+compact.currency.beng.13	00 লা.কো.¤
+compact.currency.beng.14	000 লা.কো.¤
+compact.currency.latn.03	0 হা¤
+compact.currency.latn.04	00 হা¤
+compact.currency.latn.05	0 লা¤
+compact.currency.latn.06	00 লা¤
+compact.currency.latn.07	0 কো¤
+compact.currency.latn.08	00 কো¤
+compact.currency.latn.09	000 কো¤
+compact.currency.latn.10	0শত কো¤|one=0 শত কো¤
+compact.currency.latn.11	0কো¤
+compact.currency.latn.12	0 লা.কো.¤
+compact.currency.latn.13	00 লা.কো.¤
+compact.currency.latn.14	000 লা.কো.¤
+compact.long.beng.03	0 হাজার
+compact.long.beng.04	00 হাজার
+compact.long.beng.05	0 লাখ
+compact.long.beng.06	00 লাখ
+compact.long.beng.07	0 কোটি
+compact.long.beng.08	00 কোটি
+compact.long.beng.09	000 কোটি
+compact.long.beng.10	0000 কোটি
+compact.long.beng.11	00000 কোটি
+compact.long.beng.12	0 লাখ কোটি
+compact.long.beng.13	00 লাখ কোটি
+compact.long.beng.14	000 লাখ কোটি
+compact.long.latn.03	0 হাজার
+compact.long.latn.04	00 হাজার
+compact.long.latn.05	0 লাখ
+compact.long.latn.06	00 লাখ
+compact.long.latn.07	0 কোটি
+compact.long.latn.08	00 কোটি
+compact.long.latn.09	000 কোটি
+compact.long.latn.10	0000 কোটি
+compact.long.latn.11	00000 কোটি
+compact.long.latn.12	0 লাখ কোটি
+compact.long.latn.13	00 লাখ কোটি
+compact.long.latn.14	000 লাখ কোটি
+compact.short.beng.03	0 হা
+compact.short.beng.04	00 হা
+compact.short.beng.05	0 লা
+compact.short.beng.06	00 লা
+compact.short.beng.07	0 কো
+compact.short.beng.08	00 কো
+compact.short.beng.09	000 কো
+compact.short.beng.10	0শত কো|one=0 শত কো
+compact.short.beng.11	0কো
+compact.short.beng.12	0 লা.কো.
+compact.short.beng.13	00 লা.কো.
+compact.short.beng.14	000 লা.কো.
+compact.short.latn.03	0 হা
+compact.short.latn.04	00 হা
+compact.short.latn.05	0 লা
+compact.short.latn.06	00 লা
+compact.short.latn.07	0 কো
+compact.short.latn.08	00 কো
+compact.short.latn.09	000 কো
+compact.short.latn.10	0শত কো|one=0 শত কো
+compact.short.latn.11	0কো
+compact.short.latn.12	0 লা.কো.
+compact.short.latn.13	00 লা.কো.
+compact.short.latn.14	000 লা.কো.
+currency-name.beng	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	সংযুক্ত আরব আমিরাত দিরহাম||
+currency.AFN	আফগান আফগানি||؋
+currency.ALL	আলবেনিয়ান লেক||
+currency.AMD	আরমেনিয়ান দ্রাম||֏
+currency.AOA	এ্যাঙ্গোলান কওয়ানজা||Kz
+currency.ARS	আর্জেন্টিনা পেসো||$
+currency.AUD	অস্ট্রেলিয়ান ডলার|A$|$
+currency.AWG	আরুবা ফ্লোরিন||
+currency.AZN	আজারবাইজান মানাত||₼
+currency.BAM	বসনিয়া এবং হার্জেগোভিনা বিনিমেয় মার্ক||KM
+currency.BBD	বার্বেডোজ ডলার||$
+currency.BDT	বাংলাদেশী টাকা|৳|
+currency.BHD	বাহরাইনি দিনার||
+currency.BIF	বুরুন্ডি ফ্রাঙ্ক||
+currency.BMD	বারমিউডান ডলার||$
+currency.BND	ব্রুনেই ডলার||$
+currency.BOB	বলিভিয়ান বলিভিয়ানো||Bs
+currency.BRL	ব্রাজিলিয়ান রিয়েল|R$|
+currency.BSD	বাহামিয়ান ডলার||$
+currency.BTN	ভুটানি এনগুল্ট্রুম||
+currency.BWP	বতসোয়ানা পুলা||P
+currency.BYN	বেলারুশিয়ান রুবেল||р.
+currency.BZD	বেলিজ ডলার||$
+currency.CAD	কানাডিয়ান ডলার|CA$|$
+currency.CDF	কঙ্গোলিস ফ্র্যাঙ্ক||
+currency.CHF	সুইস ফ্রাঁ||
+currency.CLP	চিলি পেসো||$
+currency.CNY	চীনা য়ুয়ান|CN¥|¥
+currency.COP	কলোম্বিয়ান পেসো||$
+currency.CRC	কোস্টা রিকা কোলোন||₡
+currency.CUP	কিউবান পেসো||$
+currency.CVE	কেপ ভার্দে এসকুডো||
+currency.CZK	চেক প্রজাতন্ত্র কোরুনা||Kč
+currency.DJF	জিবুতি ফ্রাঙ্ক||
+currency.DKK	ড্যানিশ ক্রোন||kr|ড্যানিশ ক্রৌন|one=ড্যানিশ ক্রোন
+currency.DOP	ডোমিনিকান পেসো||$
+currency.DZD	আলজেরীয় দিনার||
+currency.EGP	মিশরীয় পাউন্ড||E£
+currency.ERN	এরিট্রিয়েন নাকফা||
+currency.ETB	ইথিওপিয়ান বির||
+currency.EUR	ইউরো|€|
+currency.FJD	ফিজি ডলার||$
+currency.FKP	ফকল্যান্ড দ্বীপপুঞ্জ পাউন্ড||£
+currency.GBP	ব্রিটিশ পাউন্ড|£|
+currency.GEL	জর্জিয়ান লারি||₾
+currency.GHS	ঘানা সেডি||GH₵
+currency.GIP	জিব্রাল্টার পাউন্ড||£
+currency.GMD	গাম্বিয়া ডালাসি||
+currency.GNF	গিনি ফ্রাঙ্ক||FG
+currency.GTQ	গুয়াতেমালা কুয়েৎজাল||Q
+currency.GYD	গায়ানিজ ডলার||$
+currency.HKD	হংকং ডলার|HK$|$
+currency.HNL	হন্ডুরাস লেম্পিরা||L
+currency.HTG	হাইতি গৌর্দে||
+currency.HUF	হাঙ্গেরিয়ান ফোরিন্ট||Ft
+currency.IDR	ইন্দোনেশিয়ান রুপিয়াহ||Rp
+currency.ILS	ইসরায়েলি নতুন শেকেল|₪|
+currency.INR	ভারতীয় রুপি|₹||ভারতীয় টাকা
+currency.IQD	ইরাকি দিনার||
+currency.IRR	ইরানিয়ান রিয়াল||
+currency.ISK	আইসল্যান্ডীয় ক্রোনা||kr|আইসল্যান্ড ক্রৌন|one=আইসল্যান্ডীয় ক্রোনা
+currency.JMD	জামাইকান ডলার||$
+currency.JOD	জর্ডানিয়ান দিনার||
+currency.JPY	জাপানি ইয়েন|JP¥|¥
+currency.KES	কেনিয়ান শিলিং||
+currency.KGS	কিরগিজস্তান সোম||⃀
+currency.KHR	কম্বোডিয়ান রিয়েল||៛
+currency.KMF	কমোরিয়ান ফ্রাঙ্ক||CF
+currency.KPW	উত্তর কোরিয়ার ওন||₩
+currency.KRW	দক্ষিণ কোরিয়ান ওন|₩|
+currency.KWD	কুয়েতি দিনার||
+currency.KYD	কেম্যান দ্বীপপুঞ্জের ডলার||$
+currency.KZT	কাজাখাস্তানি টেঙ্গে||₸
+currency.LAK	লেউশান কিপ||₭
+currency.LBP	লেবানিজ পাউন্ড||L£
+currency.LKR	শ্রীলঙ্কান রুপি||Rs
+currency.LRD	লিবেরিয়ান ডলার||$
+currency.LSL	লেসুটু লোটি||
+currency.LYD	লিবিয়ান দিনার||
+currency.MAD	মোরোক্কান দিরহাম||
+currency.MDL	মোল্ডোভান লেয়ু||
+currency.MGA	মাদাগাস্কার আরিয়ারি||Ar
+currency.MKD	ম্যাসেডোনিয়ান দিনার||
+currency.MMK	মায়ানমার কিয়াত||K
+currency.MNT	মঙ্গোলিয়ান তুগরিক||₮
+currency.MOP	ম্যাক্যাও পাটাকা||
+currency.MRU	মৌরিতানিয়ান ওউগুইয়া||
+currency.MUR	মৌরিতানিয়ান রুপি||Rs
+currency.MVR	মালদিভিয়ান রুফিয়া||
+currency.MWK	মালাউইয়ান কোয়াচা||
+currency.MXN	ম্যাক্সিকান পেসো|MX$|$
+currency.MYR	মালয়েশিয়ান রিঙ্গিৎ||RM
+currency.MZN	মোজাম্বিক মেটিকেল||
+currency.NAD	নামিবিয়া ডলার||$
+currency.NGN	নাইজেরিয়ান নায়রা||₦
+currency.NIO	নিকারাগুয়ান কর্ডোবা||C$
+currency.NOK	নরওয়েজিয়ান ক্রোন||kr|নরওয়েজিয়ান ক্রোনার|one=নরওয়েজিয়ান ক্রোন
+currency.NPR	নেপালি রুপি||Rs
+currency.NZD	নিউজিল্যান্ড ডলার|NZ$|$
+currency.OMR	ওমানি রিয়াল||
+currency.PAB	পানামানিয়ান বালবোয়া||
+currency.PEN	পেরুভিয়ান সোল||
+currency.PGK	পাপুয়া নিউ গিনিয়ান কিনা||
+currency.PHP	ফিলিপাইন পেসো||₱
+currency.PKR	পাকিস্তানি রুপি||Rs
+currency.PLN	পোলিশ জ্লোটি||zł
+currency.PYG	প্যারাগুয়ান গুয়ারানি||₲
+currency.QAR	কাতার রিয়াল||
+currency.RON	রুমানিয়া লেয়ু||lei
+currency.RSD	সারবিয়ান দিনার||
+currency.RUB	রাশিয়ান রুবেল||₽
+currency.RWF	রুয়ান্ডান ফ্রাঙ্ক||RF
+currency.SAR	সৌদি রিয়াল||
+currency.SBD	সলোমন দ্বীপপুঞ্জ ডলার||$
+currency.SCR	সেয়চেল্লোইস রুপি||
+currency.SDG	সুদানি পাউন্ড||
+currency.SEK	সুইডিশ ক্রোনা||kr
+currency.SGD	সিঙ্গাপুর ডলার||$
+currency.SHP	সেন্ট হেলেনা পাউন্ড||£
+currency.SLE	সিয়েরা লিয়নের লিয়ন||
+currency.SOS	সোমালি শিলিং||
+currency.SRD	সুরিনামিজ ডলার||$
+currency.SSP	দক্ষিণ সুদানি পাউন্ড||£
+currency.STN	সাও টোমে এবং প্রিন্সিপে ডোবরা||Db
+currency.SYP	সিরিয়ান পাউন্ড||£
+currency.SZL	সোয়াজিল্যান্ড লিলাঙ্গেনি||
+currency.THB	থাই বাত|฿|
+currency.TJS	তাজিকিস্তান সোমোনি||
+currency.TMT	তুর্কমেনিস্তান মানত||
+currency.TND	তিউনেশিয়ান দিনার||
+currency.TOP	টোঙ্গা পা’আঙ্গা||T$
+currency.TRY	তুর্কি লিরা||₺
+currency.TTD	ত্রিনিদাদ এবং টোবাগো ডলার||$
+currency.TWD	নতুন তাইওয়ান ডলার|NT$|
+currency.TZS	তাঞ্জনিয়া শিলিং||
+currency.UAH	ইউক্রেইন হৃভনিয়া||₴
+currency.UGX	উগান্ডান শিলিং||
+currency.USD	মার্কিন ডলার|US$|$
+currency.UYU	উরুগুয়ে পেসো||$
+currency.UZS	উজবেকিস্তানি সোম||
+currency.VES	ভেনিজুয়েলীয় বলিভার||
+currency.VND	ভিয়েতনামি ডঙ্গ|₫|
+currency.VUV	ভানুয়াতু ভাতু||
+currency.WST	সামোয়ান টালা||
+currency.XAF	মধ্য আফ্রিকান [CFA] ফ্র্যাঙ্ক|FCFA|
+currency.XCD	পূর্ব ক্যারাবিয়ান ডলার|EC$|$
+currency.XCG	ক্যারিবিয়ান গিল্ডার|Cg.|
+currency.XOF	পশ্চিম আফ্রিকান [CFA] ফ্র্যাঙ্ক|F CFA|
+currency.XPF	সিএফপি ফ্র্যাঙ্ক|CFPF|
+currency.XXX	অজানা মুদ্রা|¤||(অজানা মুদ্রা)|one=(মুদ্রার অজানা একক)
+currency.YER	ইয়েমেনি রিয়াল||
+currency.ZAR	দক্ষিণ আফ্রিকান রেন্ড||R
+currency.ZMW	জাম্বিয়ান কওয়াচা||ZK
+currency.ZWG	জিম্বাবায়েন গোল্ড|||জিম্বাবোয়েন গোল্ড
+date.buddhist.era.a	BE
+date.buddhist.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ|অক্টো|নভে|ডিসে
+date.buddhist.month.fn	জা|ফে|মা|এ|মে|জুন|জু|আ|সে|অ|ন|ডি
+date.buddhist.month.fw	জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর
+date.buddhist.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্ট|অক্টো|নভেম্বর|ডিসে
+date.buddhist.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EBh	E h B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.MMdd	-
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	টাউট|বাবা|হাটর|কিয়াক|টোবা|আমশির|বারামহাট|বারামৌডা|বাসহান্স|পাওনা|এপেপ|মেশ্রা|ন্যাশি
+date.coptic.month.fn	১|২|৩|৪|৫|৬|৭|৮|৯|১০|১১|১২|১৩
+date.coptic.month.fw	টাউট|বাবা|হাটর|কিয়াক|টোবা|আমশির|বারামহাট|বারামৌডা|বাসহান্স|পাওনা|এপেপ|মেশ্রা|ন্যাশি
+date.coptic.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	মাস্কেরেম|টেকেমট|হিডার|তাহসাস|টের|ইয়েকাটিট|মেগাবিট|মিয়াজিয়া|গেনবট|সিনি|হ্যামলি|নেহাসে|পাগুমেন
+date.ethiopic.month.fn	১|২|৩|৪|৫|৬|৭|৮|৯|১০|১১|১২|১৩
+date.ethiopic.month.fw	মাস্কেরেম|টেকেমট|হিডার|তাহসাস|টের|ইয়েকাটিট|মেগাবিট|মিয়াজিয়া|গেনবট|সিনি|হ্যামলি|নেহাসে|পাগুমেন
+date.ethiopic.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	M/y G
+date.generic.format.GyMEd	E, d/M/y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y G
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMM	MM-y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM, y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM, y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.GyMMMEd	d=E, MMM d – E, MMM d, y G|G=E, MMM d, y G – E, MMM d, y G|M=E, MMM d – E, MMM d, y G|y=E, MMM d, y – E, MMM d, y G
+date.generic.range.GyMMMd	d=MMM d – d, y G|G=MMM d, y G – MMM d, y G|M=MMM d – MMM d, y G|y=MMM d, y – MMM d, y G
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	EEEE, d MMMM, y G|d MMMM, y G|d MMM, y G|d/M/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	রবি|সোম|মঙ্গল|বুধ|বৃহস্পতি|শুক্র|শনি
+date.gregorian.day.fn	র|সো|ম|বু|বৃ|শু|শ
+date.gregorian.day.fw	রবিবার|সোমবার|মঙ্গলবার|বুধবার|বৃহস্পতিবার|শুক্রবার|শনিবার
+date.gregorian.era.a	খ্রিস্টপূর্ব|খৃষ্টাব্দ
+date.gregorian.era.w	খ্রিস্টপূর্ব|খ্রিস্টাব্দ
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E B h
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MM-y G
+date.gregorian.format.GyMEd	E, dd-MM-y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM, y G
+date.gregorian.format.GyMMMd	d MMM, y G
+date.gregorian.format.GyMd	dd-MM-y GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d-M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMEd	E d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd-MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMM	MM-y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM, y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM, y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} এ {0}|{1} এ {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ|অক্টো|নভে|ডিসে
+date.gregorian.month.fn	জা|ফে|মা|এ|মে|জুন|জু|আ|সে|অ|ন|ডি
+date.gregorian.month.fw	জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর
+date.gregorian.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্ট|অক্টো|নভেম্বর|ডিসে
+date.gregorian.period.fa	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.gregorian.period.fn	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.gregorian.period.fw	am=AM|pm=PM|morning1=ভোরবেলায়|morning2=সকালবেলায়|afternoon1=দুপুরবেলায়|afternoon2=বিকাল|evening1=সন্ধ্যাবেলায়|night1=রাত্রিবেলায়
+date.gregorian.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.gregorian.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y GGGGG – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM, y G|G=E, d MMM, y G – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.gregorian.range.GyMMMd	d=d – d MMM, y G|G=d MMM, y G – d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM, y|M=E, d MMM – E, d MMM, y|y=E, d MMM, y – E, d MMM, y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM, y|M=d MMM – d MMM, y|y=d MMM, y – d MMM, y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM, y|d MMMM, y|d MMM, y|d/M/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.month.fa	তিশরি|হেশভান|কিসলেভ|তেভেত|শেভাত|আডার I|আডার|আডার II|নিশান|আয়ার|সিভান|তামুজ|অভ|এলুল
+date.hebrew.month.fn	১|২|৩|৪|৫|৬|৭|৭|৮|৯|১০|১১|১২|১৩
+date.hebrew.month.fw	তিশরি|হেশভান|কিসলেভ|তেভেত|শেভাত|আডার I|আডার|আডার II|নিশান|আয়ার|সিভান|তামুজ|অভ|এলুল
+date.hebrew.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.indian.era.a	সাল
+date.indian.month.fa	চৈত্র|বৈশাখ|জ্যৈষ্ঠ|আষাঢ়|শ্রাবণ|ভাদ্র|আশ্বিন|কার্তিক|অগ্রহায়ণ|পৌষ|মাঘ|ফাল্গুন
+date.indian.month.fn	১|২|৩|৪|৫|৬|৭|৮|৯|১০|১১|১২
+date.indian.month.fw	চৈত্র|বৈশাখ|জ্যৈষ্ঠ|আষাঢ়|শ্রাবণ|ভাদ্র|আশ্বিন|কার্তিক|অগ্রহায়ণ|পৌষ|মাঘ|ফাল্গুন
+date.indian.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.islamic.era.a	যুগ|BH
+date.islamic.month.fa	মুহররম|সফর|রবিউল আউয়াল|রবিউস সানি|জমাদিউল আউয়াল|জমাদিউস সানি|রজব|শা‘বান|রমজান|শাওয়াল|জ্বিলকদ|জ্বিলহজ্জ
+date.islamic.month.fn	১|২|৩|৪|৫|৬|৭|৮|৯|১০|১১|১২
+date.islamic.month.fw	মুহররম|সফর|রবিউল আউয়াল|রবিউস সানি|জমাদিউল আউয়াল|জমাদিউস সানি|রজব|শা‘বান|রমজান|শাওয়াল|জ্বিলকদ|জ্বিলহজ্জ
+date.islamic.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ|অক্টো|নভে|ডিসে
+date.japanese.month.fn	জা|ফে|মা|এ|মে|জুন|জু|আ|সে|অ|ন|ডি
+date.japanese.month.fw	জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর
+date.japanese.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্ট|অক্টো|নভেম্বর|ডিসে
+date.japanese.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.persian.era.a	AP
+date.persian.month.fa	ফ্যাভার্ডিন|অরডিবেহেশ্ত|খোর্দ্দ|তীর|মর্যাদ|শাহরিবার|মেহের|আবান|সেপ্ট|দে|বাহমান|এসফ্যান্ড
+date.persian.month.fn	১|২|৩|৪|৫|৬|৭|৮|৯|১০|১১|১২
+date.persian.month.fw	ফ্যাভার্ডিন|অরডিবেহেশ্ত|খোর্দ্দ|তীর|মর্যাদ|শাহরিবার|মেহের|আবান|বাজার|দে|বাহমান|এসফ্যান্ড
+date.persian.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+date.roc.era.a	আগে R.O.C.|মিঙ্গুয়া
+date.roc.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ|অক্টো|নভে|ডিসে
+date.roc.month.fn	জা|ফে|মা|এ|মে|জুন|জু|আ|সে|অ|ন|ডি
+date.roc.month.fw	জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর
+date.roc.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্ট|অক্টো|নভেম্বর|ডিসে
+date.roc.period.sw	am=AM|pm=PM|morning1=ভোর|morning2=সকাল|afternoon1=দুপুর|afternoon2=বিকাল|evening1=সন্ধ্যা|night1=রাত্রি
+grouping	1
+list.conjunction.long	{0} এবং {1}|{0}, {1}|{0}, {1}|{0} এবং {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} এবং {1}|{0}, {1}|{0}, {1}|{0} এবং {1}
+list.disjunction.long	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.disjunction.narrow	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.disjunction.short	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	বৌদ্ধ ক্যালেন্ডার
+name.calendar.chinese	চীনা ক্যালেন্ডার
+name.calendar.coptic	কপটিক ক্যালেন্ডার
+name.calendar.dangi	দাঙ্গি ক্যালেন্ডার
+name.calendar.ethioaa	ইথিওপিও আমেতে আলেম ক্যালেন্ডার
+name.calendar.ethiopic	ইথিওপিক ক্যালেন্ডার
+name.calendar.gregory	গ্রিগোরিয়ান ক্যালেন্ডার
+name.calendar.hebrew	হিব্রু ক্যালেন্ডার
+name.calendar.indian	ভারতীয় জাতীয় বর্ষপঞ্জী
+name.calendar.islamic	ইসলামিক ক্যালেন্ডার
+name.calendar.islamic-civil	ইসলামিক ক্যালেন্ডার (ছকবদ্ধ, নাগরিক বর্ষপঞ্জি)
+name.calendar.islamic-rgsa	ইসলামিক বর্ষপঞ্জী (সৌদি আরব, দৃশ্যমান)
+name.calendar.islamic-tbla	ইসলামিক বর্ষপঞ্জী (ছকবদ্ধ, জ্যোতির্বিদ্যীয় যুগ)
+name.calendar.islamic-umalqura	ইসলামিক বর্ষপঞ্জী (উম্মা আল-কুরআ)
+name.calendar.iso8601	গ্রেগরীয় ক্যালেন্ডার (প্রথম বর্ষ)
+name.calendar.japanese	জাপানি ক্যালেন্ডার
+name.calendar.persian	ফারসি ক্যালেন্ডার
+name.calendar.roc	মিঙ্গুও ক্যালেন্ডার
+name.language.aa	আফার
+name.language.ab	আবখাজিয়ান
+name.language.ace	অ্যাচাইনিজ
+name.language.ach	আকোলি
+name.language.ada	অদাগ্মে
+name.language.ady	আদেগে
+name.language.ae	আবেস্তীয়
+name.language.af	আফ্রিকান
+name.language.afh	আফ্রিহিলি
+name.language.agq	এঘেম
+name.language.ain	আইনু
+name.language.ak	আকান
+name.language.akk	আক্কাদিয়ান
+name.language.ale	আলেউত
+name.language.am	আমহারিক
+name.language.an	আর্গোনিজ
+name.language.ang	প্রাচীন ইংরেজী
+name.language.ann	ওবোলো
+name.language.anp	আঙ্গিকা
+name.language.ar	আরবি
+name.language.ar-001	আধুনিক আদর্শ আরবি
+name.language.arc	আরামাইক
+name.language.arn	মাপুচে
+name.language.arp	আরাপাহো
+name.language.ars	নজদি আরবি
+name.language.arw	আরাওয়াক
+name.language.as	অসমীয়া
+name.language.asa	আসু
+name.language.ast	আস্তুরিয়
+name.language.atj	আটিকামেকিউ
+name.language.av	আভেরিক
+name.language.awa	আওয়াধি
+name.language.ay	আয়মারা
+name.language.az	আজারবাইজানী
+name.language.ba	বাশকির
+name.language.bal	বেলুচী
+name.language.ban	বালিনীয়
+name.language.bas	বাসা
+name.language.be	বেলারুশীয়
+name.language.bej	বেজা
+name.language.bem	বেম্বা
+name.language.bez	বেনা
+name.language.bg	বুলগেরিয়
+name.language.bgc	হরিয়ানভি
+name.language.bgn	পশ্চিম বালোচি
+name.language.bho	ভোজপুরি
+name.language.bi	বিসলামা
+name.language.bik	বিকোল
+name.language.bin	বিনি
+name.language.bla	সিকসিকা
+name.language.blo	অ্যানি
+name.language.bm	বামবারা
+name.language.bn	বাংলা
+name.language.bo	তিব্বতি
+name.language.br	ব্রেটন
+name.language.bra	ব্রাজ
+name.language.brx	বোড়ো
+name.language.bs	বসনীয়
+name.language.bua	বুরিয়াত
+name.language.bug	বুগিনিজ
+name.language.byn	ব্লিন
+name.language.ca	কাতালান
+name.language.cad	ক্যাডো
+name.language.car	ক্যারিব
+name.language.cay	কায়ুগা
+name.language.cch	আত্সাম
+name.language.ccp	চাকমা
+name.language.ce	চেচেন
+name.language.ceb	চেবুয়ানো
+name.language.cgg	চিগা
+name.language.ch	চামোরো
+name.language.chb	চিবচা
+name.language.chg	চাগাতাই
+name.language.chk	চুকিজ
+name.language.chm	মারি
+name.language.chn	চিনুক জার্গন
+name.language.cho	চকটাও
+name.language.chp	চিপেওয়ান
+name.language.chr	চেরোকি
+name.language.chy	চেইয়েন
+name.language.ckb	মধ্য কুর্দিশ
+name.language.clc	চিলকোটিন
+name.language.co	কর্সিকান
+name.language.cop	কপটিক
+name.language.cr	ক্রি
+name.language.crg	মিচিফ
+name.language.crh	ক্রিমিয়ান তুর্কি
+name.language.crj	দক্ষিণ পূর্ব ক্রী
+name.language.crk	প্লেনস ক্রী
+name.language.crl	উত্তর পূর্ব ক্রী
+name.language.crm	মুস ক্রী
+name.language.crr	ক্যারোলিনা অ্যাল্গঙ্কুইয়ান
+name.language.crs	সেসেলওয়া ক্রেওল ফ্রেঞ্চ
+name.language.cs	চেক
+name.language.csb	কাশুবিয়ান
+name.language.csw	সোয়াম্পি ক্রী
+name.language.cu	চার্চ স্লাভিক
+name.language.cv	চুবাস
+name.language.cy	ওয়েলশ
+name.language.da	ডেনিশ
+name.language.dak	ডাকোটা
+name.language.dar	দার্গওয়া
+name.language.dav	তাইতা
+name.language.de	জার্মান
+name.language.del	ডেলাওয়ের
+name.language.den	স্ল্যাভ
+name.language.dgr	দোগ্রীব
+name.language.din	ডিংকা
+name.language.dje	জার্মা
+name.language.doi	ডোগরি
+name.language.dsb	সোর্বিয়ান (নিম্নতর)
+name.language.dua	দুয়ালা
+name.language.dum	মধ্য ডাচ
+name.language.dv	দিবেহি
+name.language.dyo	জোলা-ফনী
+name.language.dyu	ডিউলা
+name.language.dz	জোংখা
+name.language.dzg	দাজাগা
+name.language.ebu	এম্বু
+name.language.ee	ইউয়ি
+name.language.efi	এফিক
+name.language.egy	প্রাচীন মিশরীয়
+name.language.eka	ইকাজুক
+name.language.el	গ্রিক
+name.language.elx	এলামাইট
+name.language.en	ইংরেজি
+name.language.enm	মধ্য ইংরেজি
+name.language.eo	এস্পেরান্তো
+name.language.es	স্প্যানিশ
+name.language.es-ES	স্প্যানিশ (ইউরোপ)
+name.language.et	এস্তোনীয়
+name.language.eu	বাস্ক
+name.language.ewo	ইওন্ডো
+name.language.fa	ফার্সি
+name.language.fa-AF	দারি
+name.language.fan	ফ্যাঙ্গ
+name.language.fat	ফান্তি
+name.language.ff	ফুলা
+name.language.fi	ফিনিশ
+name.language.fil	ফিলিপিনো
+name.language.fj	ফিজিয়ান
+name.language.fo	ফেরোইস
+name.language.fon	ফন
+name.language.fr	ফরাসি
+name.language.frc	কাজুন ফরাসি
+name.language.frm	মধ্য ফরাসি
+name.language.fro	প্রাচীন ফরাসি
+name.language.frr	উত্তরাঞ্চলীয় ফ্রিসিয়ান
+name.language.frs	পূর্ব ফ্রিসিয়
+name.language.fur	ফ্রিউলিও
+name.language.fy	পশ্চিম ফ্রিসিয়ান
+name.language.ga	আইরিশ
+name.language.gaa	গা
+name.language.gag	গাগাউজ
+name.language.gay	গায়ো
+name.language.gba	বায়া
+name.language.gd	স্কটিশ-গ্যেলিক
+name.language.gez	গীজ
+name.language.gil	গিলবার্টিজ
+name.language.gl	গ্যালিশীয়
+name.language.gmh	মধ্য-উচ্চ জার্মানি
+name.language.gn	গুয়ারানি
+name.language.goh	প্রাচীন উচ্চ জার্মানি
+name.language.gon	গোন্ডি
+name.language.gor	গোরোন্তালো
+name.language.got	গথিক
+name.language.grb	গ্রেবো
+name.language.grc	প্রাচীন গ্রীক
+name.language.gsw	সুইস জার্মান
+name.language.gu	গুজরাটি
+name.language.guz	গুসী
+name.language.gv	ম্যাঙ্কস
+name.language.gwi	গওইচ্’ইন
+name.language.ha	হাউসা
+name.language.hai	হাইডা
+name.language.haw	হাওয়াইয়ান
+name.language.hax	দক্ষিণী হায়দা
+name.language.he	হিব্রু
+name.language.hi	হিন্দি
+name.language.hil	হিলিগ্যায়নোন
+name.language.hit	হিট্টিট
+name.language.hmn	হ্‌মোঙ
+name.language.ho	হিরি মোতু
+name.language.hr	ক্রোয়েশীয়
+name.language.hsb	সোর্বিয়ান (উচ্চ)
+name.language.hsn	Xiang চীনা
+name.language.ht	হাইতিয়ান ক্রেওল
+name.language.hu	হাঙ্গেরীয়
+name.language.hup	হুপা
+name.language.hur	হাল্কোমেলেম
+name.language.hy	আর্মেনিয়
+name.language.hz	হেরেরো
+name.language.ia	ইন্টারলিঙ্গুয়া
+name.language.iba	ইবান
+name.language.ibb	ইবিবিও
+name.language.id	ইন্দোনেশীয়
+name.language.ie	ইন্টারলিঙ্গ
+name.language.ig	ইগবো
+name.language.ii	সিচুয়ান য়ি
+name.language.ik	ইনুপিয়াক
+name.language.ikt	পশ্চিম কানাডিয় ইনুক্টিটুট
+name.language.ilo	ইলোকো
+name.language.inh	ইঙ্গুশ
+name.language.io	ইডো
+name.language.is	আইসল্যান্ডীয়
+name.language.it	ইতালীয়
+name.language.iu	ইনুক্টিটুট
+name.language.ja	জাপানি
+name.language.jbo	লোজবান
+name.language.jgo	গোম্বা
+name.language.jmc	মাকামে
+name.language.jpr	জুদেও ফার্সি
+name.language.jrb	জুদেও আরবি
+name.language.jv	জাভানিজ
+name.language.ka	জর্জিয়ান
+name.language.kaa	কারা-কাল্পাক
+name.language.kab	কাবাইলে
+name.language.kac	কাচিন
+name.language.kaj	জজু
+name.language.kam	কাম্বা
+name.language.kaw	কাউই
+name.language.kbd	কাবার্ডিয়ান
+name.language.kcg	টিয়াপ
+name.language.kde	মাকোন্দে
+name.language.kea	কাবুভারদিয়ানু
+name.language.kfo	কোরো
+name.language.kg	কঙ্গো
+name.language.kgp	কেইনগ্যাং
+name.language.kha	খাশি
+name.language.kho	খোটানিজ
+name.language.khq	কোয়রা চীনি
+name.language.ki	কিকুয়ু
+name.language.kj	কোয়ানিয়ামা
+name.language.kk	কাজাখ
+name.language.kkj	কাকো
+name.language.kl	কালাল্লিসুট
+name.language.kln	কালেনজিন
+name.language.km	খমের
+name.language.kmb	কিম্বুন্দু
+name.language.kn	কন্নড়
+name.language.ko	কোরিয়ান
+name.language.koi	কমি-পারমিআক
+name.language.kok	কোঙ্কণী
+name.language.kos	কোস্রাইন
+name.language.kpe	ক্‌পেল্লে
+name.language.kr	কানুরি
+name.language.krc	কারচে-বাল্কার
+name.language.krl	কারেলিয়ান
+name.language.kru	কুরুখ
+name.language.ks	কাশ্মীরি
+name.language.ksb	শাম্বালা
+name.language.ksf	বাফিয়া
+name.language.ksh	কলোগনিয়ান
+name.language.ku	কুর্দিশ
+name.language.kum	কুমিয়াক
+name.language.kut	কুটেনাই
+name.language.kv	কোমি
+name.language.kw	কর্ণিশ
+name.language.kwk	কোয়াক’ওয়ালা
+name.language.kxv	কুভি
+name.language.ky	কিরগিজ
+name.language.la	লাতিন
+name.language.lad	লাদিনো
+name.language.lag	লাঙ্গি
+name.language.lah	লান্ডা
+name.language.lam	লাম্বা
+name.language.lb	লুক্সেমবার্গীয়
+name.language.lez	লেজঘিয়ান
+name.language.lg	গান্ডা
+name.language.li	লিম্বুর্গিশ
+name.language.lij	লিগুরিয়ান
+name.language.lil	লিল্লুয়েট
+name.language.lkt	লাকোটা
+name.language.lmo	লম্বার্ড
+name.language.ln	লিঙ্গালা
+name.language.lo	লাও
+name.language.lol	মোঙ্গো
+name.language.lou	লুইসিয়ানা ক্রেওল
+name.language.loz	লোজি
+name.language.lrc	উত্তরাঞ্চলীয় লুরি
+name.language.lsm	সামিয়া
+name.language.lt	লিথুয়ানীয়
+name.language.lu	লুবা-কাটাঙ্গা
+name.language.lua	লুবা-লুলুয়া
+name.language.lui	লুইসেনো
+name.language.lun	লুন্ডা
+name.language.luo	লুয়ো
+name.language.lus	মিজো
+name.language.luy	লুইয়া
+name.language.lv	লাটভিয়
+name.language.mad	মাদুরেজ
+name.language.mag	মাগাহি
+name.language.mai	মৈথিলি
+name.language.mak	ম্যাকাসার
+name.language.man	ম্যান্ডিঙ্গো
+name.language.mas	মাসাই
+name.language.mdf	মোকশা
+name.language.mdr	ম্যাণ্ডার
+name.language.men	মেন্ডে
+name.language.mer	মেরু
+name.language.mfe	মরিসিয়েন
+name.language.mg	মালাগাসি
+name.language.mga	মধ্য আইরিশ
+name.language.mgh	মাখুয়া-মেত্তো
+name.language.mgo	মেটা
+name.language.mh	মার্শালিজ
+name.language.mi	মাওরি
+name.language.mic	মিকম্যাক
+name.language.min	মিনাংকাবাউ
+name.language.mk	ম্যাসেডোনিয়া
+name.language.ml	মালয়ালম
+name.language.mn	মোঙ্গোলীয়
+name.language.mnc	মাঞ্চু
+name.language.mni	মণিপুরী
+name.language.moe	ইন্নু-এমুন
+name.language.moh	মোহাওক
+name.language.mos	মসি
+name.language.mr	মারাঠি
+name.language.ms	মালয়
+name.language.mt	মল্টীয়
+name.language.mua	মুদাঙ্গ
+name.language.mul	একাধিক ভাষা
+name.language.mus	মুস্কোগী
+name.language.mwl	মিরান্ডিজ
+name.language.mwr	মারোয়ারি
+name.language.my	বর্মি
+name.language.myv	এরজিয়া
+name.language.mzn	মাজানদেরানি
+name.language.na	নাউরু
+name.language.nap	নেয়াপোলিটান
+name.language.naq	নামা
+name.language.nb	নরওয়েজিয়ান বোকমাল
+name.language.nd	উত্তর এন্দেবেলে
+name.language.nds	জার্মান (নিম্ন)
+name.language.nds-NL	লো স্যাক্সন
+name.language.ne	নেপালি
+name.language.new	নেওয়ারি
+name.language.ng	এন্দোঙ্গা
+name.language.nia	নিয়াস
+name.language.niu	নিউয়ান
+name.language.nl	ওলন্দাজ
+name.language.nl-BE	ফ্লেমিশ
+name.language.nmg	কোয়াসিও
+name.language.nn	নরওয়েজিয়ান নিনর্স্ক
+name.language.nnh	নগিয়েম্বুন
+name.language.no	নরওয়েজীয়
+name.language.nog	নোগাই
+name.language.non	প্রাচীন নর্স
+name.language.nqo	এন’কো
+name.language.nr	দক্ষিণ এনডেবেলে
+name.language.nso	উত্তরাঞ্চলীয় সোথো
+name.language.nus	নুয়ার
+name.language.nv	নাভাজো
+name.language.nwc	প্রাচীন নেওয়ারী
+name.language.ny	নায়াঞ্জা
+name.language.nym	ন্যায়ামওয়েজি
+name.language.nyn	ন্যায়াঙ্কোলে
+name.language.nyo	ন্যোরো
+name.language.nzi	এনজিমা
+name.language.oc	অক্সিটান
+name.language.oj	ওজিবওয়া
+name.language.ojb	উত্তর পশ্চিম ওজিবোয়া
+name.language.ojc	মধ্য ওজিবুয়া
+name.language.ojs	ওজি-ক্রী
+name.language.ojw	পশ্চিম ওজিবোয়া
+name.language.oka	ওকানাগান
+name.language.om	ওরোমো
+name.language.or	ওড়িয়া
+name.language.os	ওসেটিক
+name.language.osa	ওসেজ
+name.language.ota	অটোমান তুর্কি
+name.language.pa	পাঞ্জাবি
+name.language.pag	পাঙ্গাসিনান
+name.language.pal	পাহ্লাভি
+name.language.pam	পাম্পাঙ্গা
+name.language.pap	পাপিয়ামেন্টো
+name.language.pau	পালায়ুয়ান
+name.language.pcm	নাইজেরীয় পিজিন
+name.language.peo	প্রাচীন ফার্সি
+name.language.phn	ফোনিশীয়ান
+name.language.pi	পালি
+name.language.pis	পিজিন
+name.language.pl	পোলিশ
+name.language.pon	পোহ্নপেইয়ান
+name.language.pqm	মালিসেট-পাসামাকুয়োড্ডি
+name.language.prg	প্রুশিয়ান
+name.language.pro	প্রাচীন প্রোভেনসাল
+name.language.ps	পাশতু
+name.language.pt	পর্তুগিজ
+name.language.pt-BR	পর্তুগিজ (ব্রাজিল)
+name.language.pt-PT	পর্তুগিজ (ইউরোপ)
+name.language.qu	কেচুয়া
+name.language.quc	কি‘চে
+name.language.raj	রাজস্থানী
+name.language.rap	রাপানুই
+name.language.rar	রারোটোংগান
+name.language.rhg	রোহিঙ্গা
+name.language.rm	রোমান্স
+name.language.rn	রুন্দি
+name.language.ro	রোমানীয়
+name.language.ro-MD	মলদাভিয়
+name.language.rof	রম্বো
+name.language.rom	রোমানি
+name.language.ru	রুশ
+name.language.rup	আরোমেনিয়
+name.language.rw	কিনয়ারোয়ান্ডা
+name.language.rwk	রাওয়া
+name.language.sa	সংস্কৃত
+name.language.sad	সান্দাওয়ে
+name.language.sah	ইয়াকুট
+name.language.sam	সামারিটান আরামিক
+name.language.saq	সামবুরু
+name.language.sas	সাসাক
+name.language.sat	সাঁওতালি
+name.language.sba	গাম্বে
+name.language.sbp	সাঙ্গু
+name.language.sc	সার্ডিনিয়ান
+name.language.scn	সিসিলিয়ান
+name.language.sco	স্কটস
+name.language.sd	সিন্ধি
+name.language.sdh	দক্ষিণ কুর্দিশ
+name.language.se	উত্তরাঞ্চলীয় সামি
+name.language.seh	সেনা
+name.language.sel	সেল্কুপ
+name.language.ses	কোয়রাবোরো সেন্নি
+name.language.sg	সাঙ্গো
+name.language.sga	প্রাচীন আইরিশ
+name.language.sh	সার্বো-ক্রোয়েশিয়
+name.language.shi	তাচেলহিত
+name.language.shn	শান
+name.language.si	সিংহলি
+name.language.sid	সিডামো
+name.language.sk	স্লোভাক
+name.language.sl	স্লোভেনীয়
+name.language.slh	দক্ষিণী লুশুটসীড
+name.language.sm	সামোয়ান
+name.language.sma	দক্ষিণাঞ্চলীয় সামি
+name.language.smj	লুলে সামি
+name.language.smn	ইনারি সামি
+name.language.sms	স্কোল্ট সামি
+name.language.sn	শোনা
+name.language.snk	সোনিঙ্কে
+name.language.so	সোমালি
+name.language.sog	সোগডিয়ান
+name.language.sq	আলবেনীয়
+name.language.sr	সার্বীয়
+name.language.srn	স্রানান টোঙ্গো
+name.language.srr	সেরের
+name.language.ss	সোয়াতি
+name.language.ssy	সাহো
+name.language.st	দক্ষিন সোথো
+name.language.str	স্ট্রেটস সালিস
+name.language.su	সুদানী
+name.language.suk	সুকুমা
+name.language.sus	সুসু
+name.language.sux	সুমেরীয়
+name.language.sv	সুইডিশ
+name.language.sw	সোয়াহিলি
+name.language.sw-CD	কঙ্গো সোয়াহিলি
+name.language.swb	কমোরিয়ান
+name.language.syc	প্রাচীন সিরিও
+name.language.syr	সিরিয়াক
+name.language.szl	সিলেশিয়ান
+name.language.ta	তামিল
+name.language.tce	দক্ষিণী টুচোন
+name.language.te	তেলুগু
+name.language.tem	টাইম্নে
+name.language.teo	তেসো
+name.language.ter	তেরেনো
+name.language.tet	তেতুম
+name.language.tg	তাজিক
+name.language.tgx	তাগিশ
+name.language.th	থাই
+name.language.tht	তাহ্লতান
+name.language.ti	তিগরিনিয়া
+name.language.tig	টাইগ্রে
+name.language.tiv	টিভ
+name.language.tk	তুর্কমেনী
+name.language.tkl	টোকেলাউ
+name.language.tl	তাগালগ
+name.language.tlh	ক্লিঙ্গন
+name.language.tli	ত্লিঙ্গিট
+name.language.tmh	তামাশেক
+name.language.tn	সোয়ানা
+name.language.to	টোঙ্গান
+name.language.tog	নায়াসা টোঙ্গা
+name.language.tok	টোকি পোনা
+name.language.tpi	টোক পিসিন
+name.language.tr	তুর্কি
+name.language.trv	তারোকো
+name.language.ts	সঙ্গা
+name.language.tsi	সিমশিয়ান
+name.language.tt	তাতার
+name.language.ttm	উত্তরাঞ্চলীয় টুচোন
+name.language.tum	তুম্বুকা
+name.language.tvl	টুভালু
+name.language.tw	টোয়াই
+name.language.twq	তাসাওয়াক
+name.language.ty	তাহিতিয়ান
+name.language.tyv	টুভিনিয়ান
+name.language.tzm	সেন্ট্রাল আটলাস তামাজিগাত
+name.language.udm	উডমুর্ট
+name.language.ug	উইঘুর
+name.language.uga	উগারিটিক
+name.language.uk	ইউক্রেনীয়
+name.language.umb	উম্বুন্দু
+name.language.und	অজানা ভাষা
+name.language.ur	উর্দু
+name.language.uz	উজবেক
+name.language.vai	ভাই
+name.language.ve	ভেন্ডা
+name.language.vec	ভেনেশিয়ান
+name.language.vi	ভিয়েতনামী
+name.language.vmw	মাখুওয়া
+name.language.vo	ভোলাপুক
+name.language.vot	ভোটিক
+name.language.vun	ভুঞ্জো
+name.language.wa	ওয়ালুন
+name.language.wae	ওয়ালসার
+name.language.wal	ওলায়ট্টা
+name.language.war	ওয়ারে
+name.language.was	ওয়াশো
+name.language.wbp	ওয়ার্লপিরি
+name.language.wo	ওলোফ
+name.language.wuu	উ চীনা
+name.language.xal	কাল্মাইক
+name.language.xh	খোসা
+name.language.xnr	কাংরি
+name.language.xog	সোগা
+name.language.yao	ইয়াও
+name.language.yap	ইয়াপেসে
+name.language.yav	ইয়াঙ্গবেন
+name.language.ybb	ইয়েম্বা
+name.language.yi	ইদ্দিশ
+name.language.yo	ইওরুবা
+name.language.yrl	নহিংগাটু
+name.language.yue	ক্যান্টোনিজ
+name.language.za	ঝুয়াং
+name.language.zap	জাপোটেক
+name.language.zbl	চিত্র ভাষা
+name.language.zen	জেনাগা
+name.language.zgh	আদর্শ মরক্কোন তামাজিগাত
+name.language.zh	চীনা
+name.language.zu	জুলু
+name.language.zun	জুনি
+name.language.zxx	ভাষাভিত্তিক বিষয়বস্তু নেই
+name.language.zza	জাজা
+name.long.field.day	দিন
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	যুগ
+name.long.field.hour	ঘণ্টা
+name.long.field.minute	মিনিট
+name.long.field.month	মাস
+name.long.field.quarter	ত্রৈমাসিক
+name.long.field.second	সেকেন্ড
+name.long.field.timeZoneName	সময় অঞ্চল
+name.long.field.weekOfYear	সপ্তাহ
+name.long.field.weekday	সপ্তাহের দিন
+name.long.field.year	বছর
+name.narrow.field.day	দিন
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	যুগ
+name.narrow.field.hour	ঘণ্টা
+name.narrow.field.minute	মিনিট
+name.narrow.field.month	মাস
+name.narrow.field.quarter	ত্রৈমাসিক
+name.narrow.field.second	সেকেন্ড
+name.narrow.field.timeZoneName	অঞ্চল
+name.narrow.field.weekOfYear	সপ্তাহ
+name.narrow.field.weekday	সপ্তাহের দিন
+name.narrow.field.year	বছর
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	পৃথিবী
+name.region.002	আফ্রিকা
+name.region.003	উত্তর আমেরিকা
+name.region.005	দক্ষিণ আমেরিকা
+name.region.009	ওশিয়ানিয়া
+name.region.011	পশ্চিম আফ্রিকা
+name.region.013	মধ্য আমেরিকা
+name.region.014	পূর্ব আফ্রিকা
+name.region.015	উত্তর আফ্রিকা
+name.region.017	মধ্য আফ্রিকা
+name.region.018	দক্ষিন আফ্রিকা
+name.region.019	আমেরিকা
+name.region.021	উত্তরাঞ্চলীয় আমেরিকা
+name.region.029	ক্যারিবিয়ান
+name.region.030	পূর্ব এশিয়া
+name.region.034	দক্ষিণ এশিয়া
+name.region.035	দক্ষিণ পূর্ব এশিয়া
+name.region.039	দক্ষিণ ইউরোপ
+name.region.053	অস্ট্রেলেশিয়া
+name.region.054	মেলানেশিয়া
+name.region.057	মাইক্রোনেশিয়া অঞ্চল
+name.region.061	পলিনেশিয়া
+name.region.142	এশিয়া
+name.region.143	মধ্য এশিয়া
+name.region.145	পশ্চিম এশিয়া
+name.region.150	ইউরোপ
+name.region.151	পূর্ব ইউরোপ
+name.region.154	উত্তর ইউরোপ
+name.region.155	পশ্চিম ইউরোপ
+name.region.202	উপ সাহারান আফ্রিকা
+name.region.419	লাতিন আমেরিকা
+name.region.AC	অ্যাসেনশন দ্বীপপুঞ্জ
+name.region.AD	আন্ডোরা
+name.region.AE	সংযুক্ত আরব আমিরাত
+name.region.AF	আফগানিস্তান
+name.region.AG	অ্যান্টিগুয়া ও বারবুডা
+name.region.AI	অ্যাঙ্গুইলা
+name.region.AL	আলবেনিয়া
+name.region.AM	আর্মেনিয়া
+name.region.AO	অ্যাঙ্গোলা
+name.region.AQ	অ্যান্টার্কটিকা
+name.region.AR	আর্জেন্টিনা
+name.region.AS	আমেরিকান সামোয়া
+name.region.AT	অস্ট্রিয়া
+name.region.AU	অস্ট্রেলিয়া
+name.region.AW	আরুবা
+name.region.AX	অলান্ড দ্বীপপুঞ্জ
+name.region.AZ	আজারবাইজান
+name.region.BA	বসনিয়া ও হার্জেগোভিনা
+name.region.BB	বার্বাডোজ
+name.region.BD	বাংলাদেশ
+name.region.BE	বেলজিয়াম
+name.region.BF	বুরকিনা ফাসো
+name.region.BG	বুলগেরিয়া
+name.region.BH	বাহারিন
+name.region.BI	বুরুন্ডি
+name.region.BJ	বেনিন
+name.region.BL	সেন্ট বার্থেলেমি
+name.region.BM	বারমুডা
+name.region.BN	ব্রুনেই
+name.region.BO	বলিভিয়া
+name.region.BQ	ক্যারিবিয়ান নেদারল্যান্ডস
+name.region.BR	ব্রাজিল
+name.region.BS	বাহামা দ্বীপপুঞ্জ
+name.region.BT	ভুটান
+name.region.BV	বোভেট দ্বীপ
+name.region.BW	বতসোয়ানা
+name.region.BY	বেলারুশ
+name.region.BZ	বেলিজ
+name.region.CA	কানাডা
+name.region.CC	কোকোস (কিলিং) দ্বীপপুঞ্জ
+name.region.CD	কঙ্গো-কিনশাসা
+name.region.CF	মধ্য আফ্রিকান প্রজাতন্ত্র
+name.region.CG	কঙ্গো - ব্রাজাভিল
+name.region.CH	সুইজারল্যান্ড
+name.region.CI	কোট ডি‘আইভোর
+name.region.CK	কুক দ্বীপপুঞ্জ
+name.region.CL	চিলি
+name.region.CM	ক্যামেরুন
+name.region.CN	চীন
+name.region.CO	কলম্বিয়া
+name.region.CP	ক্লিপারটন দ্বীপপুঞ্জ
+name.region.CQ	সার্ক দ্বীপ
+name.region.CR	কোস্টারিকা
+name.region.CU	কিউবা
+name.region.CV	কেপ ভার্দে
+name.region.CW	কুরাসাও
+name.region.CX	ক্রিসমাস দ্বীপ
+name.region.CY	সাইপ্রাস
+name.region.CZ	চেকিয়া
+name.region.DE	জার্মানি
+name.region.DG	দিয়েগো গার্সিয়া
+name.region.DJ	জিবুতি
+name.region.DK	ডেনমার্ক
+name.region.DM	ডোমিনিকা
+name.region.DO	ডোমেনিকান প্রজাতন্ত্র
+name.region.DZ	আলজেরিয়া
+name.region.EA	কুউটা এবং মেলিলা
+name.region.EC	ইকুয়েডর
+name.region.EE	এস্তোনিয়া
+name.region.EG	মিশর
+name.region.EH	পশ্চিম সাহারা
+name.region.ER	ইরিত্রিয়া
+name.region.ES	স্পেন
+name.region.ET	ইথিওপিয়া
+name.region.EU	ইউরোপীয় ইউনিয়ন
+name.region.EZ	ইউরোজোন
+name.region.FI	ফিনল্যান্ড
+name.region.FJ	ফিজি
+name.region.FK	ফকল্যান্ড দ্বীপপুঞ্জ
+name.region.FM	মাইক্রোনেশিয়া
+name.region.FO	ফ্যারো দ্বীপপুঞ্জ
+name.region.FR	ফ্রান্স
+name.region.GA	গ্যাবন
+name.region.GB	যুক্তরাজ্য
+name.region.GD	গ্রেনাডা
+name.region.GE	জর্জিয়া
+name.region.GF	ফরাসী গায়ানা
+name.region.GG	গার্নসি
+name.region.GH	ঘানা
+name.region.GI	জিব্রাল্টার
+name.region.GL	গ্রীনল্যান্ড
+name.region.GM	গাম্বিয়া
+name.region.GN	গিনি
+name.region.GP	গুয়াদেলৌপ
+name.region.GQ	নিরক্ষীয় গিনি
+name.region.GR	গ্রীস
+name.region.GS	দক্ষিণ জর্জিয়া ও দক্ষিণ স্যান্ডউইচ দ্বীপপুঞ্জ
+name.region.GT	গুয়াতেমালা
+name.region.GU	গুয়াম
+name.region.GW	গিনি-বিসাউ
+name.region.GY	গিয়ানা
+name.region.HK	হংকং এসএআর চীনা
+name.region.HM	হার্ড এবং ম্যাকডোনাল্ড দ্বীপপুঞ্জ
+name.region.HN	হন্ডুরাস
+name.region.HR	ক্রোয়েশিয়া
+name.region.HT	হাইতি
+name.region.HU	হাঙ্গেরি
+name.region.IC	ক্যানারি দ্বীপপুঞ্জ
+name.region.ID	ইন্দোনেশিয়া
+name.region.IE	আয়ারল্যান্ড
+name.region.IL	ইজরায়েল
+name.region.IM	আইল অফ ম্যান
+name.region.IN	ভারত
+name.region.IO	ব্রিটিশ ভারত মহাসাগরীয় অঞ্চল
+name.region.IQ	ইরাক
+name.region.IR	ইরান
+name.region.IS	আইসল্যান্ড
+name.region.IT	ইতালি
+name.region.JE	জার্সি
+name.region.JM	জামাইকা
+name.region.JO	জর্ডন
+name.region.JP	জাপান
+name.region.KE	কেনিয়া
+name.region.KG	কিরগিজিস্তান
+name.region.KH	কম্বোডিয়া
+name.region.KI	কিরিবাতি
+name.region.KM	কমোরোস
+name.region.KN	সেন্ট কিটস ও নেভিস
+name.region.KP	উত্তর কোরিয়া
+name.region.KR	দক্ষিণ কোরিয়া
+name.region.KW	কুয়েত
+name.region.KY	কেম্যান দ্বীপপুঞ্জ
+name.region.KZ	কাজাখস্তান
+name.region.LA	লাওস
+name.region.LB	লেবানন
+name.region.LC	সেন্ট লুসিয়া
+name.region.LI	লিচেনস্টেইন
+name.region.LK	শ্রীলঙ্কা
+name.region.LR	লাইবেরিয়া
+name.region.LS	লেসোথো
+name.region.LT	লিথুয়ানিয়া
+name.region.LU	লাক্সেমবার্গ
+name.region.LV	লাটভিয়া
+name.region.LY	লিবিয়া
+name.region.MA	মরক্কো
+name.region.MC	মোনাকো
+name.region.MD	মলডোভা
+name.region.ME	মন্টিনিগ্রো
+name.region.MF	সেন্ট মার্টিন
+name.region.MG	মাদাগাস্কার
+name.region.MH	মার্শাল দ্বীপপুঞ্জ
+name.region.MK	উত্তর ম্যাসেডোনিয়া
+name.region.ML	মালি
+name.region.MM	মায়ানমার (বার্মা)
+name.region.MN	মঙ্গোলিয়া
+name.region.MO	ম্যাকাও এসএআর চীন
+name.region.MP	উত্তরাঞ্চলীয় মারিয়ানা দ্বীপপুঞ্জ
+name.region.MQ	মার্টিনিক
+name.region.MR	মরিতানিয়া
+name.region.MS	মন্টসেরাট
+name.region.MT	মাল্টা
+name.region.MU	মরিশাস
+name.region.MV	মালদ্বীপ
+name.region.MW	মালাউই
+name.region.MX	মেক্সিকো
+name.region.MY	মালয়েশিয়া
+name.region.MZ	মোজাম্বিক
+name.region.NA	নামিবিয়া
+name.region.NC	নিউ ক্যালেডোনিয়া
+name.region.NE	নাইজার
+name.region.NF	নরফোক দ্বীপ
+name.region.NG	নাইজেরিয়া
+name.region.NI	নিকারাগুয়া
+name.region.NL	নেদারল্যান্ডস
+name.region.NO	নরওয়ে
+name.region.NP	নেপাল
+name.region.NR	নাউরু
+name.region.NU	নিউয়ে
+name.region.NZ	নিউজিল্যান্ড
+name.region.OM	ওমান
+name.region.PA	পানামা
+name.region.PE	পেরু
+name.region.PF	ফরাসী পলিনেশিয়া
+name.region.PG	পাপুয়া নিউ গিনি
+name.region.PH	ফিলিপাইন
+name.region.PK	পাকিস্তান
+name.region.PL	পোল্যান্ড
+name.region.PM	সেন্ট পিয়ের ও মিকুয়েলন
+name.region.PN	পিটকেয়ার্ন দ্বীপপুঞ্জ
+name.region.PR	পুয়ের্তো রিকো
+name.region.PS	প্যালেস্টাইন ভূখণ্ড
+name.region.PT	পর্তুগাল
+name.region.PW	পালাউ
+name.region.PY	প্যারাগুয়ে
+name.region.QA	কাতার
+name.region.QO	আউটলাইনিং ওসানিয়া
+name.region.RE	রিইউনিয়ন
+name.region.RO	রোমানিয়া
+name.region.RS	সার্বিয়া
+name.region.RU	রাশিয়া
+name.region.RW	রুয়ান্ডা
+name.region.SA	সৌদি আরব
+name.region.SB	সলোমন দ্বীপপুঞ্জ
+name.region.SC	সিসিলি
+name.region.SD	সুদান
+name.region.SE	সুইডেন
+name.region.SG	সিঙ্গাপুর
+name.region.SH	সেন্ট হেলেনা
+name.region.SI	স্লোভানিয়া
+name.region.SJ	স্বালবার্ড ও জান মেয়েন
+name.region.SK	স্লোভাকিয়া
+name.region.SL	সিয়েরা লিওন
+name.region.SM	সান মারিনো
+name.region.SN	সেনেগাল
+name.region.SO	সোমালিয়া
+name.region.SR	সুরিনাম
+name.region.SS	দক্ষিণ সুদান
+name.region.ST	সাওটোমা ও প্রিন্সিপি
+name.region.SV	এল সালভেদর
+name.region.SX	সিন্ট মার্টেন
+name.region.SY	সিরিয়া
+name.region.SZ	ইসওয়াতিনি
+name.region.TA	ট্রিস্টান ডা কুনহা
+name.region.TC	তুর্কস ও কাইকোস দ্বীপপুঞ্জ
+name.region.TD	চাদ
+name.region.TF	ফরাসী দক্ষিণাঞ্চল
+name.region.TG	টোগো
+name.region.TH	থাইল্যান্ড
+name.region.TJ	তাজিকিস্তান
+name.region.TK	টোকেলাউ
+name.region.TL	তিমুর-লেস্তে
+name.region.TM	তুর্কমেনিস্তান
+name.region.TN	তিউনিসিয়া
+name.region.TO	টোঙ্গা
+name.region.TR	তুরস্ক
+name.region.TT	ত্রিনিদাদ ও টোবাগো
+name.region.TV	টুভালু
+name.region.TW	তাইওয়ান
+name.region.TZ	তাঞ্জানিয়া
+name.region.UA	ইউক্রেন
+name.region.UG	উগান্ডা
+name.region.UM	যুক্তরাষ্ট্রের পার্শ্ববর্তী দ্বীপপুঞ্জ
+name.region.UN	জাতিসংঘ
+name.region.US	মার্কিন যুক্তরাষ্ট্র
+name.region.UY	উরুগুয়ে
+name.region.UZ	উজবেকিস্তান
+name.region.VA	ভ্যাটিকান সিটি
+name.region.VC	সেন্ট ভিনসেন্ট ও গ্রেনাডিনস
+name.region.VE	ভেনেজুয়েলা
+name.region.VG	ব্রিটিশ ভার্জিন দ্বীপপুঞ্জ
+name.region.VI	মার্কিন যুক্তরাষ্ট্রীয় ভার্জিন দ্বীপপুঞ্জ
+name.region.VN	ভিয়েতনাম
+name.region.VU	ভানুয়াটু
+name.region.WF	ওয়ালিস ও ফুটুনা
+name.region.WS	সামোয়া
+name.region.XA	সিউডো-অ্যাকসেন্ট
+name.region.XB	সিউডো-বিডি
+name.region.XK	কসোভো
+name.region.YE	ইয়েমেন
+name.region.YT	মায়োত্তে
+name.region.ZA	দক্ষিণ আফ্রিকা
+name.region.ZM	জাম্বিয়া
+name.region.ZW	জিম্বাবোয়ে
+name.region.ZZ	অজানা অঞ্চল
+name.script.Adlm	আদলাম
+name.script.Arab	আরবি
+name.script.Aran	নাস্তালিক
+name.script.Armi	আরমি
+name.script.Armn	আর্মেনীয়
+name.script.Avst	আভেসতান
+name.script.Bali	বালীয়
+name.script.Batk	বাটাক
+name.script.Beng	বাংলা
+name.script.Blis	ব্লিসপ্রতীক
+name.script.Bopo	বোপোমোফো
+name.script.Brah	ব্রাহ্মী
+name.script.Brai	ব্রেইল
+name.script.Bugi	বুগি
+name.script.Buhd	বুহিড
+name.script.Cakm	চাকমা
+name.script.Cans	সংযুক্ত কানাডিয়ান অ্যাবোরিজিনাল সিলেবিক্স
+name.script.Cari	ক্যারিয়ান
+name.script.Cham	চ্যাম
+name.script.Cher	চেরোকি
+name.script.Cirt	কির্ট
+name.script.Copt	কোপ্টিক
+name.script.Cprt	সাইপ্রোয়েট
+name.script.Cyrl	সিরিলিক
+name.script.Cyrs	প্রাচীন চার্চ স্লাভোনিক সিরিলিক
+name.script.Deva	দেবনাগরী
+name.script.Dsrt	দেসেরাত
+name.script.Egyd	মিশরীয় ডেমোটিক
+name.script.Egyh	মিশরীয় হায়রেটিক
+name.script.Egyp	মিশরীয় হায়ারোগ্লিপ
+name.script.Ethi	ইথিওপিয়
+name.script.Geok	জর্জিয় খুৎসুরি
+name.script.Geor	জর্জীয়
+name.script.Glag	গ্লাগোলিটিক
+name.script.Goth	গোথিক
+name.script.Grek	গ্রিক
+name.script.Gujr	গুজরাটি
+name.script.Guru	গুরুমুখি
+name.script.Hanb	হ্যান-বোপোমোফো
+name.script.Hang	হাঙ্গুল
+name.script.Hani	হ্যান
+name.script.Hano	হ্যানুনু
+name.script.Hans	সরলীকৃত
+name.script.Hant	ঐতিহ্যবাহী
+name.script.Hebr	হিব্রু
+name.script.Hira	হিরাগানা
+name.script.Hmng	ফাহাও মঙ
+name.script.Hrkt	জাপানি অক্ষরমালা
+name.script.Hung	পুরোনো হাঙ্গেরীয়
+name.script.Inds	সিন্ধু
+name.script.Ital	প্রাচীন ইতালি
+name.script.Jamo	জ্যামো
+name.script.Java	জাভানিজ
+name.script.Jpan	জাপানী
+name.script.Kali	কায়াহ লি
+name.script.Kana	কাটাকানা
+name.script.Khar	খরোষ্ঠী
+name.script.Khmr	খমের
+name.script.Knda	কানাড়া
+name.script.Kore	কোরিয়ান
+name.script.Kthi	কাইথি
+name.script.Lana	লান্না
+name.script.Laoo	লাও
+name.script.Latf	ফ্রাক্টুর ল্যাটিন
+name.script.Latg	গ্যালিক ল্যাটিন
+name.script.Latn	ল্যাটিন
+name.script.Lepc	লেপ্চা
+name.script.Limb	লিম্বু
+name.script.Lina	লিনিয়ার এ
+name.script.Linb	লিনিয়ার বি
+name.script.Lyci	লাইসিয়ান
+name.script.Lydi	লাইডিয়ান
+name.script.Mand	ম্যান্ডায়ীন
+name.script.Mani	ম্যানিচাইন
+name.script.Maya	মায়ান হায়ারোগ্লিপ
+name.script.Mero	মেরোইটিক
+name.script.Mlym	মালায়ালাম
+name.script.Mong	মোঙ্গোলীয়
+name.script.Moon	মুন
+name.script.Mtei	মেইতেই মায়েক
+name.script.Mymr	মায়ানমার
+name.script.Nkoo	এন’কো
+name.script.Ogam	ওঘাম
+name.script.Olck	অলচিকি
+name.script.Orkh	অর্খোন
+name.script.Orya	ওড়িয়া
+name.script.Osma	ওসমানিয়
+name.script.Perm	প্রাচীন পার্মিক
+name.script.Phag	ফাগ্স-পা
+name.script.Phli	খদিত পাহলভি
+name.script.Phlp	সল্টার পাহলভি
+name.script.Phlv	পুস্তক পাহলভি
+name.script.Phnx	ফিনিশিয়
+name.script.Plrd	পোলার্ড ধ্বনিক
+name.script.Prti	পার্থিয়ন
+name.script.Rjng	রেজ্যাঙ্গ
+name.script.Rohg	হানিফি
+name.script.Roro	রোঙ্গোরোঙ্গো
+name.script.Runr	রুনিক
+name.script.Samr	সমেরিটন
+name.script.Sara	সারাতি
+name.script.Saur	সৌরাষ্ট্র
+name.script.Sgnw	চিহ্ন লিখন
+name.script.Shaw	সাভিয়ান
+name.script.Sinh	সিংহলি
+name.script.Sund	সুন্দানিজ
+name.script.Sylo	সিলেটি নাগরি
+name.script.Syrc	সিরীয়
+name.script.Syre	এস্ট্রেঙ্গেলো সিরিয়াক
+name.script.Syrj	পশ্চিমাঞ্চলীয় সিরিয়াক
+name.script.Syrn	পূর্বাঞ্চলীয় সিরিয়াক
+name.script.Tagb	টাগোওয়ানা
+name.script.Tale	তাইলে
+name.script.Talu	নতুন তাই লু
+name.script.Taml	তামিল
+name.script.Tavt	তাই ভিয়েৎ
+name.script.Telu	তেলেগু
+name.script.Teng	তেঙ্গোয়ার
+name.script.Tfng	তিফিনাগ
+name.script.Tglg	টাগালগ
+name.script.Thaa	থানা
+name.script.Thai	থাই
+name.script.Tibt	তিব্বতি
+name.script.Ugar	উগারিটিক
+name.script.Vaii	ভাই
+name.script.Visp	দৃশ্যমান ভাষা
+name.script.Xpeo	প্রাচীন ফার্সি
+name.script.Xsux	সুমের-আক্কাদীয় কীলকরূপ
+name.script.Yiii	ই
+name.script.Zinh	কাই
+name.script.Zmth	গাণিতিক চিহ্ন
+name.script.Zsye	ইমোজি
+name.script.Zsym	প্রতীক
+name.script.Zxxx	অলিখিত
+name.script.Zyyy	সাধারন
+name.script.Zzzz	অজানা লিপি
+name.short.field.day	দিন
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	যুগ
+name.short.field.hour	ঘণ্টা
+name.short.field.minute	মিনিট
+name.short.field.month	মাস
+name.short.field.quarter	ত্রৈমাসিক
+name.short.field.second	সেকেন্ড
+name.short.field.timeZoneName	অঞ্চল
+name.short.field.weekOfYear	সপ্তাহ
+name.short.field.weekday	সপ্তাহের দিন
+name.short.field.year	বছর
+name.short.language.az	আজেরি
+name.short.language.en-GB	ইংরেজি (যুক্তরাজ্য)
+name.short.language.en-US	ইংরেজি (মার্কিন যুক্তরাষ্ট্র)
+name.short.region.GB	ইউ কে
+name.short.region.HK	হংকং
+name.short.region.MO	ম্যাকাও
+name.short.region.PS	ফিলিস্তিন
+name.short.region.US	ইউ এস
+nu	beng|beng
+patterns.beng	#,##,##0.###|#,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.long.day.future	{0} দিনের মধ্যে
+relative.long.day.past	{0} দিন আগে
+relative.long.hour.auto	0=এই ঘণ্টায়
+relative.long.hour.future	{0} ঘণ্টায়
+relative.long.hour.past	{0} ঘণ্টা আগে
+relative.long.minute.auto	0=এই মিনিট
+relative.long.minute.future	{0} মিনিটে
+relative.long.minute.past	{0} মিনিট আগে
+relative.long.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.long.month.future	{0} মাসে
+relative.long.month.past	{0} মাস আগে
+relative.long.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.long.quarter.future	{0} ত্রৈমাসিকে
+relative.long.quarter.past	{0} ত্রৈমাসিক আগে
+relative.long.second.auto	0=এখন
+relative.long.second.future	{0} সেকেন্ডে
+relative.long.second.past	{0} সেকেন্ড পূর্বে|one={0} সেকেন্ড আগে
+relative.long.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.long.week.future	{0} সপ্তাহে
+relative.long.week.past	{0} সপ্তাহ আগে
+relative.long.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.long.year.future	{0} বছরে
+relative.long.year.past	{0} বছর পূর্বে
+relative.narrow.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.narrow.day.future	{0} দিনের মধ্যে
+relative.narrow.day.past	{0} দিন আগে
+relative.narrow.hour.auto	0=এই ঘণ্টায়
+relative.narrow.hour.future	{0} ঘণ্টায়
+relative.narrow.hour.past	{0} ঘণ্টা আগে
+relative.narrow.minute.auto	0=এই মিনিট
+relative.narrow.minute.future	{0} মিনিটে
+relative.narrow.minute.past	{0} মিনিট আগে
+relative.narrow.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.narrow.month.future	{0} মাসে
+relative.narrow.month.past	{0} মাস আগে
+relative.narrow.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.narrow.quarter.future	{0} ত্রৈমাসিকে
+relative.narrow.quarter.past	{0} ত্রৈমাসিক আগে
+relative.narrow.second.auto	0=এখন
+relative.narrow.second.future	{0} সেকেন্ডে
+relative.narrow.second.past	{0} সেকেন্ড আগে
+relative.narrow.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.narrow.week.future	{0} সপ্তাহে
+relative.narrow.week.past	{0} সপ্তাহ আগে
+relative.narrow.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.narrow.year.future	{0} বছরে
+relative.narrow.year.past	{0} বছর পূর্বে
+relative.short.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.short.day.future	{0} দিনের মধ্যে
+relative.short.day.past	{0} দিন আগে
+relative.short.hour.auto	0=এই ঘণ্টায়
+relative.short.hour.future	{0} ঘণ্টায়
+relative.short.hour.past	{0} ঘণ্টা আগে
+relative.short.minute.auto	0=এই মিনিট
+relative.short.minute.future	{0} মিনিটে
+relative.short.minute.past	{0} মিনিট আগে
+relative.short.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.short.month.future	{0} মাসে
+relative.short.month.past	{0} মাস আগে
+relative.short.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.short.quarter.future	{0} ত্রৈমাসিকে
+relative.short.quarter.past	{0} ত্রৈমাসিক আগে
+relative.short.second.auto	0=এখন
+relative.short.second.future	{0} সেকেন্ডে
+relative.short.second.past	{0} সেকেন্ড আগে
+relative.short.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.short.week.future	{0} সপ্তাহে
+relative.short.week.past	{0} সপ্তাহ আগে
+relative.short.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.short.year.future	{0} বছরে
+relative.short.year.past	{0} বছর পূর্বে
+symbols.beng	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	একর||{0} একর
+unit.long.bit	বিট||{0} বিট
+unit.long.byte	বাইট||{0} বাইট
+unit.long.celsius	ডিগ্রী সেলসিয়াস||{0} ডিগ্রী সেলসিয়াস
+unit.long.centimeter	সেন্টিমিটার|{0} প্রতি সেন্টিমিটার|{0} সেন্টিমিটার
+unit.long.day	দিন|{0}/দিন|{0} দিন
+unit.long.degree	ডিগ্রী||{0} ডিগ্রী
+unit.long.fahrenheit	ডিগ্রী ফারেনহাইট||{0} ডিগ্রী ফারেনহাইট
+unit.long.fluid-ounce	ফ্লুইড আউন্স||{0} ফ্লুইড আউন্স
+unit.long.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.long.gallon	গ্যালন|{0} প্রতি গ্যালন|{0} গ্যালন
+unit.long.gigabit	গিগাবিট||{0} গিগাবিট
+unit.long.gigabyte	গিগাবাইট||{0} গিগাবাইট
+unit.long.gram	গ্রাম|{0} প্রতি গ্রাম|{0} গ্রাম
+unit.long.hectare	হেক্টর||{0} হেক্টর
+unit.long.hour	ঘণ্টা|{0} প্রতি ঘণ্টা|{0} ঘণ্টা
+unit.long.inch	ইঞ্চি|{0} প্রতি ইঞ্চি|{0} ইঞ্চি
+unit.long.kilobit	কিলোবিট||{0} কিলোবিট
+unit.long.kilobyte	কিলোবাইট||{0} কিলোবাইট
+unit.long.kilogram	কিলোগ্রাম|{0} প্রতি কিলোগ্রাম|{0} কিলোগ্রাম
+unit.long.kilometer	কিলোমিটার|{0} প্রতি কিলোমিটার|{0} কিলোমিটার
+unit.long.kilometer-per-hour	ঘণ্টা প্রতি কিলোমিটার||{0} কিলোমিটার প্রতি ঘণ্টা
+unit.long.liter	লিটার|{0} প্রতি লিটার|{0} লিটার
+unit.long.liter-per-kilometer	লিটার, প্রতি কিলোমিটারে||{0} লিটার, প্রতি কিলোমিটারে
+unit.long.megabit	মেগাবিট||{0} মেগাবিট
+unit.long.megabyte	মেগাবাইট||{0} মেগাবাইট
+unit.long.meter	মিটার|{0} প্রতি মিটার|{0} মিটার
+unit.long.meter-per-second	মিটার প্রতি সেকেন্ড||{0} মিটার প্রতি সেকেন্ড
+unit.long.microsecond	মাইক্রোসেকেন্ড||{0} মাইক্রোসেকেন্ড
+unit.long.mile	মাইল||{0} মাইল
+unit.long.mile-per-gallon	মাইল, প্রতি গ্যালনে||{0} মাইল, প্রতি গ্যালনে
+unit.long.mile-per-hour	ঘণ্টা প্রতি মাইল||{0} মাইল প্রতি ঘণ্টা
+unit.long.mile-scandinavian	মাইল-স্ক্যান্ডিনেভিয়ান||{0} মাইল-স্ক্যান্ডিনেভিয়ান
+unit.long.milliliter	মিলিলিটার||{0} মিলিলিটার
+unit.long.millimeter	মিলিমিটার||{0} মিলিমিটার
+unit.long.millisecond	মিলিসেকেন্ড||{0} মিলিসেকেন্ড
+unit.long.minute	মিনিট|{0} প্রতি মিনিট|{0} মিনিট
+unit.long.month	মাস|{0} প্রতি মাস|{0} মাস
+unit.long.nanosecond	ন্যানোসেকেন্ড||{0} ন্যানোসেকেন্ড
+unit.long.ounce	আউন্স|{0} প্রতি আউন্স|{0} আউন্স
+unit.long.per	{1} প্রতি {0}
+unit.long.percent	শতাংশ||{0}শতাংশ
+unit.long.petabyte	পেটাবাইটস||{0} পেটাবাইটস
+unit.long.pound	পাউন্ড|{0} প্রতি পাউন্ড|{0} পাউন্ড
+unit.long.second	সেকেন্ড|{0} প্রতি সেকেন্ড|{0} সেকেন্ড
+unit.long.stone	st||{0} st
+unit.long.terabit	টেরাবিট||{0} টেরাবিট
+unit.long.terabyte	টেরাবাইট||{0} টেরাবাইট
+unit.long.week	সপ্তাহ|{0} প্রতি সপ্তাহ|{0} সপ্তাহ
+unit.long.yard	গজ||{0} গজ
+unit.long.year	বছর|{0} প্রতি বছর|{0} বছর
+unit.narrow.acre	একর||{0} একর
+unit.narrow.bit	বিট||{0} বিট
+unit.narrow.byte	বাইট||{0} বাইট
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	সেমি|{0}/সেমি|{0} সেমি
+unit.narrow.day	দিন|{0}/দিন|{0} দিন
+unit.narrow.degree	ডিগ্রী||{0}ডিগ্রী
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	গ্রাম|{0}/গ্রা:|{0} গ্রাম
+unit.narrow.hectare	হেক্টর||{0} হেক্টর
+unit.narrow.hour	ঘণ্টা|{0}/ঘ:|{0} ঘঃ
+unit.narrow.inch	ইঞ্চি|{0}/ইঞ্চি|{0} ইঞ্চি
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	কেজি|{0}/কেজি|{0} কেজি
+unit.narrow.kilometer	কিলোমিটার|{0}/কিমি|{0} কিমি
+unit.narrow.kilometer-per-hour	km/hr||{0}kph
+unit.narrow.liter	লিটার|{0}/l|{0} লিটার
+unit.narrow.liter-per-kilometer	লিটার/কিমি||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	মিটার|{0}/মি|{0} মি
+unit.narrow.meter-per-second	মি/সেক||{0}m/s
+unit.narrow.microsecond	μsecs||{0}μs
+unit.narrow.mile	মাইল||{0} মাইল
+unit.narrow.mile-per-gallon	মাইল/গ্যালন||{0} mpg
+unit.narrow.mile-per-hour	মাইল/ঘণ্টা||{0}mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	মিমি||{0} মিমি
+unit.narrow.millisecond	মিলিসেকেন্ড||{0} ms
+unit.narrow.minute	মিনিট|{0}/মি:|{0} মিঃ
+unit.narrow.month	মাস|{0}/মাস|{0} মাস
+unit.narrow.nanosecond	ন্যানোসেকেন্ড||{0}ns
+unit.narrow.ounce	আউন্স|{0}/আউন্স|{0} আউন্স
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	শতাংশ||{0}%
+unit.narrow.petabyte	PByte||{0} PB
+unit.narrow.pound	পাউন্ড|{0}/পাউন্ড|{0} পাউন্ড
+unit.narrow.second	সেকেন্ড|{0}/সেঃ|{0} সেঃ
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tbit||{0} Tb
+unit.narrow.terabyte	TByte||{0} TB
+unit.narrow.week	সপ্তাহ|{0}/সপ্তাহ|{0} সপ্তাহ
+unit.narrow.yard	গজ||{0} গজ
+unit.narrow.year	বছর|{0}/বছর|{0} বছর
+unit.short.acre	একর||{0} একর
+unit.short.bit	বিট||{0} বিট
+unit.short.byte	বাইট||{0} বাইট
+unit.short.celsius	deg. C||{0}°C
+unit.short.centimeter	সেমি|{0} প্রতি সেমি|{0} সেমি
+unit.short.day	দিন|{0}/দিন|{0} দিন
+unit.short.degree	ডিগ্রী||{0}ডিগ্রী
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.short.gallon	gal|{0}/gal US|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	গ্রাম|{0} প্রতি গ্রাম|{0} গ্রাম|one={0}গ্রাম
+unit.short.hectare	হেক্টর||{0} হেক্টর
+unit.short.hour	ঘণ্টা|{0} প্রতি ঘন্টা|{0} ঘণ্টা
+unit.short.inch	ইঞ্চি|{0} প্রতি ইঞ্চি|{0} ইঞ্চি
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	কেজি|{0} প্রতি কেজি|{0} কেজি
+unit.short.kilometer	কিলোমিটার|{0} প্রতি কিমি|{0} কিমি
+unit.short.kilometer-per-hour	km/h||{0} km/h|one={0} kph
+unit.short.liter	লিটার|{0}/l|{0} লিটার
+unit.short.liter-per-kilometer	লিটার/কিমি||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	মিটার|{0} প্রতি মি|{0} মি
+unit.short.meter-per-second	মিটার প্রতি সেকেন্ড||{0} m/s
+unit.short.microsecond	μsecs||{0} μs
+unit.short.mile	মাইল||{0} মাইল
+unit.short.mile-per-gallon	মাইল/গ্যালন||{0} mpg
+unit.short.mile-per-hour	মাইল/ঘণ্টা||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	মিমি||{0} মিমি
+unit.short.millisecond	মিলিসেকেন্ড||{0} ms
+unit.short.minute	মিনিট|{0} প্রতি মিনিট|{0} মিনিট
+unit.short.month	মাস|{0} প্রতি মাস|{0} মাস
+unit.short.nanosecond	ন্যানোসেকেন্ড||{0} ns
+unit.short.ounce	আউন্স|{0} প্রতি আউন্স|{0} আউন্স
+unit.short.per	{0}/{1}
+unit.short.percent	শতাংশ||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	পাউন্ড|{0}/lb|{0} lb|one={0} পাউন্ড
+unit.short.second	সেকেন্ড|{0} প্রতি সেকেন্ড|{0} সেকেন্ড
+unit.short.stone	st||{0} st
+unit.short.terabit	Tbit||{0} Tb
+unit.short.terabyte	TByte||{0} TB
+unit.short.week	সপ্তাহ|{0} প্রতি সপ্তাহ|{0} সপ্তাহ
+unit.short.yard	গজ||{0} গজ
+unit.short.year	বছর|{0} প্রতি বছর|{0} বছর
+zone	GMT {0}|+HH:mm;-HH:mm|{0} সময়|{1} ({0})
+zone.meta.Acre	একর সময়|একর মানক সময়|একর গ্রীষ্মকাল সময়|||
+zone.meta.Afghanistan	|আফগানিস্তান সময়||||
+zone.meta.Africa_Central	|মধ্য আফ্রিকা সময়||||
+zone.meta.Africa_Eastern	|পূর্ব আফ্রিকা সময়||||
+zone.meta.Africa_Southern	|দক্ষিণ আফ্রিকা মানক সময়||||
+zone.meta.Africa_Western	|পশ্চিম আফ্রিকা সময়||||
+zone.meta.Alaska	আলাস্কা সময়|আলাস্কা মানক সময়|আলাস্কা দিবালোক সময়|||
+zone.meta.Amazon	আমাজন সময়|আমাজন মানক সময়|আমাজন গ্রীষ্মকালীন সময়|||
+zone.meta.America_Central	কেন্দ্রীয় সময়|কেন্দ্রীয় মানক সময়|কেন্দ্রীয় দিবালোক সময়|||
+zone.meta.America_Eastern	পূর্বাঞ্চলীয় সময়|পূর্বাঞ্চলের মানক সময়|পূর্বাঞ্চলের দিবালোক সময়|||
+zone.meta.America_Mountain	পার্বত্য অঞ্চলের সময়|পার্বত্য অঞ্চলের মানক সময়|পার্বত্য অঞ্চলের দিনের সময়|||
+zone.meta.America_Pacific	প্রশান্ত মহাসাগরীয় অঞ্চলের সময়|প্রশান্ত মহাসাগরীয় অঞ্চলের মানক সময়|প্রশান্ত মহাসাগরীয় অঞ্চলের দিনের সময়|||
+zone.meta.Anadyr	অনদ্য্র্ সময়|অনদ্য্র্ মানক সময়|অনদ্য্র্ গ্রীষ্মকালীন সময়|||
+zone.meta.Apia	অপিয়া সময়|অপিয়া মানক সময়|অপিয়া দিনের সময়|||
+zone.meta.Arabian	আরবি সময়|আরবি মানক সময়|আরবি দিবালোক সময়|||
+zone.meta.Argentina	আর্জেন্টিনা সময়|আর্জেন্টিনা মানক সময়|আর্জেন্টিনা গ্রীষ্মকালীন সময়|||
+zone.meta.Argentina_Western	পশ্চিমি আর্জেন্টিনা সময়|পশ্চিমি আর্জেনটিনার প্রমাণ সময়|পশ্চিমি আর্জেনটিনা গ্রীষ্মকালীন সময়|||
+zone.meta.Armenia	আর্মেনিয়া সময়|আর্মেনিয়া মানক সময়|আর্মেনিয়া গ্রীষ্মকালীন সময়|||
+zone.meta.Atlantic	অতলান্তিকের সময়|অতলান্তিক মানক সময়|অতলান্তিক দিবালোক সময়|||
+zone.meta.Australia_Central	কেন্দ্রীয় অস্ট্রেলীয় সময়|অস্ট্রেলীয় কেন্দ্রীয় মানক সময়|অস্ট্রেলীয় কেন্দ্রীয় দিবালোক সময়|||
+zone.meta.Australia_CentralWestern	অস্ট্রেলীয় কেন্দ্রীয় পশ্চিমি সময়|অস্ট্রেলীয় কেন্দ্রীয় পশ্চিমি মানক সময়|অস্ট্রেলীয় কেন্দ্রীয় পশ্চিমি দিবালোক সময়|||
+zone.meta.Australia_Eastern	পূর্ব অস্ট্রেলীয় সময়|অস্ট্রেলীয় পূর্ব মানক সময়|অস্ট্রেলীয় পূর্ব দিবালোক সময়|||
+zone.meta.Australia_Western	পশ্চিমি অস্ট্রেলীয় সময়|অস্ট্রেলীয় পশ্চিমি মানক সময়|অস্ট্রেলীয় পশ্চিমি দিবালোক সময়|||
+zone.meta.Azerbaijan	আজারবাইজান সময়|আজারবাইজান মানক সময়|আজারবাইজান গ্রীষ্মকালীন সময়|||
+zone.meta.Azores	এজোরেস সময়|এজোরেস মানক সময়|এজোরেস গ্রীষ্মকালীন সময়|||
+zone.meta.Bangladesh	বাংলাদেশ সময়|বাংলাদেশ মানক সময়|বাংলাদেশ গ্রীষ্মকালীন সময়|||
+zone.meta.Bhutan	|ভুটান সময়||||
+zone.meta.Bolivia	|বোলিভিয়া সময়||||
+zone.meta.Brasilia	ব্রাসিলিয়া সময়|ব্রাসিলিয়া মানক সময়|ব্রাসিলিয়া গ্রীষ্মকালীন সময়|||
+zone.meta.Brunei	|ব্রুনেই দারুসসালাম সময়||||
+zone.meta.Cape_Verde	কেপ ভার্দ সময়|কেপ ভার্দ মানক সময়|কেপ ভার্দ গ্রীষ্মকালীন সময়|||
+zone.meta.Chamorro	|চামেরো মানক সময়||||
+zone.meta.Chatham	চ্যাথাম সময়|চ্যাথাম মানক সময়|চ্যাথাম দিবালোক সময়|||
+zone.meta.Chile	চিলি সময়|চিলি মানক সময়|চিলি গ্রীষ্মকালীন সময়|||
+zone.meta.China	চীন সময়|চীন মানক সময়|চীন দিবালোক সময়|||
+zone.meta.Christmas	|ক্রিসমাস দ্বীপ সময়||||
+zone.meta.Cocos	|কোকোস দ্বীপপুঞ্জ সময়||||
+zone.meta.Colombia	কলম্বিয়া সময়|কোলোম্বিয়া মানক সময়|কলম্বিয়া গ্রীষ্মকালীন সময়|||
+zone.meta.Cook	কুক দ্বীপপুঞ্জ সময়|কুক দ্বীপপুঞ্জ মানক সময়|কুক দ্বীপপুঞ্জ অর্ধেক গ্রীষ্মকালীন সময়|||
+zone.meta.Cuba	কিউবার সময়|কিউবা মানক সময়|কিউবা দিবালোক সময়|||
+zone.meta.Davis	|ডেভিস সময়||||
+zone.meta.DumontDUrville	|ডুমন্ট-দ্য’উরভিলে সময়||||
+zone.meta.East_Timor	|পূর্ব টিমর সময়||||
+zone.meta.Easter	ইস্টার দ্বীপ সময়|ইস্টার দ্বীপ মানক সময়|ইস্টার দ্বীপ গ্রীষ্মকালীন সময়|||
+zone.meta.Ecuador	|ইকুয়েডর সময়||||
+zone.meta.Europe_Central	মধ্য ইউরোপীয় সময়|মধ্য ইউরোপীয় মানক সময়|মধ্য ইউরোপীয় গ্রীষ্মকালীন সময়|||
+zone.meta.Europe_Eastern	পূর্ব ইউরোপীয় সময়|পূর্ব ইউরোপীয় মানক সময়|পূর্ব ইউরোপীয় গ্রীষ্মকালীন সময়|||
+zone.meta.Europe_Further_Eastern	|প্রান্তীয় পূর্ব ইউরোপীয় সময়||||
+zone.meta.Europe_Western	পশ্চিম ইউরোপীয় সময়|পশ্চিম ইউরোপীয় মানক সময়|পশ্চিম ইউরোপীয় গ্রীষ্মকালীন সময়|||
+zone.meta.Falkland	ফকল্যান্ড দ্বীপপুঞ্জ সময়|ফকল্যান্ড দ্বীপপুঞ্জ মানক সময়|ফকল্যান্ড দ্বীপপুঞ্জ গ্রীষ্মকালীন সময়|||
+zone.meta.Fiji	ফিজি সময়|ফিজি মানক সময়|ফিজি গ্রীষ্মকালীন সময়|||
+zone.meta.French_Guiana	|ফরাসি গায়ানা সময়||||
+zone.meta.French_Southern	|ফরাসি দক্ষিণ এবং আন্টার্কটিক সময়||||
+zone.meta.GMT	|গ্রীনিচ মিন টাইম||||
+zone.meta.Galapagos	|গালাপাগোস সময়||||
+zone.meta.Gambier	|গ্যাম্বিয়ার সময়||||
+zone.meta.Georgia	জর্জিয়া সময়|জর্জিয়া মানক সময়|জর্জিয়া গ্রীষ্মকালীন সময়|||
+zone.meta.Gilbert_Islands	|গিলবার্ট দ্বীপপুঞ্জ সময়||||
+zone.meta.Greenland_Eastern	পূর্ব গ্রীনল্যান্ড সময়|পূর্ব গ্রীনল্যান্ড মানক সময়|পূর্ব গ্রীনল্যান্ড গ্রীষ্মকালীন সময়|||
+zone.meta.Greenland_Western	পশ্চিম গ্রীনল্যান্ড সময়|পশ্চিম গ্রীনল্যান্ড মানক সময়|পশ্চিম গ্রীনল্যান্ড গ্রীষ্মকালীন সময়|||
+zone.meta.Gulf	|উপসাগরীয় মানক সময়||||
+zone.meta.Guyana	|গুয়ানা সময়||||
+zone.meta.Hawaii	|হাওয়াই-আলেউত মানক সময়||||
+zone.meta.Hawaii_Aleutian	হাওয়াই-আলেউত সময়|হাওয়াই-আলেউত মানক সময়|হাওয়াই-আলেউত দিবালোক সময়|||
+zone.meta.Hong_Kong	হং কং সময়|হং কং মানক সময়|হং কং গ্রীষ্মকালীন সময়|||
+zone.meta.Hovd	হোভড সময়|হোভড মানক সময়|হোভড গ্রীষ্মকালীন সময়|||
+zone.meta.India	|ভারতীয় মানক সময়|||IST|
+zone.meta.Indian_Ocean	|ভারত মহাসাগরীয় সময়||||
+zone.meta.Indochina	|ইন্দোচীন সময়||||
+zone.meta.Indonesia_Central	|কেন্দ্রীয় ইন্দোনেশিয়া সময়||||
+zone.meta.Indonesia_Eastern	|পূর্ব ইন্দোনেশিয়া সময়||||
+zone.meta.Indonesia_Western	|পশ্চিমী ইন্দোনেশিয়া সময়||||
+zone.meta.Iran	ইরান সময়|ইরান মানক সময়|ইরান দিবালোক সময়|||
+zone.meta.Irkutsk	ইরকুটস্ক সময়|ইরকুটস্ক মানক সময়|ইরকুটস্ক গ্রীষ্মকালীন সময়|||
+zone.meta.Israel	ইজরায়েল সময়|ইজরায়েল মানক সময়|ইজরায়েল দিবালোক সময়|||
+zone.meta.Japan	জাপান সময়|জাপান মানক সময়|জাপান দিবালোক সময়|||
+zone.meta.Kamchatka	পিত্রেপ্যাভলস্ক- ক্যামচ্যাটস্কি সময়|পিত্রেপ্যাভলস্ক- ক্যামচ্যাটস্কি মান সময়|পিত্রেপ্যাভলস্ক- ক্যামচ্যাটস্কি গৃষ্মকালীন সময়|||
+zone.meta.Kazakhstan	|কাজাখাস্তান সময়||||
+zone.meta.Kazakhstan_Eastern	|পূর্ব কাজাখাস্তান সময়||||
+zone.meta.Kazakhstan_Western	|পশ্চিম কাজাখাস্তান সময়||||
+zone.meta.Korea	কোরিয়ান সময়|কোরিয়ান মানক সময়|কোরিয়ান দিবালোক সময়|||
+zone.meta.Kosrae	|কোসরেই সময়||||
+zone.meta.Krasnoyarsk	ক্রাসনোয়ার্স্কি সময়|ক্রাসনোয়ার্স্কি মানক সময়|ক্রাসনোয়ার্স্কি গ্রীষ্মকালীন সময়|||
+zone.meta.Kyrgystan	|কিরগিস্তান সময়||||
+zone.meta.Line_Islands	|লাইন দ্বীপপুঞ্জ সময়||||
+zone.meta.Lord_Howe	লর্ড হাওয়ে সময়|লর্ড হাওয়ে মানক মসয়|লর্ড হাওয়ে দিবালোক মসয়|||
+zone.meta.Magadan	ম্যাগাডান সময়|ম্যাগাডান মানক সময়|ম্যাগাডান গ্রীষ্মকালীন সময়|||
+zone.meta.Malaysia	|মালয়েশিয়া সময়||||
+zone.meta.Maldives	|মালদ্বীপ সময়||||
+zone.meta.Marquesas	|মার্কেসাস সময়||||
+zone.meta.Marshall_Islands	|মার্শাল দ্বীপপুঞ্জ সময়||||
+zone.meta.Mauritius	মরিশাস সময়|মরিশাস মানক সময়|মরিশাস গ্রীষ্মকালীন সময়|||
+zone.meta.Mawson	|মসন সময়||||
+zone.meta.Mexico_Pacific	মেক্সিকান প্রশান্ত মহাসাগরীয় সময়|মেক্সিকান প্রশান্ত মহসাগরীয় মানক সময়|মেক্সিকান প্রশান্ত মহাসাগরীয় দিবালোক সময়|||
+zone.meta.Mongolia	উলান বাতোর সময়|উলান বাতোর মানক সময়|উলান বাতোর গ্রীষ্মকালীন সময়|||
+zone.meta.Moscow	মস্কো সময়|মস্কো মানক সময়|মস্কো গ্রীষ্মকালীন সময়|||
+zone.meta.Myanmar	|মায়ানমার সময়||||
+zone.meta.Nauru	|নাউরু সময়||||
+zone.meta.Nepal	|নেপাল সময়||||
+zone.meta.New_Caledonia	নিউ ক্যালেডোনিয়া সময়|নিউ ক্যালেডোনিয়া মানক সময়|নিউ ক্যালেডোনিয়া গ্রীষ্মকালীন সময়|||
+zone.meta.New_Zealand	নিউজিল্যান্ড সময়|নিউজিল্যান্ড মানক সময়|নিউজিল্যান্ড দিবালোক সময়|||
+zone.meta.Newfoundland	নিউফাউন্ডল্যান্ড সময়|নিউফাউন্ডল্যান্ড মানক সময়|নিউফাউন্ডল্যান্ড দিবালোক সময়|||
+zone.meta.Niue	|নিউই সময়||||
+zone.meta.Norfolk	নরফোক দ্বীপ সময়|নরফোক দ্বীপ মানক সময়|নরফোক দ্বীপ দিবালোক সময়|||
+zone.meta.Noronha	ফার্নান্দো ডি নোরোনহা সময়|ফার্নান্দো ডি নোরোনহা মানক সময়|ফার্নান্দো ডি নোরোনহা গ্রীষ্মকালীন সময়|||
+zone.meta.Novosibirsk	নোভোসিবির্স্ক সময়|নোভোসিবির্স্ক মানক সময়|নোভোসিবির্স্ক গ্রীষ্মকালীন সময়|||
+zone.meta.Omsk	ওমস্ক সময়|ওমস্ক মানক সময়|ওমস্ক গ্রীষ্মকালীন সময়|||
+zone.meta.Pakistan	পাকিস্তান সময়|পাকিস্তান মানক সময়|পাকিস্তান গ্রীষ্মকালীন সময়|||
+zone.meta.Palau	|পালাউ সময়||||
+zone.meta.Papua_New_Guinea	|পাপুয়া নিউ গিনি সময়||||
+zone.meta.Paraguay	প্যারাগুয়ে সময়|প্যারাগুয়ে মানক সময়|প্যারাগুয়ে গ্রীষ্মকালীন সময়|||
+zone.meta.Peru	পেরু সময়|পেরু মানক সময়|পেরু গ্রীষ্মকালীন সময়|||
+zone.meta.Philippines	ফিলিপাইন সময়|ফিলিপাইন মানক সময়|ফিলিপাইন গ্রীষ্মকালীন সময়|||
+zone.meta.Phoenix_Islands	|ফোনিক্স দ্বীপপুঞ্জ সময়||||
+zone.meta.Pierre_Miquelon	সেন্ট পিয়ের ও মিকেলন সময়|সেন্ট পিয়ের ও মিকেলন মানক সময়|সেন্ট পিয়ের ও মিকেলন দিবালোক সময়|||
+zone.meta.Pitcairn	|পিটকেয়ার্ন সময়||||
+zone.meta.Ponape	|পোনাপে সময়||||
+zone.meta.Pyongyang	|পিয়ংইয়াং সময়||||
+zone.meta.Reunion	|রিইউনিয়ন সময়||||
+zone.meta.Rothera	|রথেরা সময়||||
+zone.meta.Sakhalin	সাখালিন সময়|সাখালিন মানক সময়|সাখালিন গ্রীষ্মকালীন সময়|||
+zone.meta.Samara	সামারা সময়|সামারা মান সময়|সামারা গৃষ্মকালীন সময়|||
+zone.meta.Samoa	সামোয়া সময়|সামোয়া মানক সময়|সামোয়া দিবালোক সময়|||
+zone.meta.Seychelles	|সেশেলস সময়||||
+zone.meta.Singapore	|সিঙ্গাপুর মানক সময়||||
+zone.meta.Solomon	|সলোমন দ্বীপপুঞ্জ সময়||||
+zone.meta.South_Georgia	|দক্ষিণ জর্জিয়া সময়||||
+zone.meta.Suriname	|সুরিনাম সময়||||
+zone.meta.Syowa	|সায়োওয়া সময়||||
+zone.meta.Tahiti	|তাহিতি সময়||||
+zone.meta.Taipei	তাইপেই সময়|তাইপেই মানক সময়|তাইপেই দিবালোক সময়|||
+zone.meta.Tajikistan	|তাজাখাস্তান সময়||||
+zone.meta.Tokelau	|টোকেলাউ সময়||||
+zone.meta.Tonga	টোঙ্গা সময়|টোঙ্গা মানক সময়|টোঙ্গা গ্রীষ্মকালীন সময়|||
+zone.meta.Truk	|চুক সময়||||
+zone.meta.Turkmenistan	তুর্কমেনিস্তান সময়|তুর্কমেনিস্তান মানক সময়|তুর্কমেনিস্তান গ্রীষ্মকালীন সময়|||
+zone.meta.Tuvalu	|টুভালু সময়||||
+zone.meta.Uruguay	উরুগুয়ে সময়|উরুগুয়ে মানক সময়|উরুগুয়ে গ্রীষ্মকালীন সময়|||
+zone.meta.Uzbekistan	উজবেকিস্তান সময়|উজবেকিস্তান মানক সময়|উজবেকিস্তান গ্রীষ্মকালীন সময়|||
+zone.meta.Vanuatu	ভানুয়াতু সময়|ভানুয়াতু মানক সময়|ভানুয়াতু গ্রীষ্মকালীন সময়|||
+zone.meta.Venezuela	|ভেনেজুয়েলা সময়||||
+zone.meta.Vladivostok	ভ্লাদিভস্তক সময়|ভ্লাদিভস্তক মানক সময়|ভ্লাদিভস্তক গ্রীষ্মকালীন সময়|||
+zone.meta.Volgograd	ভলগোগ্রাড সময়|ভলগোগ্রাড মানক সময়|ভলগোগ্রাড গ্রীষ্মকালীন সময়|||
+zone.meta.Vostok	|ভসটক সময়||||
+zone.meta.Wake	|ওয়েক দ্বীপ সময়||||
+zone.meta.Wallis	|ওয়ালিস এবং ফুটুনা সময়||||
+zone.meta.Yakutsk	ইয়াকুটাস্ক সময়|ইয়াকুটাস্ক মানক সময়|ইয়াকুটাস্ক গ্রীষ্মকালীন সময়|||
+zone.meta.Yekaterinburg	ইয়েকাতেরিনবুর্গ সময়|ইয়েকাতেরিনবুর্গ মানক সময়|ইয়েকাতেরিনবুর্গ গ্রীষ্মকালীন সময়|||
+zone.meta.Yukon	|ইউকোন সময়||||
+zone.name.Africa/Abidjan	আবিদজান||||||
+zone.name.Africa/Accra	আক্রা||||||
+zone.name.Africa/Addis_Ababa	আদ্দিস আবাবা||||||
+zone.name.Africa/Algiers	আলজিয়ার্স||||||
+zone.name.Africa/Asmara	অ্যাসমারাহু||||||
+zone.name.Africa/Bamako	বাম্যাকো||||||
+zone.name.Africa/Bangui	বাঙ্গুই||||||
+zone.name.Africa/Banjul	বাঞ্জুল||||||
+zone.name.Africa/Bissau	বিসোউ||||||
+zone.name.Africa/Blantyre	ব্ল্যানটায়ের||||||
+zone.name.Africa/Brazzaville	ব্রাজাভিলি||||||
+zone.name.Africa/Bujumbura	বুজুমবুরহু||||||
+zone.name.Africa/Cairo	কায়রো||||||
+zone.name.Africa/Casablanca	কাসাব্লাঙ্কা||||||
+zone.name.Africa/Ceuta	সেউটা||||||
+zone.name.Africa/Conakry	কনাক্রি||||||
+zone.name.Africa/Dakar	ডাকার||||||
+zone.name.Africa/Dar_es_Salaam	দার এস সালাম||||||
+zone.name.Africa/Djibouti	জিবুটি||||||
+zone.name.Africa/Douala	ডোয়ালা||||||
+zone.name.Africa/El_Aaiun	এল আহইউন||||||
+zone.name.Africa/Freetown	ফ্রীটাউন||||||
+zone.name.Africa/Gaborone	গ্যাবুরনি||||||
+zone.name.Africa/Harare	হারারে||||||
+zone.name.Africa/Johannesburg	জোহানেসবার্গ||||||
+zone.name.Africa/Juba	জুবা||||||
+zone.name.Africa/Kampala	কামপালা||||||
+zone.name.Africa/Khartoum	খার্তুম||||||
+zone.name.Africa/Kigali	কিগালি||||||
+zone.name.Africa/Kinshasa	কিনশাসা||||||
+zone.name.Africa/Lagos	লাগোস||||||
+zone.name.Africa/Libreville	লিব্রুভিল||||||
+zone.name.Africa/Lome	লোমে||||||
+zone.name.Africa/Luanda	লোয়ান্ডা||||||
+zone.name.Africa/Lubumbashi	লুবুম্বাশি||||||
+zone.name.Africa/Lusaka	লুসাকা||||||
+zone.name.Africa/Malabo	মালাবো||||||
+zone.name.Africa/Maputo	মাপুতো||||||
+zone.name.Africa/Maseru	মাহসুরু||||||
+zone.name.Africa/Mbabane	অমবাবান||||||
+zone.name.Africa/Mogadishu	মাওগাদিসু||||||
+zone.name.Africa/Monrovia	মনরোভিয়া||||||
+zone.name.Africa/Nairobi	নাইরোবি||||||
+zone.name.Africa/Ndjamena	এনজমেনা||||||
+zone.name.Africa/Niamey	নিয়ামে||||||
+zone.name.Africa/Nouakchott	নোয়াকশট||||||
+zone.name.Africa/Ouagadougou	ওয়াহগুডোগু||||||
+zone.name.Africa/Porto-Novo	পোর্টো-নোভো||||||
+zone.name.Africa/Sao_Tome	সাও টোম||||||
+zone.name.Africa/Tripoli	ত্রিপোলি||||||
+zone.name.Africa/Tunis	টিউনিস||||||
+zone.name.Africa/Windhoek	উইনধোক||||||
+zone.name.America/Adak	আডক||||||
+zone.name.America/Anchorage	এনকোরেজ||||||
+zone.name.America/Anguilla	অ্যাঙ্গুইলা||||||
+zone.name.America/Antigua	অ্যান্টিগুয়া||||||
+zone.name.America/Araguaina	আরাগুয়াইনা||||||
+zone.name.America/Argentina/Buenos_Aires	বুয়েনোস আয়েরেস||||||
+zone.name.America/Argentina/Catamarca	ক্যাটামার্কা||||||
+zone.name.America/Argentina/Cordoba	কর্ডোবা||||||
+zone.name.America/Argentina/Jujuy	জুজুই||||||
+zone.name.America/Argentina/La_Rioja	লা রিওহা||||||
+zone.name.America/Argentina/Mendoza	মেন্ডোজা||||||
+zone.name.America/Argentina/Rio_Gallegos	রিও গায়েগোস||||||
+zone.name.America/Argentina/Salta	স্যালটা||||||
+zone.name.America/Argentina/San_Juan	সান জুয়ান||||||
+zone.name.America/Argentina/San_Luis	সান লুইস||||||
+zone.name.America/Argentina/Tucuman	টুকুমান||||||
+zone.name.America/Argentina/Ushuaia	উশুয়াইয়া||||||
+zone.name.America/Aruba	এরুবা||||||
+zone.name.America/Asuncion	আসুনসিয়ন||||||
+zone.name.America/Atikokan	আটিকোকান||||||
+zone.name.America/Bahia	বাহিয়া||||||
+zone.name.America/Bahia_Banderas	বাহিয়া বান্দেরাস||||||
+zone.name.America/Barbados	বার্বাডোজ||||||
+zone.name.America/Belem	বেলেম||||||
+zone.name.America/Belize	বেলিজ||||||
+zone.name.America/Blanc-Sablon	ব্লাঙ্ক-সাব্লোন||||||
+zone.name.America/Boa_Vista	বোয়া ভিস্তা||||||
+zone.name.America/Bogota	বোগোটা||||||
+zone.name.America/Boise	বয়জি||||||
+zone.name.America/Cambridge_Bay	কেমব্রিজ বে||||||
+zone.name.America/Campo_Grande	কাম্পো গ্রান্ডে||||||
+zone.name.America/Cancun	ক্যানকুন||||||
+zone.name.America/Caracas	ক্যারাকাস||||||
+zone.name.America/Cayenne	কাহেন||||||
+zone.name.America/Cayman	কামেন||||||
+zone.name.America/Chicago	শিকাগো||||||
+zone.name.America/Chihuahua	চিহুয়াহুয়া||||||
+zone.name.America/Ciudad_Juarez	সিউদাদ জুয়ারেজ||||||
+zone.name.America/Costa_Rica	কোস্টারিকা||||||
+zone.name.America/Coyhaique	কোয়আইকে||||||
+zone.name.America/Creston	ক্রিস্টান||||||
+zone.name.America/Cuiaba	কুইয়াবা||||||
+zone.name.America/Curacao	কুরাসাও||||||
+zone.name.America/Danmarkshavn	ডানমার্কশ্যাভন||||||
+zone.name.America/Dawson	ডসোন||||||
+zone.name.America/Dawson_Creek	ডসোন ক্রিক||||||
+zone.name.America/Denver	ডেনভার||||||
+zone.name.America/Detroit	ডেট্রোইট||||||
+zone.name.America/Dominica	ডোমিনিকা||||||
+zone.name.America/Edmonton	এডমন্টোন||||||
+zone.name.America/Eirunepe	আইরুনেপে||||||
+zone.name.America/El_Salvador	এল সালভাদোর||||||
+zone.name.America/Fort_Nelson	ফোর্ট নেলসন||||||
+zone.name.America/Fortaleza	ফোর্টালেজা||||||
+zone.name.America/Glace_Bay	গ্লাস বে||||||
+zone.name.America/Goose_Bay	গুস বে||||||
+zone.name.America/Grand_Turk	গ্র্যান্ড তুর্ক||||||
+zone.name.America/Grenada	গ্রেনাডা||||||
+zone.name.America/Guadeloupe	গুয়াদেলোপ||||||
+zone.name.America/Guatemala	গুয়াতেমালা||||||
+zone.name.America/Guayaquil	গোয়াইয়াকিল||||||
+zone.name.America/Guyana	গায়ানা||||||
+zone.name.America/Halifax	হ্যালিফ্যাক্স||||||
+zone.name.America/Havana	হাভানা||||||
+zone.name.America/Hermosillo	হারমোসিল্লো||||||
+zone.name.America/Indiana/Indianapolis	ইন্ডিয়ানাপোলিস||||||
+zone.name.America/Indiana/Knox	নক্স, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Marengo	মারেঙ্গো, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Petersburg	পিটারর্সবার্গ, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Tell_City	টেলসিটি, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Vevay	ভেভেয়, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Vincennes	ভিনসেন্নেস, ইন্ডিয়ানা||||||
+zone.name.America/Indiana/Winamac	উইনাম্যাক, ইন্ডিয়ানা||||||
+zone.name.America/Inuvik	ইনুভ্যাক||||||
+zone.name.America/Iqaluit	ইকুয়ালুইট||||||
+zone.name.America/Jamaica	জামাইকা||||||
+zone.name.America/Juneau	জুনো||||||
+zone.name.America/Kentucky/Louisville	লুইসভিল||||||
+zone.name.America/Kentucky/Monticello	মন্টিচেলো, কেন্টাকি||||||
+zone.name.America/Kralendijk	ক্রেলেন্ডাজিক||||||
+zone.name.America/La_Paz	লা পাজ||||||
+zone.name.America/Lima	লিমা||||||
+zone.name.America/Los_Angeles	লস অ্যাঞ্জেলেস||||||
+zone.name.America/Lower_Princes	লোয়ার প্রিন্সেস কোয়ার্টার||||||
+zone.name.America/Maceio	মাসেয়ো||||||
+zone.name.America/Managua	মানাগুয়া||||||
+zone.name.America/Manaus	মানাউস||||||
+zone.name.America/Marigot	মারিগো||||||
+zone.name.America/Martinique	মারটিনিক||||||
+zone.name.America/Matamoros	মাতামোরস||||||
+zone.name.America/Mazatlan	মাজাটলান||||||
+zone.name.America/Menominee	মেনোমিনি||||||
+zone.name.America/Merida	মেরিডা||||||
+zone.name.America/Metlakatla	মেটলাকাটলা||||||
+zone.name.America/Mexico_City	মেক্সিকো সিটি||||||
+zone.name.America/Miquelon	মিকুলন||||||
+zone.name.America/Moncton	মঙ্কটোন||||||
+zone.name.America/Monterrey	মন্টেরি||||||
+zone.name.America/Montevideo	মন্টেভিডিও||||||
+zone.name.America/Montserrat	মন্তসেরাত||||||
+zone.name.America/Nassau	নাসাউ||||||
+zone.name.America/New_York	নিউইয়র্ক||||||
+zone.name.America/Nome	নোম||||||
+zone.name.America/Noronha	নরোন্‌হা||||||
+zone.name.America/North_Dakota/Beulah	বেউলা, উত্তর ডাকোটা||||||
+zone.name.America/North_Dakota/Center	মধ্য, উত্তর ডাকোটা||||||
+zone.name.America/North_Dakota/New_Salem	নিউ সালেম, উত্তর ডাকোটা||||||
+zone.name.America/Nuuk	নুক||||||
+zone.name.America/Ojinaga	ওজিনাগা||||||
+zone.name.America/Panama	পানামা||||||
+zone.name.America/Paramaribo	প্যারামেরিবো||||||
+zone.name.America/Phoenix	ফিনিক্স||||||
+zone.name.America/Port-au-Prince	পোর্ট-অহ-প্রিন্স||||||
+zone.name.America/Port_of_Spain	পোর্ট অফ স্পেন||||||
+zone.name.America/Porto_Velho	পোর্তো ভেল্‌হো||||||
+zone.name.America/Puerto_Rico	পুয়ের্তো রিকো||||||
+zone.name.America/Punta_Arenas	পুন্টা আরেনাস||||||
+zone.name.America/Rankin_Inlet	র‍্যাঙ্কিন ইনলেট||||||
+zone.name.America/Recife	রেসিফে||||||
+zone.name.America/Regina	রেজিনা||||||
+zone.name.America/Resolute	রেসোলুট||||||
+zone.name.America/Rio_Branco	রিও ব্রাঙ্কো||||||
+zone.name.America/Santarem	সেনটুরেম||||||
+zone.name.America/Santiago	সান্টিয়াগো||||||
+zone.name.America/Santo_Domingo	স্যান্টো ডোমিংগো||||||
+zone.name.America/Sao_Paulo	সাও পাউলো||||||
+zone.name.America/Scoresbysund	ইট্টকুয়োরটুরমিট||||||
+zone.name.America/Sitka	শিটকা||||||
+zone.name.America/St_Barthelemy	সেন্ট.বার্থেলেমি||||||
+zone.name.America/St_Johns	সেন্ট জন্স||||||
+zone.name.America/St_Kitts	সেন্ট. কিটস||||||
+zone.name.America/St_Lucia	সেন্ট. লুসিয়া||||||
+zone.name.America/St_Thomas	সেন্ট. থমাস||||||
+zone.name.America/St_Vincent	সেন্ট. ভিনসেন্ট||||||
+zone.name.America/Swift_Current	সুইফ্ট কারেন্ট||||||
+zone.name.America/Tegucigalpa	তেগুসিগালপা||||||
+zone.name.America/Thule	থুলি||||||
+zone.name.America/Tijuana	তিজুয়ানা||||||
+zone.name.America/Toronto	টোরন্টো||||||
+zone.name.America/Tortola	টরটোলা||||||
+zone.name.America/Vancouver	ভ্যাঙ্কুভার||||||
+zone.name.America/Whitehorse	হোয়াইটহর্স||||||
+zone.name.America/Winnipeg	উইনিপেগ||||||
+zone.name.America/Yakutat	ইয়াকুটাট||||||
+zone.name.Antarctica/Casey	কেইসি||||||
+zone.name.Antarctica/Davis	ডেভিস||||||
+zone.name.Antarctica/DumontDUrville	ডুমন্ট ডি’উরভিল||||||
+zone.name.Antarctica/Macquarie	ম্যাককুয়্যারি||||||
+zone.name.Antarctica/Mawson	মসোন||||||
+zone.name.Antarctica/McMurdo	ম্যাকমুর্ডো||||||
+zone.name.Antarctica/Palmer	পালমার||||||
+zone.name.Antarctica/Rothera	রথেরা||||||
+zone.name.Antarctica/Syowa	সিওয়া||||||
+zone.name.Antarctica/Troll	ট্রল||||||
+zone.name.Antarctica/Vostok	ভস্টোক||||||
+zone.name.Arctic/Longyearbyen	লঞ্জিয়বিয়েঁন||||||
+zone.name.Asia/Aden	আহদেন||||||
+zone.name.Asia/Almaty	আলমাটি||||||
+zone.name.Asia/Amman	আম্মান||||||
+zone.name.Asia/Anadyr	অ্যানাডির||||||
+zone.name.Asia/Aqtau	আকটাউ||||||
+zone.name.Asia/Aqtobe	আকটোবে||||||
+zone.name.Asia/Ashgabat	আশগাবাত||||||
+zone.name.Asia/Atyrau	অতিরাউ||||||
+zone.name.Asia/Baghdad	বাগদাদ||||||
+zone.name.Asia/Bahrain	বাহারিন||||||
+zone.name.Asia/Baku	বাকু||||||
+zone.name.Asia/Bangkok	ব্যাংকক||||||
+zone.name.Asia/Barnaul	বার্নৌল||||||
+zone.name.Asia/Beirut	বেইরুট||||||
+zone.name.Asia/Bishkek	বিশকেক||||||
+zone.name.Asia/Brunei	ব্রুনেই||||||
+zone.name.Asia/Chita	চিতা||||||
+zone.name.Asia/Colombo	কলম্বো||||||
+zone.name.Asia/Damascus	দামাস্কাস||||||
+zone.name.Asia/Dhaka	ঢাকা||||||
+zone.name.Asia/Dili	দিলি||||||
+zone.name.Asia/Dubai	দুবাই||||||
+zone.name.Asia/Dushanbe	দুশানবে||||||
+zone.name.Asia/Famagusta	ফামাগাস্তা||||||
+zone.name.Asia/Gaza	গাজা||||||
+zone.name.Asia/Hebron	হেব্রোন||||||
+zone.name.Asia/Ho_Chi_Minh	হো চি মিন শহর||||||
+zone.name.Asia/Hong_Kong	হং কং||||||
+zone.name.Asia/Hovd	হোভ্ড||||||
+zone.name.Asia/Irkutsk	ইরকুটস্ক||||||
+zone.name.Asia/Jakarta	জাকার্তা||||||
+zone.name.Asia/Jayapura	জয়াপুরা||||||
+zone.name.Asia/Jerusalem	জেরুজালেম||||||
+zone.name.Asia/Kabul	কাবুল||||||
+zone.name.Asia/Kamchatka	কামচাটকা||||||
+zone.name.Asia/Karachi	করাচি||||||
+zone.name.Asia/Kathmandu	কাঠমান্ডু||||||
+zone.name.Asia/Khandyga	খানডিয়াগা||||||
+zone.name.Asia/Kolkata	কোলকাতা||||||
+zone.name.Asia/Krasnoyarsk	ক্রাসনোইয়ার্স্ক||||||
+zone.name.Asia/Kuala_Lumpur	কুয়ালালামপুর||||||
+zone.name.Asia/Kuching	কুচিং||||||
+zone.name.Asia/Kuwait	কুয়েত||||||
+zone.name.Asia/Macau	ম্যাকাও||||||
+zone.name.Asia/Magadan	ম্যাগাডান||||||
+zone.name.Asia/Makassar	মাকাসসার||||||
+zone.name.Asia/Manila	ম্যানিলা||||||
+zone.name.Asia/Muscat	মাসকট||||||
+zone.name.Asia/Nicosia	নিকোসিয়া||||||
+zone.name.Asia/Novokuznetsk	নভকুয়েতস্নক||||||
+zone.name.Asia/Novosibirsk	নভোসিবির্স্ক||||||
+zone.name.Asia/Omsk	ওম্স্ক||||||
+zone.name.Asia/Oral	ওরাল||||||
+zone.name.Asia/Phnom_Penh	নম পেন||||||
+zone.name.Asia/Pontianak	পন্টিয়ান্যাক||||||
+zone.name.Asia/Pyongyang	পিয়ংইয়ং||||||
+zone.name.Asia/Qatar	কাতার||||||
+zone.name.Asia/Qostanay	কোস্টানয়||||||
+zone.name.Asia/Qyzylorda	কিজিলর্ডা||||||
+zone.name.Asia/Riyadh	রিয়াধ||||||
+zone.name.Asia/Sakhalin	সাখালিন||||||
+zone.name.Asia/Samarkand	সমরখন্দ||||||
+zone.name.Asia/Seoul	সিওল||||||
+zone.name.Asia/Shanghai	সাংহাই||||||
+zone.name.Asia/Singapore	সিঙ্গাপুর||||||
+zone.name.Asia/Srednekolymsk	স্রেদনেকোলয়মস্ক||||||
+zone.name.Asia/Taipei	তাইপেই||||||
+zone.name.Asia/Tashkent	তাসখন্দ||||||
+zone.name.Asia/Tbilisi	সিবিলিশি||||||
+zone.name.Asia/Tehran	তেহেরান||||||
+zone.name.Asia/Thimphu	থিম্ফু||||||
+zone.name.Asia/Tokyo	টোকিও||||||
+zone.name.Asia/Tomsk	তোমস্ক||||||
+zone.name.Asia/Ulaanbaatar	উলানবাতার||||||
+zone.name.Asia/Urumqi	উরুমকি||||||
+zone.name.Asia/Ust-Nera	উস্ত- নেরা||||||
+zone.name.Asia/Vientiane	ভিয়েনতায়েন||||||
+zone.name.Asia/Vladivostok	ভ্লাদিভস্তোক||||||
+zone.name.Asia/Yakutsk	ইয়াকুটস্ক||||||
+zone.name.Asia/Yangon	রেঙ্গুন||||||
+zone.name.Asia/Yekaterinburg	ইয়েকাটেরিনবার্গ||||||
+zone.name.Asia/Yerevan	ইয়েরাভান||||||
+zone.name.Atlantic/Azores	আজোরেস||||||
+zone.name.Atlantic/Bermuda	বারমুডা||||||
+zone.name.Atlantic/Canary	কানেরি||||||
+zone.name.Atlantic/Cape_Verde	কেপ ভার্দ||||||
+zone.name.Atlantic/Faroe	ফ্যারো||||||
+zone.name.Atlantic/Madeira	মাডেইরা||||||
+zone.name.Atlantic/Reykjavik	রিকজাভিক||||||
+zone.name.Atlantic/South_Georgia	দক্ষিণ জর্জিয়া||||||
+zone.name.Atlantic/St_Helena	সেন্ট. হেলেনা||||||
+zone.name.Atlantic/Stanley	স্টানলী||||||
+zone.name.Australia/Adelaide	এ্যাডেলেইড||||||
+zone.name.Australia/Brisbane	ব্রিসবেন||||||
+zone.name.Australia/Broken_Hill	ব্রোকেন হিল||||||
+zone.name.Australia/Darwin	ডারউইন||||||
+zone.name.Australia/Eucla	ইউক্লা||||||
+zone.name.Australia/Hobart	হোবার্ট||||||
+zone.name.Australia/Lindeman	লিনডেম্যান||||||
+zone.name.Australia/Lord_Howe	লর্ড হাও||||||
+zone.name.Australia/Melbourne	মেলবোর্ন||||||
+zone.name.Australia/Perth	পার্থ||||||
+zone.name.Australia/Sydney	সিডনি||||||
+zone.name.Europe/Amsterdam	আমস্টারডাম||||||
+zone.name.Europe/Andorra	অ্যান্ডোরা||||||
+zone.name.Europe/Astrakhan	আসট্রাখান||||||
+zone.name.Europe/Athens	এথেন্স||||||
+zone.name.Europe/Belgrade	বেলগ্রেড||||||
+zone.name.Europe/Berlin	বার্লিন||||||
+zone.name.Europe/Bratislava	ব্রাতিস্লাভা||||||
+zone.name.Europe/Brussels	ব্রাসেলস||||||
+zone.name.Europe/Bucharest	বুখারেস্ট||||||
+zone.name.Europe/Budapest	বুডাপেস্ট||||||
+zone.name.Europe/Busingen	বুসিনগেন||||||
+zone.name.Europe/Chisinau	কিসিনাহু||||||
+zone.name.Europe/Copenhagen	কোপেনহেগেন||||||
+zone.name.Europe/Dublin	ডাবলিন|||আইরিশ মানক সময়|||
+zone.name.Europe/Gibraltar	জিব্রাল্টার||||||
+zone.name.Europe/Guernsey	গুয়ার্নসি||||||
+zone.name.Europe/Helsinki	হেলসিঙ্কি||||||
+zone.name.Europe/Isle_of_Man	আইল অফ ম্যান||||||
+zone.name.Europe/Istanbul	ইস্তানবুল||||||
+zone.name.Europe/Jersey	জার্সি||||||
+zone.name.Europe/Kaliningrad	কালিনিঙগ্রাড||||||
+zone.name.Europe/Kirov	কিরোভ||||||
+zone.name.Europe/Kyiv	কিয়েভ||||||
+zone.name.Europe/Lisbon	লিসবন||||||
+zone.name.Europe/Ljubljana	লুবলিয়ানা||||||
+zone.name.Europe/London	লন্ডন|||ব্রিটিশ গ্রীষ্মকালীন সময়|||
+zone.name.Europe/Luxembourg	লুক্সেমবার্গ||||||
+zone.name.Europe/Madrid	মাদ্রিদ||||||
+zone.name.Europe/Malta	মাল্টা||||||
+zone.name.Europe/Mariehamn	মরিয়েহামেন||||||
+zone.name.Europe/Minsk	মিন্সক||||||
+zone.name.Europe/Monaco	মোনাকো||||||
+zone.name.Europe/Moscow	মস্কো||||||
+zone.name.Europe/Oslo	অসলো||||||
+zone.name.Europe/Paris	প্যারিস||||||
+zone.name.Europe/Podgorica	পডগরিত্সা||||||
+zone.name.Europe/Prague	প্রাগ||||||
+zone.name.Europe/Riga	রিগা||||||
+zone.name.Europe/Rome	রোম||||||
+zone.name.Europe/Samara	সামারা||||||
+zone.name.Europe/San_Marino	সান মেরিনো||||||
+zone.name.Europe/Sarajevo	সারাজিভো||||||
+zone.name.Europe/Saratov	সারাটোভ||||||
+zone.name.Europe/Simferopol	সিমফেরোপোল||||||
+zone.name.Europe/Skopje	স্কপয়ে||||||
+zone.name.Europe/Sofia	সোফিয়া||||||
+zone.name.Europe/Stockholm	স্টকহোম||||||
+zone.name.Europe/Tallinn	তাহলিন||||||
+zone.name.Europe/Tirane	তিরানা||||||
+zone.name.Europe/Ulyanovsk	উলিয়ানোভস্ক||||||
+zone.name.Europe/Vaduz	ভাদুজ||||||
+zone.name.Europe/Vatican	ভাটিকান||||||
+zone.name.Europe/Vienna	ভিয়েনা||||||
+zone.name.Europe/Vilnius	ভিলনিওস||||||
+zone.name.Europe/Volgograd	ভোল্গোগ্রাদ||||||
+zone.name.Europe/Warsaw	ওয়ারশ||||||
+zone.name.Europe/Zagreb	জাগ্রেব||||||
+zone.name.Europe/Zurich	জুরিখ||||||
+zone.name.Indian/Antananarivo	আন্তুনানারিভো||||||
+zone.name.Indian/Chagos	ছাগোস||||||
+zone.name.Indian/Christmas	ক্রিসমাস||||||
+zone.name.Indian/Cocos	কোকোস||||||
+zone.name.Indian/Comoro	কোমোরো||||||
+zone.name.Indian/Kerguelen	কার্গুলেন||||||
+zone.name.Indian/Mahe	মাহে||||||
+zone.name.Indian/Maldives	মালদ্বীপ||||||
+zone.name.Indian/Mauritius	মরিশাস||||||
+zone.name.Indian/Mayotte	মায়োতো||||||
+zone.name.Indian/Reunion	রিইউনিয়ন||||||
+zone.name.Pacific/Apia	আপিয়া||||||
+zone.name.Pacific/Auckland	অকল্যান্ড||||||
+zone.name.Pacific/Bougainville	বুগেনভিলে||||||
+zone.name.Pacific/Chatham	চ্যাঠাম||||||
+zone.name.Pacific/Chuuk	চুক||||||
+zone.name.Pacific/Easter	ইস্টার||||||
+zone.name.Pacific/Efate	ইফাতে||||||
+zone.name.Pacific/Fakaofo	ফ্যাকাওফো||||||
+zone.name.Pacific/Fiji	ফিজি||||||
+zone.name.Pacific/Funafuti	ফুনাফুটি||||||
+zone.name.Pacific/Galapagos	গ্যালাপ্যাগোস||||||
+zone.name.Pacific/Gambier	গাম্বিয়ের||||||
+zone.name.Pacific/Guadalcanal	গোয়াদালকুনাল||||||
+zone.name.Pacific/Guam	গুয়াম||||||
+zone.name.Pacific/Honolulu	হনোলুলু||||||
+zone.name.Pacific/Kanton	ক্যান্টন||||||
+zone.name.Pacific/Kiritimati	কিরিতিমাতি||||||
+zone.name.Pacific/Kosrae	কোসরায়||||||
+zone.name.Pacific/Kwajalein	কোয়াজালেইন||||||
+zone.name.Pacific/Majuro	মাজুরো||||||
+zone.name.Pacific/Marquesas	মার্কেসাস||||||
+zone.name.Pacific/Midway	মিডওয়ে||||||
+zone.name.Pacific/Nauru	নাউরু||||||
+zone.name.Pacific/Niue	নিউয়ি||||||
+zone.name.Pacific/Norfolk	নরফক||||||
+zone.name.Pacific/Noumea	নুমিয়া||||||
+zone.name.Pacific/Pago_Pago	প্যাগো প্যাগো||||||
+zone.name.Pacific/Palau	পালাউ||||||
+zone.name.Pacific/Pitcairn	পিটকেয়ার্ন||||||
+zone.name.Pacific/Pohnpei	পোনাপে||||||
+zone.name.Pacific/Port_Moresby	পোর্ট মৌরজবি||||||
+zone.name.Pacific/Rarotonga	রারউহতুঙ্গা||||||
+zone.name.Pacific/Saipan	সাইপান||||||
+zone.name.Pacific/Tahiti	তাহিতি||||||
+zone.name.Pacific/Tarawa	টারাওয়া||||||
+zone.name.Pacific/Tongatapu	টোঙ্গাটাপু||||||
+zone.name.Pacific/Wake	ওয়েক||||||
+zone.name.Pacific/Wallis	ওলিস||||||
+zone.name.UTC	||স্থানাংকিত আন্তর্জাতিক সময়|||UTC|
+=bn-IN
+currency.AWG	আরুবান গিল্ডার||
+currency.BMD	বারমুডান ডলার||$
+currency.GTQ	গুয়াতেমালান কেৎসাল||Q
+currency.HNL	হন্ডুরান লেম্পিরা||L
+currency.HTG	হাইতিয়ান গুর্দ||
+currency.MXN	মেক্সিকান পেসো|MX$|$
+currency.USD	মার্কিন ডলার|$|
+currency.XCD	পূর্ব ক্যারিবিয়ান ডলার|EC$|$
+date.buddhist.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.buddhist.month.fn	জা|ফে|মা|এ|মে|জুন|জুল|আ|সে|অ|ন|ডি
+date.buddhist.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.gregorian.era.a	খ্রিঃপূঃ|খ্রিঃ
+date.gregorian.era.w	খ্রিঃপূঃ|খ্রিষ্টাব্দ
+date.gregorian.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.gregorian.month.fn	জা|ফে|মা|এ|মে|জুন|জুল|আ|সে|অ|ন|ডি
+date.gregorian.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.gregorian.period.fw	am=AM|pm=PM|morning1=ভোরবেলায়|morning2=সকালবেলায়|afternoon1=দুপুরবেলায়|afternoon2=বিকাল|evening1=সন্ধ্যাবেলায়|night1=রাত্রি
+date.japanese.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.japanese.month.fn	জা|ফে|মা|এ|মে|জুন|জুল|আ|সে|অ|ন|ডি
+date.japanese.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.roc.month.fa	জানু|ফেব|মার্চ|এপ্রি|মে|জুন|জুল|আগ|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+date.roc.month.fn	জা|ফে|মা|এ|মে|জুন|জুল|আ|সে|অ|ন|ডি
+date.roc.month.sa	জানু|ফেব|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেঃ|অক্টোঃ|নভেঃ|ডিসেঃ
+name.calendar.gregory	গ্রেগোরিয়ান ক্যালেন্ডার
+name.calendar.iso8601	ISO-8601 ক্যালেন্ডার
+name.language.ksh	কোলোনিয়ান
+name.region.018	দক্ষিণাঞ্চলীয় আফ্রিকা
+name.region.202	সাহারা-নিম্ন আফ্রিকা
+name.region.QO	ওশিয়ানিয়ার দূরবর্তী অঞ্চল
+name.region.UM	মার্কিন যুক্তরাষ্ট্রের দূরবর্তী দ্বীপপুঞ্জ
+patterns.beng	#,##,##0.###|#,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}

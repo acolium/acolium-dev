@@ -3824,11 +3824,10 @@ mod tests {
         LineBreakMode, LineBreakPlanError, LineBreakWritingSystem, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, SoftHyphenBreakMode,
         SuffixWhitespaceCursor, TextCaseOperation, TextDirection, TextLinePlanScratch,
-        TextLineWidths, TextRange,
-        TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextTransformOptions,
-        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
-        has_soft_wrap_opportunity_at, is_break_spaces_separator, is_keep_all_unit,
-        keep_all_fallback_opportunities, line_break_opportunities,
+        TextLineWidths, TextRange, TextResourceMemoryStats, TextResourcesBuilder, TextSource,
+        TextTransformOptions, TextWrapMode, WordBreakMode, apply_shaped_letter_spacing,
+        full_width_mapping, has_soft_wrap_opportunity_at, is_break_spaces_separator,
+        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
         line_break_opportunities_for_context, line_break_opportunities_for_css_context,
         line_break_opportunities_for_mode, line_break_opportunities_for_modes, lowercase_mapping,
         plan_text_lines, plan_text_lines_with_edge_widths,
@@ -3884,8 +3883,7 @@ mod tests {
                 .chain(starts.iter().copied())
             {
                 let remaining = &text[start..];
-                let expected = start
-                    + remaining.len()
+                let expected = start + remaining.len()
                     - remaining
                         .trim_start_matches(super::is_collapsible_line_edge_whitespace)
                         .len();

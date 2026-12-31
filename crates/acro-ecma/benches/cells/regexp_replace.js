@@ -1,0 +1,1 @@
+function run(){const t='the quick brown fox jumps over the lazy dog '.repeat(40);let s=0;for(let i=0;i<60;i++)s+=t.replace(/o(\w)/g,(m,c)=>c.toUpperCase()).length+(t.match(/\b\w{4}\b/g)||[]).length;return s;}run()

@@ -1,0 +1,2413 @@
+=hi
+compact.currency.deva.03	¤0 हज़ार
+compact.currency.deva.04	¤00 हज़ार
+compact.currency.deva.05	¤0 लाख
+compact.currency.deva.06	¤00 लाख
+compact.currency.deva.07	¤0 क॰
+compact.currency.deva.08	¤00 क॰
+compact.currency.deva.09	¤0 अ॰
+compact.currency.deva.10	¤00 अ॰
+compact.currency.deva.11	¤0 ख॰
+compact.currency.deva.12	¤00 ख॰
+compact.currency.deva.13	¤0 नील
+compact.currency.deva.14	¤00 नील
+compact.currency.latn.03	¤0 हज़ार
+compact.currency.latn.04	¤00 हज़ार
+compact.currency.latn.05	¤0 लाख
+compact.currency.latn.06	¤00 लाख
+compact.currency.latn.07	¤0 क॰
+compact.currency.latn.08	¤00 क॰
+compact.currency.latn.09	¤0 अ॰
+compact.currency.latn.10	¤00 अ॰
+compact.currency.latn.11	¤0 ख॰
+compact.currency.latn.12	¤00 ख॰
+compact.currency.latn.13	¤0 नील
+compact.currency.latn.14	¤00 नील
+compact.long.deva.03	0 हज़ार
+compact.long.deva.04	00 हज़ार
+compact.long.deva.05	0 लाख
+compact.long.deva.06	00 लाख
+compact.long.deva.07	0 करोड़
+compact.long.deva.08	00 करोड़
+compact.long.deva.09	0 अरब
+compact.long.deva.10	00 अरब
+compact.long.deva.11	0 खरब
+compact.long.deva.12	00 खरब
+compact.long.deva.13	000 खरब
+compact.long.deva.14	0000 खरब
+compact.long.latn.03	0 हज़ार
+compact.long.latn.04	00 हज़ार
+compact.long.latn.05	0 लाख
+compact.long.latn.06	00 लाख
+compact.long.latn.07	0 करोड़
+compact.long.latn.08	00 करोड़
+compact.long.latn.09	0 अरब
+compact.long.latn.10	00 अरब
+compact.long.latn.11	0 खरब
+compact.long.latn.12	00 खरब
+compact.long.latn.13	000 खरब
+compact.long.latn.14	0000 खरब
+compact.short.deva.03	0 हज़ार
+compact.short.deva.04	00 हज़ार
+compact.short.deva.05	0 लाख
+compact.short.deva.06	00 लाख
+compact.short.deva.07	0 क॰
+compact.short.deva.08	00 क॰
+compact.short.deva.09	0 अ॰
+compact.short.deva.10	00 अ॰
+compact.short.deva.11	0 ख॰
+compact.short.deva.12	00 ख॰
+compact.short.deva.13	0 नील
+compact.short.deva.14	00 नील
+compact.short.latn.03	0 हज़ार
+compact.short.latn.04	00 हज़ार
+compact.short.latn.05	0 लाख
+compact.short.latn.06	00 लाख
+compact.short.latn.07	0 क॰
+compact.short.latn.08	00 क॰
+compact.short.latn.09	0 अ॰
+compact.short.latn.10	00 अ॰
+compact.short.latn.11	0 ख॰
+compact.short.latn.12	00 ख॰
+compact.short.latn.13	0 नील
+compact.short.latn.14	00 नील
+currency-name.deva	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	संयुक्त अरब अमीरात दिरहाम||
+currency.AFN	अफ़गान अफ़गानी||؋
+currency.ALL	अल्बानियाई लेक||
+currency.AMD	आर्मेनियाई द्राम||֏
+currency.AOA	अंगोला क्वांज़ा||Kz
+currency.ARS	अर्जेंटीनी पेसो||$
+currency.AUD	ऑस्ट्रेलियाई डॉलर|A$|$
+currency.AWG	अरूबाई फ़्लोरिन||
+currency.AZN	अज़रबैजानी मैनेट||₼
+currency.BAM	बोस्निया हर्ज़ेगोविना परिवर्तनीय मार्क||KM
+currency.BBD	बार्बेडियन डॉलर||$
+currency.BDT	बांग्लादेशी टका||৳
+currency.BHD	बहरीनी दिनार||
+currency.BIF	बुरूंडी फ़्रैंक||
+currency.BMD	बरमूडा डॉलर||$
+currency.BND	ब्रूनेई डॉलर||$
+currency.BOB	बोलिवियाई बोलिवियानो||Bs
+currency.BRL	ब्राज़ीली रियाल|R$|
+currency.BSD	बहामाई डॉलर||$
+currency.BTN	भूटानी नंगलट्रम||
+currency.BWP	बोत्सवानियाई पुला||P
+currency.BYN	बेलारूसी रूबल||р.
+currency.BZD	बेलीज़ डॉलर||$
+currency.CAD	कनाडाई डॉलर|CA$|$
+currency.CDF	कोंगोली फ़्रैंक||
+currency.CHF	स्विस फ़्रैंक||
+currency.CLP	चिली पेसो||$
+currency.CNY	चीनी युआन|CN¥|¥
+currency.COP	कोलंबियाई पेसो||$
+currency.CRC	कोस्टा रिका कोलोन||₡
+currency.CUP	क्यूबाई पेसो||$
+currency.CVE	केप वर्ड एस्कूडो||
+currency.CZK	चेक गणराज्य कोरुना||Kč
+currency.DJF	जिबूती फ़्रैंक||
+currency.DKK	डैनिश क्रोन||kr
+currency.DOP	डोमिनिकन पेसो||$
+currency.DZD	अल्जीरियाई दिनार||
+currency.EGP	मिस्र पाउंड||E£
+currency.ERN	इरीट्रियन नाक्फ़ा||
+currency.ETB	इथियोपियन बिर||
+currency.EUR	यूरो|€|
+currency.FJD	फ़िजी डॉलर||$
+currency.FKP	फ़ॉकलैंड द्वीपसमूह पाउंड||£
+currency.GBP	ब्रिटिश पाउंड स्टर्लिंग|£|
+currency.GEL	जॉर्जियन लारी||₾
+currency.GHS	घानियन सेडी||GH₵
+currency.GIP	जिब्राल्टर पाउंड||£
+currency.GMD	गैंबियन डलासी||
+currency.GNF	गिनीयन फ़्रैंक||FG
+currency.GTQ	ग्वाटेमाला क्वेटज़ल||Q
+currency.GYD	गयानीज़ डॉलर||$
+currency.HKD	हाँगकाँग डॉलर|HK$|$
+currency.HNL	होंडुरन लेम्पिरा||L
+currency.HTG	हैतियाई गर्ड||
+currency.HUF	हंगेरियन फ़ोरिंट||Ft
+currency.IDR	इंडोनेशियाई रुपिया||Rp|इंडोनेशियाई रुपिये|one=इंडोनेशियाई रुपिया
+currency.ILS	इज़राइली न्यू शेकेल|₪|
+currency.INR	भारतीय रुपया|₹||भारतीय रुपए|one=भारतीय रुपया
+currency.IQD	इराकी दिनार||
+currency.IRR	ईरानी रियाल||
+currency.ISK	आइसलैंडिक क्रोना||kr
+currency.JMD	जमैकन डॉलर||$
+currency.JOD	जॉर्डनियन दिनार||
+currency.JPY	जापानी येन|JP¥|¥
+currency.KES	केन्याई शिलिंग||
+currency.KGS	किर्गिस्तानी सोम||⃀
+currency.KHR	कंबोडियाई रियाल||៛
+currency.KMF	कोमोरियन फ़्रैंक||CF
+currency.KPW	उत्तर कोरियाई वॉन||₩
+currency.KRW	दक्षिण कोरियाई वॉन|₩|
+currency.KWD	कुवैती दिनार||
+currency.KYD	कैमेन द्वीपसमूह डॉलर||$
+currency.KZT	कज़ाखिस्तानी टेंज़||₸
+currency.LAK	लाओशियन किप||₭
+currency.LBP	लेबनानी पाउंड||L£
+currency.LKR	श्रीलंकाई रुपया||Rs|श्रीलंकाई रुपए|one=श्रीलंकाई रुपया
+currency.LRD	लाइबेरियाई डॉलर||$
+currency.LSL	लेसोथो लोटी||
+currency.LYD	लीबियाई दिनार||
+currency.MAD	मोरक्को दिरहम||
+currency.MDL	मोल्डोवन लियू||
+currency.MGA	मालागासी आरियरी||Ar
+currency.MKD	मैसीडोनियन दिनार||
+currency.MMK	म्यांमार क्याट||K
+currency.MNT	मंगोलियाई टगरिक||₮
+currency.MOP	मेकानीज़ पाटाका||
+currency.MRU	मॉरीटेनियन ओगुइया||
+currency.MUR	मॉरिशियन रुपया||Rs
+currency.MVR	मालदीवी रुफ़िया||
+currency.MWK	मालावियन क्वाचा||
+currency.MXN	मैक्सिकन पेसो|MX$|$
+currency.MYR	मलेशियाई रिंगित||RM
+currency.MZN	मोज़ाम्बिकन मेटिकल||
+currency.NAD	नामीबियाई डॉलर||$
+currency.NGN	नाइजीरियाई नाइरा||₦
+currency.NIO	निकारागुअन कोरडोबा||C$
+currency.NOK	नॉर्वेजियन क्रोन||kr
+currency.NPR	नेपाली रुपया||Rs|नेपाली रुपए|one=नेपाली रुपया
+currency.NZD	न्यूज़ीलैंड डॉलर|NZ$|$
+currency.OMR	ओमानी रियाल||
+currency.PAB	पनामेनियन बैल्बोआ||
+currency.PEN	पेरूवियन सोल||
+currency.PGK	पापुआ न्यू गिनीयन किना||
+currency.PHP	फ़िलिपीनी पेसो||₱
+currency.PKR	पाकिस्तानी रुपया||Rs|पाकिस्तानी रुपए|one=पाकिस्तानी रुपया
+currency.PLN	पोलिश ज़्लॉटी||zł
+currency.PYG	पैराग्वियन गुआरानी||₲
+currency.QAR	क़तरी रियाल||
+currency.RON	रोमानियाई ल्यू||लेई
+currency.RSD	सर्बियन दिनार||
+currency.RUB	रूसी रूबल||₽
+currency.RWF	रवांडाई फ़्रैंक||RF
+currency.SAR	सउदी रियाल||
+currency.SBD	सोलोमन द्वीपसमूह डॉलर||$
+currency.SCR	सेशेल्सियाई रुपया||
+currency.SDG	सूडानी पाउंड||
+currency.SEK	स्वीडीश क्रोना||kr
+currency.SGD	सिंगापुर डॉलर||$
+currency.SHP	सेंट हेलेना पाउंड||£
+currency.SLE	सिएरा लियोनियन लियोन||
+currency.SOS	सोमाली शिलिंग||
+currency.SRD	सूरीनामी डॉलर||$
+currency.SSP	दक्षिण सूडानी पाउंड||£
+currency.STN	साओ टोम और प्रिंसिपे डोबरा||Db
+currency.SYP	सीरियाई पाउंड||£
+currency.SZL	स्वाज़ी लिलांजेनी||
+currency.THB	थाई बहत|฿|
+currency.TJS	ताजिकिस्तानी सोमोनी||
+currency.TMT	तुर्कमेनिस्तानी मैनत||
+currency.TND	ट्यूनीशियाई दिनार||
+currency.TOP	टोंगन पांगा||T$
+currency.TRY	तुर्की लीरा||₺
+currency.TTD	त्रिनिदाद और टोबैगो डॉलर||$
+currency.TWD	नया ताईवानी डॉलर|NT$|
+currency.TZS	तंज़ानियाई शिलिंग||
+currency.UAH	यूक्रेनियन रिव्निया||₴
+currency.UGX	युगांडाई शिलिंग||
+currency.USD	यूएस डॉलर|$|
+currency.UYU	उरुग्वियन पेसो||$
+currency.UZS	उज़्बेकिस्तानी सोम||
+currency.VES	वेनेज़ुएला बोलिवर||
+currency.VND	वियतनामी डोंग|₫|
+currency.VUV	वनुआतू वातू||
+currency.WST	समोआई ताला||
+currency.XAF	केंद्रीय अफ़्रीकी CFA फ़्रैंक|FCFA|
+currency.XCD	पूर्वी कैरिबियाई डॉलर|EC$|$
+currency.XCG	कैरीबियन गिल्डर|Cg.|
+currency.XOF	पश्चिमी अफ़्रीकी CFA फ़्रैंक|F CFA|
+currency.XPF	[CFP] फ़्रैंक|CFPF|
+currency.XXX	अज्ञात मुद्रा|¤||(अज्ञात मुद्रा)|one=(मुद्रा की अज्ञात इकाई)
+currency.YER	यमनी रियाल||
+currency.ZAR	दक्षिण अफ़्रीकी रैंड||R
+currency.ZMW	ज़ाम्बियन क्वाचा||ZK
+currency.ZWG	ज़िंबाब्वियन गोल्ड||
+date.buddhist.era.a	बौद्ध संवत
+date.buddhist.format.Gy	y G
+date.buddhist.format.GyMMM	MMM y G
+date.buddhist.format.GyMMMEd	E, d MMM y G
+date.buddhist.format.GyMMMd	d MMM y G
+date.buddhist.format.MMMMd	d MMMM
+date.buddhist.format.y	y G
+date.buddhist.format.yyyy	y G
+date.buddhist.format.yyyyM	M/y GGGGG
+date.buddhist.format.yyyyMEd	E, d/M/y GGGGG
+date.buddhist.format.yyyyMMMEd	E, d MMM y G
+date.buddhist.format.yyyyMMMM	MMMM y G
+date.buddhist.format.yyyyMd	d/M`/y GGGGG
+date.buddhist.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.buddhist.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.buddhist.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.buddhist.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.buddhist.range.Gy	G=G y – G y|y=y – y G
+date.buddhist.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.buddhist.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.buddhist.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.buddhist.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.buddhist.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.buddhist.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.M	L
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMM	LLL
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.MMdd	-
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMMdd	-
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	मस्केरेम|टेकेम्ट|हेदर|तहसास|टर|येकाटिट|मेगाबिट|मियाज़िया|गनबोट|सेन|हम्ले|नेहासे|पागूमन
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	मस्केरेम|टेकेम्ट|हेदर|तहसास|टर|येकाटिट|मेगाबिट|मियाज़िया|गनबोट|सेन|हम्ले|नेहासे|पागूमन
+date.ethiopic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Ed	d E
+date.generic.format.Gy	G y
+date.generic.format.GyM	M/y G
+date.generic.format.GyMEd	E, M/d/y G
+date.generic.format.GyMMM	G y MMM
+date.generic.format.GyMMMEd	G E, d MMM y
+date.generic.format.GyMMMd	G d MMM y
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	M
+date.generic.format.MMM	MMM
+date.generic.format.MMMMEd	-
+date.generic.format.MMMMd	MMMM d
+date.generic.format.MMdd	dd-MM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMMdd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG M/y
+date.generic.format.yyyyMEd	G E, d/M/y
+date.generic.format.yyyyMMM	G MMM y
+date.generic.format.yyyyMMMEd	G E, d MMM y
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	G d MMM y
+date.generic.format.yyyyMMdd	dd-MM-y G
+date.generic.format.yyyyMd	G d/M/y
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.generic.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	G EEEE, d MMMM y|G d MMMM y|G d MMM y|G d/M/y
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	रवि|सोम|मंगल|बुध|गुरु|शुक्र|शनि
+date.gregorian.day.fn	र|सो|मं|बु|गु|शु|श
+date.gregorian.day.fw	रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार
+date.gregorian.era.a	ईसा-पूर्व|ईस्वी
+date.gregorian.era.w	ईसा-पूर्व|ईसवी सन
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	MMM G y
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	GGGGG d/M/y
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMM	MM/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMMdd	dd/MM/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} को {0} बजे|{1} को {0} बजे|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.gregorian.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.gregorian.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.gregorian.period.fa	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.fn	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.fw	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.range.Bh	B=B h – B h|h=B h–h
+date.gregorian.range.Bhm	B=B h:mm – B h:mm|h=B h:mm–h:mm|m=B h:mm–h:mm
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/M/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.indian.era.a	शक
+date.indian.format.Gy	y G
+date.indian.format.GyMMM	MMM y G
+date.indian.format.GyMMMEd	E, d MMM y G
+date.indian.format.GyMMMd	d MMM y G
+date.indian.format.MMMMd	d MMMM
+date.indian.format.y	y G
+date.indian.format.yyyy	y G
+date.indian.format.yyyyM	M/y GGGGG
+date.indian.format.yyyyMEd	E, d/M/y GGGGG
+date.indian.format.yyyyMMM	MMM y G
+date.indian.format.yyyyMMMd	d MMM y G
+date.indian.format.yyyyMd	d/M/y GGGGG
+date.indian.month.fa	चैत्र|वैशाख|ज्येष्ठ|आषाढ़|श्रावण|भाद्रपद|अश्विन|कार्तिक|अग्रहायण|पौष|माघ|फाल्गुन
+date.indian.month.fw	चैत्र|वैशाख|ज्येष्ठ|आषाढ़|श्रावण|भाद्रपद|अश्विन|कार्तिक|अग्रहायण|पौष|माघ|फाल्गुन
+date.indian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.indian.range.GyM	G=GGGGG M/y – GGGGG M/y|M=GGGGG M/y – M/y|y=GGGGG M/y – M/y
+date.indian.range.GyMd	d=GGGGG d/M/y – d/M/y|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.indian.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|d/M/y GGGGG
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	मुहर्रम|सफर|राबी प्रथम|राबी द्वितीय|जुम्डा प्रथम|जुम्डा द्वितीय|रजब|शावन|रमजान|शव्व्ल|जिल-क्दाह|जिल्-हिज्जाह
+date.islamic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.japanese.era.a	मेजी|ताईशो|शोवा|हेईसेई|रेइवा
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.japanese.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.japanese.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.japanese.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.persian.era.a	AP
+date.persian.month.fa	फर्वादिन|ओर्दिवेहेस्ट|खोरर्दाद|टिर|मोरदाद|शाहरीवर्|मेहर|अवन|अज़र|डे|बहमन|ईस्फन्द्
+date.persian.month.fw	फर्वादिन|ओर्दिवेहेस्ट|खोरर्दाद|टिर|मोरदाद|शाहरीवर्|मेहर|अवन|अज़र|डे|बहमन|ईस्फन्द्
+date.persian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.roc.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.roc.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.roc.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+grouping	1
+list.conjunction.long	{0} और {1}|{0}, {1}|{0}, {1}|{0}, और {1}
+list.conjunction.narrow	{0} और {1}|{0}, {1}|{0}, {1}|{0} और {1}
+list.conjunction.short	{0} और {1}|{0}, {1}|{0}, {1}|{0} और {1}
+list.disjunction.long	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.disjunction.narrow	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.disjunction.short	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.unit.long	{0} और {1}|{0}, {1}|{0}, {1}|{0}, और {1}
+list.unit.narrow	{0} {1}|{0}, {1}|{0}, {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	बौद्ध पंचांग
+name.calendar.chinese	चीनी पंचांग
+name.calendar.coptic	कॉप्टिक कैलेंडर
+name.calendar.dangi	दांगी कैलेंडर
+name.calendar.ethioaa	इथियोपिक अमेते अलेम कैलेंडर
+name.calendar.ethiopic	इथियोपिक कैलेंडर
+name.calendar.gregory	ग्रेगोरियन कैलेंडर
+name.calendar.hebrew	हिब्रू पंचांग
+name.calendar.indian	भारतीय राष्ट्रीय कैलेंडर
+name.calendar.islamic	हिजरी कैलेंडर
+name.calendar.islamic-civil	हिजरी नागरिक कैलेंडर
+name.calendar.islamic-umalqura	हिजरी कैलेंडर (उम्म अल-क़ुरा)
+name.calendar.iso8601	आईएसओ-8601 कैलेंडर
+name.calendar.japanese	जापानी पंचांग
+name.calendar.persian	फ़ारसी कैलेंडर
+name.calendar.roc	चीनी गणतंत्र पंचांग
+name.language.aa	अफ़ार
+name.language.ab	अब्ख़ाज़ियन
+name.language.ace	अचाइनीस
+name.language.ach	अकोली
+name.language.ada	अदान्गमे
+name.language.ady	अदिघे
+name.language.ae	अवस्ताई
+name.language.af	अफ़्रीकी
+name.language.afh	अफ्रिहिली
+name.language.agq	अग्हेम
+name.language.ain	ऐनू
+name.language.ak	अकन
+name.language.akk	अक्कादी
+name.language.ale	अलेउत
+name.language.am	अम्हेरी
+name.language.an	अरागोनी
+name.language.ang	पुरानी अंग्रेज़ी
+name.language.ann	ओबोलो
+name.language.anp	अंगिका
+name.language.ar	अरबी
+name.language.ar-001	आधुनिक मानक अरबी
+name.language.arc	ऐरेमेक
+name.language.arn	मापूचे
+name.language.arp	अरापाहो
+name.language.ars	नज्दी अरबी
+name.language.arw	अरावक
+name.language.as	असमिया
+name.language.asa	असु
+name.language.ast	अस्तुरियन
+name.language.atj	अतिकामेक्व
+name.language.av	अवेरिक
+name.language.awa	अवधी
+name.language.ay	आयमारा
+name.language.az	अज़रबैजानी
+name.language.ba	बशख़िर
+name.language.bal	बलूची
+name.language.ban	बालिनीस
+name.language.bas	बसा
+name.language.be	बेलारूसी
+name.language.bej	बेजा
+name.language.bem	बेम्बा
+name.language.bew	बेतावी
+name.language.bez	बेना
+name.language.bg	बुल्गारियाई
+name.language.bgc	हरियाणवी
+name.language.bgn	पश्चिमी बलोची
+name.language.bho	भोजपुरी
+name.language.bi	बिस्लामा
+name.language.bik	बिकोल
+name.language.bin	बिनी
+name.language.bla	सिक्सिका
+name.language.blo	अनी
+name.language.bm	बाम्बारा
+name.language.bn	बंगाली
+name.language.bo	तिब्बती
+name.language.br	ब्रेटन
+name.language.bra	ब्रज
+name.language.brx	बोडो
+name.language.bs	बोस्नियाई
+name.language.bss	अकूसे
+name.language.bua	बुरियात
+name.language.bug	बगिनीस
+name.language.byn	ब्लिन
+name.language.ca	कातालान
+name.language.cad	कैड्डो
+name.language.car	कैरिब
+name.language.cay	कायुगा
+name.language.cch	अत्सम
+name.language.ccp	चकमा
+name.language.ce	चेचन
+name.language.ceb	सिबुआनो
+name.language.cgg	शिगा
+name.language.ch	कमोरो
+name.language.chb	चिब्चा
+name.language.chg	छगाताई
+name.language.chk	चूकीस
+name.language.chm	मारी
+name.language.chn	चिनूक जारगॉन
+name.language.cho	चोक्तौ
+name.language.chp	शिपेव्यान
+name.language.chr	चेरोकी
+name.language.chy	शेयेन्न
+name.language.cic	चिकसॉ
+name.language.ckb	सोरानी कुर्दिश
+name.language.clc	चिलकोटिन
+name.language.co	कोर्सीकन
+name.language.cop	कॉप्टिक
+name.language.cr	क्री
+name.language.crg	मिचिफ़
+name.language.crh	क्रीमीन तुर्की
+name.language.crj	दक्षिण पूर्वी क्री
+name.language.crk	प्लेन्स क्री
+name.language.crl	नॉर्दन ईस्ट क्री
+name.language.crm	मूस क्री
+name.language.crr	कैरोलाइना एल्गोंक्वीयन
+name.language.crs	सेसेल्वा क्रिओल फ्रेंच
+name.language.cs	चेक
+name.language.csb	काशुबियन
+name.language.csw	स्वॉम्पी क्री
+name.language.cu	चर्च साल्विक
+name.language.cv	चूवाश
+name.language.cy	वेल्श
+name.language.da	डेनिश
+name.language.dak	दाकोता
+name.language.dar	दार्गवा
+name.language.dav	तैता
+name.language.de	जर्मन
+name.language.de-AT	ऑस्ट्रियाई जर्मन
+name.language.de-CH	स्विस उच्च जर्मन
+name.language.del	डिलैवेयर
+name.language.den	स्लेव
+name.language.dgr	डोग्रिब
+name.language.din	दिन्का
+name.language.dje	झार्मा
+name.language.doi	डोगरी
+name.language.dsb	निचला सॉर्बियन
+name.language.dua	दुआला
+name.language.dum	मध्यकालीन पुर्तगाली
+name.language.dv	दिवेही
+name.language.dyo	जोला-फोंई
+name.language.dyu	ड्युला
+name.language.dz	ज़ोन्गखा
+name.language.dzg	दज़ागा
+name.language.ebu	एम्बु
+name.language.ee	ईवे
+name.language.efi	एफिक
+name.language.egy	प्राचीन मिस्री
+name.language.eka	एकाजुक
+name.language.el	यूनानी
+name.language.elx	एलामाइट
+name.language.en	अंग्रेज़ी
+name.language.en-AU	ऑस्ट्रेलियाई अंग्रेज़ी
+name.language.en-CA	कनाडाई अंग्रेज़ी
+name.language.en-GB	ब्रिटिश अंग्रेज़ी
+name.language.en-US	अमेरिकी अंग्रेज़ी
+name.language.enm	मध्यकालीन अंग्रेज़ी
+name.language.eo	एस्पेरेंतो
+name.language.es	स्पेनिश
+name.language.es-419	लैटिन अमेरिकी स्पेनिश
+name.language.es-ES	यूरोपीय स्पेनिश
+name.language.es-MX	मैक्सिकन स्पेनिश
+name.language.et	एस्टोनियाई
+name.language.eu	बास्क
+name.language.ewo	इवोन्डो
+name.language.fa	फ़ारसी
+name.language.fa-AF	दारी
+name.language.fan	फैन्ग
+name.language.fat	फन्टी
+name.language.ff	फुलाह
+name.language.fi	फ़िनिश
+name.language.fil	फ़िलिपीनो
+name.language.fj	फिजियन
+name.language.fo	फ़ैरोइज़
+name.language.fon	फॉन
+name.language.fr	फ़्रेंच
+name.language.fr-CA	कनाडाई फ़्रेंच
+name.language.fr-CH	स्विस फ़्रेंच
+name.language.frc	केजन फ़्रेंच
+name.language.frm	मध्यकालीन फ़्रांसीसी
+name.language.fro	पुरातन फ़्रांसीसी
+name.language.frr	उत्तरी फ़्रीसियाई
+name.language.frs	पूर्वी फ़्रीसियाई
+name.language.fur	फ्रीयुलीयान
+name.language.fy	पश्चिमी फ़्रिसियाई
+name.language.ga	आयरिश
+name.language.gaa	गा
+name.language.gag	गागौज़
+name.language.gay	गायो
+name.language.gba	ग्बाया
+name.language.gd	स्कॉटिश गाएलिक
+name.language.gez	गीज़
+name.language.gil	गिल्बरतीस
+name.language.gl	गैलिशियन
+name.language.gmh	मध्यकालीन हाइ जर्मन
+name.language.gn	गुआरानी
+name.language.goh	पुरातन हाइ जर्मन
+name.language.gon	गाँडी
+name.language.gor	गोरोन्तालो
+name.language.got	गॉथिक
+name.language.grb	ग्रेबो
+name.language.grc	प्राचीन यूनानी
+name.language.gsw	स्विस जर्मन
+name.language.gu	गुजराती
+name.language.guz	गुसी
+name.language.gv	मैंक्स
+name.language.gwi	ग्विचइन
+name.language.ha	हौसा
+name.language.hai	हैडा
+name.language.haw	हवाई
+name.language.hax	दक्षिणी हाइदा
+name.language.he	हिब्रू
+name.language.hi	हिन्दी
+name.language.hil	हिलिगेनन
+name.language.hit	हिताइत
+name.language.hmn	ह्मॉंग
+name.language.hnj	हमोंग नजुआ
+name.language.ho	हिरी मोटू
+name.language.hr	क्रोएशियाई
+name.language.hsb	ऊपरी सॉर्बियन
+name.language.ht	हैतियाई
+name.language.hu	हंगेरियाई
+name.language.hup	हूपा
+name.language.hur	हल्कोमेलम
+name.language.hy	आर्मेनियाई
+name.language.hz	हरैरो
+name.language.ia	इंटरलिंगुआ
+name.language.iba	इबान
+name.language.ibb	इबिबियो
+name.language.id	इंडोनेशियाई
+name.language.ie	इंटरलिंग
+name.language.ig	ईग्बो
+name.language.ii	सिचुआन यी
+name.language.ik	इनुपियाक्
+name.language.ikt	पश्चिमी कनाडाई इनुक्टिटुट
+name.language.ilo	इलोको
+name.language.inh	इंगुश
+name.language.io	इडौ
+name.language.is	आइसलैंडिक
+name.language.it	इतालवी
+name.language.iu	इनुक्टिटुट
+name.language.ja	जापानी
+name.language.jbo	लोज्बान
+name.language.jgo	नगोंबा
+name.language.jmc	मैकहैमे
+name.language.jpr	जुदेओ-पर्शियन
+name.language.jrb	जुदेओ-अरेबिक
+name.language.jv	जावानीज़
+name.language.ka	जॉर्जियाई
+name.language.kaa	कारा-कल्पक
+name.language.kab	कबाइल
+name.language.kac	काचिन
+name.language.kaj	ज्जु
+name.language.kam	कम्बा
+name.language.kaw	कावी
+name.language.kbd	कबार्डियन
+name.language.kcg	त्याप
+name.language.kde	मैकोंड
+name.language.kea	काबुवेर्दियानु
+name.language.kfo	कोरो
+name.language.kg	कोंगो
+name.language.kgp	काइंगांग
+name.language.kha	खासी
+name.language.kho	खोतानीस
+name.language.khq	कोयरा चीनी
+name.language.ki	किकुयू
+name.language.kj	क्वान्यामा
+name.language.kk	कज़ाख़
+name.language.kkj	काको
+name.language.kl	कलालीसुत
+name.language.kln	कलेंजिन
+name.language.km	खमेर
+name.language.kmb	किम्बन्दु
+name.language.kn	कन्नड़
+name.language.ko	कोरियाई
+name.language.koi	कोमी-पर्मयाक
+name.language.kok	कोंकणी
+name.language.kos	कोसरैन
+name.language.kpe	क्पेल
+name.language.kr	कनुरी
+name.language.krc	कराचय-बल्कार
+name.language.krl	करेलियन
+name.language.kru	कुरूख
+name.language.ks	कश्मीरी
+name.language.ksb	शम्बाला
+name.language.ksf	बफिआ
+name.language.ksh	कोलोनियाई
+name.language.ku	कुर्दिश
+name.language.kum	कुमीक
+name.language.kut	क्यूतनाई
+name.language.kv	कोमी
+name.language.kw	कोर्निश
+name.language.kwk	क्वॉकवाला
+name.language.kxv	कुवी
+name.language.ky	किर्गीज़
+name.language.la	लैटिन
+name.language.lad	लादीनो
+name.language.lag	लांगि
+name.language.lah	लाह्न्डा
+name.language.lam	लाम्बा
+name.language.lb	लग्ज़मबर्गी
+name.language.lez	लेज़्घीयन
+name.language.lg	गांडा
+name.language.li	लिंबर्गिश
+name.language.lij	लिगुरियन
+name.language.lil	लिलोएट
+name.language.lkt	लैकोटा
+name.language.lmo	लोम्बार्ड
+name.language.ln	लिंगाला
+name.language.lo	लाओ
+name.language.lol	मोंगो
+name.language.lou	लुईज़ियाना क्रियोल
+name.language.loz	लोज़ी
+name.language.lrc	उत्तरी लूरी
+name.language.lsm	सामिया
+name.language.lt	लिथुआनियाई
+name.language.lu	ल्यूबा-कटांगा
+name.language.lua	ल्यूबा-लुलुआ
+name.language.lui	लुइसेनो
+name.language.lun	लुन्डा
+name.language.luo	ल्युओ
+name.language.lus	मिज़ो
+name.language.luy	ल्युईआ
+name.language.lv	लातवियाई
+name.language.mad	मादुरीस
+name.language.mag	मगही
+name.language.mai	मैथिली
+name.language.mak	मकासर
+name.language.man	मन्डिन्गो
+name.language.mas	मसाई
+name.language.mdf	मोक्ष
+name.language.mdr	मंदार
+name.language.men	मेन्डे
+name.language.mer	मेरु
+name.language.mfe	मोरीस्येन
+name.language.mg	मालागासी
+name.language.mga	मध्यकालीन आइरिश
+name.language.mgh	मैखुवा-मीट्टो
+name.language.mgo	मेटा
+name.language.mh	मार्शलीज़
+name.language.mi	माओरी
+name.language.mic	मिकमैक
+name.language.min	मिनांग्काबाउ
+name.language.mk	मकदूनियाई
+name.language.ml	मलयालम
+name.language.mn	मंगोलियाई
+name.language.mnc	मन्चु
+name.language.mni	मणिपुरी
+name.language.moe	इन्नु-एईमन
+name.language.moh	मोहौक
+name.language.mos	मोस्सी
+name.language.mr	मराठी
+name.language.ms	मलय
+name.language.mt	माल्टीज़
+name.language.mua	मुंडैंग
+name.language.mul	एकाधिक भाषाएँ
+name.language.mus	क्रीक
+name.language.mwl	मिरांडी
+name.language.mwr	मारवाड़ी
+name.language.my	बर्मीज़
+name.language.myv	एर्ज़या
+name.language.mzn	माज़न्देरानी
+name.language.na	नाउरू
+name.language.nan	मिन नान
+name.language.nap	नीपोलिटन
+name.language.naq	नामा
+name.language.nb	नॉर्वेजियाई बोकमाल
+name.language.nd	उत्तरी देबेल
+name.language.nds	निचला जर्मन
+name.language.nds-NL	निचली सैक्सन
+name.language.ne	नेपाली
+name.language.new	नेवाड़ी
+name.language.ng	डोन्गा
+name.language.nia	नियास
+name.language.niu	नियुआन
+name.language.nl	डच
+name.language.nl-BE	फ़्लेमिश
+name.language.nmg	क्वासिओ
+name.language.nn	नॉर्वेजियाई नॉयनॉर्स्क
+name.language.nnh	गैम्बू
+name.language.no	नॉर्वेजियाई
+name.language.nog	नोगाई
+name.language.non	पुराना नॉर्स
+name.language.nqo	एन्को
+name.language.nr	दक्षिण देबेल
+name.language.nso	उत्तरी सोथो
+name.language.nus	नुएर
+name.language.nv	नवाहो
+name.language.nwc	पारम्परिक नेवारी
+name.language.ny	न्यानजा
+name.language.nym	न्यामवेज़ी
+name.language.nyn	न्यानकोल
+name.language.nyo	न्योरो
+name.language.nzi	न्ज़ीमा
+name.language.oc	ओसीटान
+name.language.oj	ओजिब्वा
+name.language.ojb	उत्तरपश्चिमी ओजिब्वे
+name.language.ojc	सेंट्रल ओजीब्वे
+name.language.ojs	ओजी-क्री
+name.language.ojw	पश्चिमी ओजिब्वा
+name.language.oka	ओकनागन
+name.language.om	ओरोमो
+name.language.or	ओड़िया
+name.language.os	ओस्सेटिक
+name.language.osa	ओसेज
+name.language.ota	ओटोमान तुर्किश
+name.language.pa	पंजाबी
+name.language.pag	पंगासीनान
+name.language.pal	पाह्लावी
+name.language.pam	पाम्पान्गा
+name.language.pap	पापियामेन्टो
+name.language.pau	पलोउआन
+name.language.pcm	नाइजीरियाई पिडगिन
+name.language.peo	पुरानी फारसी
+name.language.phn	फोएनिशियन
+name.language.pi	पाली
+name.language.pis	पाईजिन
+name.language.pl	पोलिश
+name.language.pon	पोह्नपिएन
+name.language.pqm	मलेसीट-पासेमेक्वोडी
+name.language.prg	प्रुशियाई
+name.language.pro	पुरानी प्रोवेन्सल
+name.language.ps	पश्तो
+name.language.pt	पुर्तगाली
+name.language.pt-BR	ब्राज़ीली पुर्तगाली
+name.language.pt-PT	यूरोपीय पुर्तगाली
+name.language.qu	क्वेचुआ
+name.language.quc	किश
+name.language.raj	राजस्थानी
+name.language.rap	रापानुई
+name.language.rar	रारोतोंगन
+name.language.rhg	रोहिंग्या
+name.language.rm	रोमान्श
+name.language.rn	रुन्दी
+name.language.ro	रोमानियाई
+name.language.ro-MD	मोलडावियन
+name.language.rof	रोम्बो
+name.language.rom	रोमानी
+name.language.ru	रूसी
+name.language.rup	अरोमानियन
+name.language.rw	किन्यारवांडा
+name.language.rwk	रवा
+name.language.sa	संस्कृत
+name.language.sad	सन्डावे
+name.language.sah	याकूत
+name.language.sam	सामैरिटन अरैमिक
+name.language.saq	सैम्बुरु
+name.language.sas	सासाक
+name.language.sat	संथाली
+name.language.sba	न्गाम्बे
+name.language.sbp	सैंगु
+name.language.sc	सार्दिनियन
+name.language.scn	सिसिलियन
+name.language.sco	स्कॉट्स
+name.language.sd	सिंधी
+name.language.sdh	दक्षिणी कार्डिश
+name.language.se	नॉर्दन सामी
+name.language.seh	सेना
+name.language.sel	सेल्कप
+name.language.ses	कोयराबोरो सेन्नी
+name.language.sg	सांगो
+name.language.sga	पुरानी आइरिश
+name.language.sh	सेर्बो-क्रोएशियाई
+name.language.shi	तैचेल्हित
+name.language.shn	शैन
+name.language.si	सिंहली
+name.language.sid	सिदामो
+name.language.sk	स्लोवाक
+name.language.sl	स्लोवेनियाई
+name.language.slh	दक्षिणी लशूटसीड
+name.language.sm	सामोन
+name.language.sma	दक्षिणी सामी
+name.language.smj	ल्युल सामी
+name.language.smn	इनारी सामी
+name.language.sms	स्कोल्ट सामी
+name.language.sn	शोणा
+name.language.snk	सोनिन्के
+name.language.so	सोमाली
+name.language.sog	सोग्डिएन
+name.language.sq	अल्बानियाई
+name.language.sr	सर्बियाई
+name.language.srn	स्रानान टॉन्गो
+name.language.srr	सेरेर
+name.language.ss	स्वाती
+name.language.ssy	साहो
+name.language.st	दक्षिणी सेसेथो
+name.language.str	स्ट्रेट्स सैलिश
+name.language.su	सुंडानी
+name.language.suk	सुकुमा
+name.language.sus	सुसु
+name.language.sux	सुमेरियन
+name.language.sv	स्वीडिश
+name.language.sw	स्वाहिली
+name.language.sw-CD	कांगो स्वाहिली
+name.language.swb	कोमोरियन
+name.language.syc	क्लासिकल सिरिएक
+name.language.syr	सिरिएक
+name.language.szl	सायलिज़ियन
+name.language.ta	तमिल
+name.language.tce	दक्षिणी टशोनी
+name.language.te	तेलुगू
+name.language.tem	टिम्ने
+name.language.teo	टेसो
+name.language.ter	तेरेनो
+name.language.tet	तेतुम
+name.language.tg	ताजिक
+name.language.tgx	टैगिश
+name.language.th	थाई
+name.language.tht	टैल्हटन
+name.language.ti	तिग्रीन्या
+name.language.tig	टाइग्रे
+name.language.tiv	तिव
+name.language.tk	तुर्कमेन
+name.language.tkl	तोकेलाऊ
+name.language.tl	टैगलॉग
+name.language.tlh	क्लिंगन
+name.language.tli	त्लिंगित
+name.language.tmh	तामाशेक
+name.language.tn	सेत्स्वाना
+name.language.to	टोंगन
+name.language.tog	न्यासा टोन्गा
+name.language.tok	टोकी पोना
+name.language.tpi	टोक पिसिन
+name.language.tr	तुर्की
+name.language.trv	तारोको
+name.language.ts	सोंगा
+name.language.tsi	त्सिमीशियन
+name.language.tt	तातार
+name.language.ttm	उत्तरी टुशोनी
+name.language.tum	तम्बूका
+name.language.tvl	तुवालु
+name.language.tw	ट्वी
+name.language.twq	टासवाक
+name.language.ty	ताहितियन
+name.language.tyv	तुवीनियन
+name.language.tzm	मध्य एटलस तमाज़ित
+name.language.udm	उदमुर्त
+name.language.ug	उईग़ूर
+name.language.uga	युगैरिटिक
+name.language.uk	यूक्रेनियाई
+name.language.umb	उम्बुन्डु
+name.language.und	अज्ञात भाषा
+name.language.ur	उर्दू
+name.language.uz	उज़्बेक
+name.language.vai	वाई
+name.language.ve	वेन्दा
+name.language.vec	वेनीशियन
+name.language.vi	वियतनामी
+name.language.vmw	मखुवा
+name.language.vo	वोलापुक
+name.language.vot	वॉटिक
+name.language.vun	वुंजो
+name.language.wa	वाल्लून
+name.language.wae	वाल्सर
+name.language.wal	वलामो
+name.language.war	वारै
+name.language.was	वाशो
+name.language.wbp	वॉल्पेरी
+name.language.wo	वोलोफ़
+name.language.wuu	वू चीनी
+name.language.xal	काल्मिक
+name.language.xh	ख़ोसा
+name.language.xnr	कांगड़ी
+name.language.xog	सोगा
+name.language.yao	याओ
+name.language.yap	यापीस
+name.language.yav	यांगबेन
+name.language.ybb	येंबा
+name.language.yi	यहूदी
+name.language.yo	योरूबा
+name.language.yrl	नेइंगातू
+name.language.yue	कैंटोनीज़
+name.language.za	ज़ुआंग
+name.language.zap	ज़ेपोटेक
+name.language.zbl	ब्लिसिम्बॉल्स
+name.language.zen	ज़ेनान्गा
+name.language.zgh	मानक मोरक्कन तामाज़ाइट
+name.language.zh	चीनी
+name.language.zh-Hans	सरलीकृत चीनी
+name.language.zh-Hant	पारंपरिक चीनी
+name.language.zu	ज़ुलू
+name.language.zun	ज़ूनी
+name.language.zxx	कोई भाषा सामग्री नहीं
+name.language.zza	ज़ाज़ा
+name.long.field.day	दिन
+name.long.field.dayPeriod	पूर्वाह्न/अपराह्न
+name.long.field.era	युग
+name.long.field.hour	घंटा
+name.long.field.minute	मिनट
+name.long.field.month	माह
+name.long.field.quarter	तिमाही
+name.long.field.second	सेकंड
+name.long.field.timeZoneName	समय क्षेत्र
+name.long.field.weekOfYear	सप्ताह
+name.long.field.weekday	सप्ताह का दिन
+name.long.field.year	वर्ष
+name.narrow.field.day	दिन
+name.narrow.field.dayPeriod	पू/अ
+name.narrow.field.era	युग
+name.narrow.field.hour	घं॰
+name.narrow.field.minute	मि॰
+name.narrow.field.month	माह
+name.narrow.field.quarter	तिमाही
+name.narrow.field.second	से॰
+name.narrow.field.timeZoneName	क्षेत्र
+name.narrow.field.weekOfYear	सप्ताह
+name.narrow.field.weekday	सप्ताह का दिन
+name.narrow.field.year	वर्ष
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	विश्व
+name.region.002	अफ़्रीका
+name.region.003	उत्तर अमेरिका
+name.region.005	दक्षिण अमेरिका
+name.region.009	ओशिआनिया
+name.region.011	पश्चिमी अफ़्रीका
+name.region.013	मध्य अमेरिका
+name.region.014	पूर्वी अफ़्रीका
+name.region.015	उत्तरी अफ़्रीका
+name.region.017	मध्य अफ़्रीका
+name.region.018	दक्षिणी अफ़्रीका
+name.region.019	अमेरिकाज़
+name.region.021	उत्तरी अमेरिका
+name.region.029	कैरिबियन
+name.region.030	पूर्वी एशिया
+name.region.034	दक्षिणी एशिया
+name.region.035	दक्षिण-पूर्व एशिया
+name.region.039	दक्षिणी यूरोप
+name.region.053	ऑस्ट्रेलेशिया
+name.region.054	मेलानेशिया
+name.region.057	माइक्रोनेशियाई क्षेत्र
+name.region.061	पोलिनेशिया
+name.region.142	एशिया
+name.region.143	मध्य एशिया
+name.region.145	पश्चिमी एशिया
+name.region.150	यूरोप
+name.region.151	पूर्वी यूरोप
+name.region.154	उत्तरी यूरोप
+name.region.155	पश्चिमी यूरोप
+name.region.202	उप-सहारा अफ़्रीका
+name.region.419	लैटिन अमेरिका
+name.region.AC	असेंशन द्वीप
+name.region.AD	एंडोरा
+name.region.AE	संयुक्त अरब अमीरात
+name.region.AF	अफ़गानिस्तान
+name.region.AG	एंटिगुआ और बरबुडा
+name.region.AI	एंग्विला
+name.region.AL	अल्बानिया
+name.region.AM	आर्मेनिया
+name.region.AO	अंगोला
+name.region.AQ	अंटार्कटिका
+name.region.AR	अर्जेंटीना
+name.region.AS	अमेरिकी समोआ
+name.region.AT	ऑस्ट्रिया
+name.region.AU	ऑस्ट्रेलिया
+name.region.AW	अरूबा
+name.region.AX	एलैंड द्वीपसमूह
+name.region.AZ	अज़रबैजान
+name.region.BA	बोस्निया और हर्ज़ेगोविना
+name.region.BB	बारबाडोस
+name.region.BD	बांग्लादेश
+name.region.BE	बेल्जियम
+name.region.BF	बुर्किना फ़ासो
+name.region.BG	बुल्गारिया
+name.region.BH	बहरीन
+name.region.BI	बुरुंडी
+name.region.BJ	बेनिन
+name.region.BL	सेंट बार्थेलेमी
+name.region.BM	बरमूडा
+name.region.BN	ब्रूनेई
+name.region.BO	बोलीविया
+name.region.BQ	कैरिबियन नीदरलैंड
+name.region.BR	ब्राज़ील
+name.region.BS	बहामास
+name.region.BT	भूटान
+name.region.BV	बोवेत द्वीप
+name.region.BW	बोत्स्वाना
+name.region.BY	बेलारूस
+name.region.BZ	बेलीज़
+name.region.CA	कनाडा
+name.region.CC	कोकोस (कीलिंग) द्वीपसमूह
+name.region.CD	कांगो - किंशासा
+name.region.CF	मध्य अफ़्रीकी गणराज्य
+name.region.CG	कांगो – ब्राज़ाविल
+name.region.CH	स्विट्ज़रलैंड
+name.region.CI	कोत दिवुआर
+name.region.CK	कुक द्वीपसमूह
+name.region.CL	चिली
+name.region.CM	कैमरून
+name.region.CN	चीन
+name.region.CO	कोलंबिया
+name.region.CP	क्लिपर्टन द्वीप
+name.region.CQ	सार्क
+name.region.CR	कोस्टारिका
+name.region.CU	क्यूबा
+name.region.CV	केप वर्ड
+name.region.CW	कुरासाओ
+name.region.CX	क्रिसमस द्वीप
+name.region.CY	साइप्रस
+name.region.CZ	चेकिया
+name.region.DE	जर्मनी
+name.region.DG	डिएगो गार्सिया
+name.region.DJ	जिबूती
+name.region.DK	डेनमार्क
+name.region.DM	डोमिनिका
+name.region.DO	डोमिनिकन गणराज्य
+name.region.DZ	अल्जीरिया
+name.region.EA	सेउटा और मेलिला
+name.region.EC	इक्वाडोर
+name.region.EE	एस्टोनिया
+name.region.EG	मिस्र
+name.region.EH	पश्चिमी सहारा
+name.region.ER	इरिट्रिया
+name.region.ES	स्पेन
+name.region.ET	इथियोपिया
+name.region.EU	यूरोपीय संघ
+name.region.EZ	यूरोज़ोन
+name.region.FI	फ़िनलैंड
+name.region.FJ	फ़िजी
+name.region.FK	फ़ॉकलैंड द्वीपसमूह
+name.region.FM	माइक्रोनेशिया
+name.region.FO	फ़ेरो द्वीपसमूह
+name.region.FR	फ़्रांस
+name.region.GA	गैबॉन
+name.region.GB	यूनाइटेड किंगडम
+name.region.GD	ग्रेनाडा
+name.region.GE	जॉर्जिया
+name.region.GF	फ़्रेंच गुयाना
+name.region.GG	गर्नसी
+name.region.GH	घाना
+name.region.GI	जिब्राल्टर
+name.region.GL	ग्रीनलैंड
+name.region.GM	गाम्बिया
+name.region.GN	गिनी
+name.region.GP	ग्वाडेलूप
+name.region.GQ	इक्वेटोरियल गिनी
+name.region.GR	यूनान
+name.region.GS	दक्षिण जॉर्जिया और दक्षिण सैंडविच द्वीपसमूह
+name.region.GT	ग्वाटेमाला
+name.region.GU	गुआम
+name.region.GW	गिनी-बिसाउ
+name.region.GY	गुयाना
+name.region.HK	हाँग काँग (चीन विशेष प्रशासनिक क्षेत्र)
+name.region.HM	हर्ड द्वीप और मैकडोनॉल्ड द्वीपसमूह
+name.region.HN	होंडूरास
+name.region.HR	क्रोएशिया
+name.region.HT	हैती
+name.region.HU	हंगरी
+name.region.IC	कैनेरी द्वीपसमूह
+name.region.ID	इंडोनेशिया
+name.region.IE	आयरलैंड
+name.region.IL	इज़राइल
+name.region.IM	आइल ऑफ़ मैन
+name.region.IN	भारत
+name.region.IO	ब्रिटिश हिंद महासागरीय क्षेत्र
+name.region.IQ	इराक
+name.region.IR	ईरान
+name.region.IS	आइसलैंड
+name.region.IT	इटली
+name.region.JE	जर्सी
+name.region.JM	जमैका
+name.region.JO	जॉर्डन
+name.region.JP	जापान
+name.region.KE	केन्या
+name.region.KG	किर्गिज़स्तान
+name.region.KH	कंबोडिया
+name.region.KI	किरिबाती
+name.region.KM	कोमोरोस
+name.region.KN	सेंट किट्स और नेविस
+name.region.KP	उत्तर कोरिया
+name.region.KR	दक्षिण कोरिया
+name.region.KW	कुवैत
+name.region.KY	कैमेन द्वीपसमूह
+name.region.KZ	कज़ाखस्तान
+name.region.LA	लाओस
+name.region.LB	लेबनान
+name.region.LC	सेंट लूसिया
+name.region.LI	लिचेंस्टीन
+name.region.LK	श्रीलंका
+name.region.LR	लाइबेरिया
+name.region.LS	लेसोथो
+name.region.LT	लिथुआनिया
+name.region.LU	लग्ज़मबर्ग
+name.region.LV	लातविया
+name.region.LY	लीबिया
+name.region.MA	मोरक्को
+name.region.MC	मोनाको
+name.region.MD	मॉल्डोवा
+name.region.ME	मोंटेनेग्रो
+name.region.MF	सेंट मार्टिन
+name.region.MG	मेडागास्कर
+name.region.MH	मार्शल द्वीपसमूह
+name.region.MK	उत्तरी मकदूनिया
+name.region.ML	माली
+name.region.MM	म्यांमार (बर्मा)
+name.region.MN	मंगोलिया
+name.region.MO	मकाऊ (विशेष प्रशासनिक क्षेत्र चीन)
+name.region.MP	उत्तरी मारियाना द्वीपसमूह
+name.region.MQ	मार्टीनिक
+name.region.MR	मॉरिटानिया
+name.region.MS	मोंटसेरात
+name.region.MT	माल्टा
+name.region.MU	मॉरीशस
+name.region.MV	मालदीव
+name.region.MW	मलावी
+name.region.MX	मैक्सिको
+name.region.MY	मलेशिया
+name.region.MZ	मोज़ांबिक
+name.region.NA	नामीबिया
+name.region.NC	न्यू कैलेडोनिया
+name.region.NE	नाइजर
+name.region.NF	नॉरफ़ॉक द्वीप
+name.region.NG	नाइजीरिया
+name.region.NI	निकारागुआ
+name.region.NL	नीदरलैंड
+name.region.NO	नॉर्वे
+name.region.NP	नेपाल
+name.region.NR	नाउरु
+name.region.NU	नीयू
+name.region.NZ	न्यूज़ीलैंड
+name.region.OM	ओमान
+name.region.PA	पनामा
+name.region.PE	पेरू
+name.region.PF	फ़्रेंच पोलिनेशिया
+name.region.PG	पापुआ न्यू गिनी
+name.region.PH	फ़िलिपींस
+name.region.PK	पाकिस्तान
+name.region.PL	पोलैंड
+name.region.PM	सेंट पिएरे और मिक्वेलान
+name.region.PN	पिटकैर्न द्वीपसमूह
+name.region.PR	पोर्टो रिको
+name.region.PS	फ़िलिस्तीनी क्षेत्र
+name.region.PT	पुर्तगाल
+name.region.PW	पलाऊ
+name.region.PY	पराग्वे
+name.region.QA	क़तर
+name.region.QO	आउटलाइंग ओशिनिया
+name.region.RE	रियूनियन
+name.region.RO	रोमानिया
+name.region.RS	सर्बिया
+name.region.RU	रूस
+name.region.RW	रवांडा
+name.region.SA	सऊदी अरब
+name.region.SB	सोलोमन द्वीपसमूह
+name.region.SC	सेशेल्स
+name.region.SD	सूडान
+name.region.SE	स्वीडन
+name.region.SG	सिंगापुर
+name.region.SH	सेंट हेलेना
+name.region.SI	स्लोवेनिया
+name.region.SJ	स्वालबार्ड और जान मायेन
+name.region.SK	स्लोवाकिया
+name.region.SL	सिएरा लियोन
+name.region.SM	सैन मेरीनो
+name.region.SN	सेनेगल
+name.region.SO	सोमालिया
+name.region.SR	सूरीनाम
+name.region.SS	दक्षिण सूडान
+name.region.ST	साओ टोम और प्रिंसिपे
+name.region.SV	अल सल्वाडोर
+name.region.SX	सिंट मार्टिन
+name.region.SY	सीरिया
+name.region.SZ	एस्वाटिनी
+name.region.TA	ट्रिस्टन दा कुना
+name.region.TC	तुर्क और कैकोज़ द्वीपसमूह
+name.region.TD	चाड
+name.region.TF	फ़्रांसीसी दक्षिणी क्षेत्र
+name.region.TG	टोगो
+name.region.TH	थाईलैंड
+name.region.TJ	ताजिकिस्तान
+name.region.TK	तोकेलाउ
+name.region.TL	तिमोर-लेस्त
+name.region.TM	तुर्कमेनिस्तान
+name.region.TN	ट्यूनीशिया
+name.region.TO	टोंगा
+name.region.TR	तुर्किये
+name.region.TT	त्रिनिदाद और टोबैगो
+name.region.TV	तुवालू
+name.region.TW	ताइवान
+name.region.TZ	तंज़ानिया
+name.region.UA	यूक्रेन
+name.region.UG	युगांडा
+name.region.UM	यू॰एस॰ आउटलाइंग द्वीपसमूह
+name.region.UN	संयुक्त राष्ट्र
+name.region.US	संयुक्त राज्य
+name.region.UY	उरूग्वे
+name.region.UZ	उज़्बेकिस्तान
+name.region.VA	वेटिकन सिटी
+name.region.VC	सेंट विंसेंट और ग्रेनाडाइंस
+name.region.VE	वेनेज़ुएला
+name.region.VG	ब्रिटिश वर्जिन द्वीपसमूह
+name.region.VI	यू॰एस॰ वर्जिन द्वीपसमूह
+name.region.VN	वियतनाम
+name.region.VU	वनुआतू
+name.region.WF	वालिस और फ़्यूचूना
+name.region.WS	समोआ
+name.region.XA	सूडो-एक्सेंट
+name.region.XB	सूडो-बायडायरेक्शनल
+name.region.XK	कोसोवो
+name.region.YE	यमन
+name.region.YT	मायोते
+name.region.ZA	दक्षिण अफ़्रीका
+name.region.ZM	ज़ाम्बिया
+name.region.ZW	ज़िम्बाब्वे
+name.region.ZZ	अज्ञात क्षेत्र
+name.script.Adlm	ऐडलम
+name.script.Arab	अरबी
+name.script.Aran	नस्तालीक़
+name.script.Armi	इम्पिरियल आर्मेनिक
+name.script.Armn	आर्मेनियाई
+name.script.Avst	अवेस्तन
+name.script.Bali	बाली
+name.script.Batk	बटकी
+name.script.Beng	बांग्ला
+name.script.Blis	ब्लिसिम्बॉल्स
+name.script.Bopo	बोपोमोफ़ो
+name.script.Brah	ब्रह्मी
+name.script.Brai	ब्रेल
+name.script.Bugi	बगिनीस
+name.script.Buhd	बुहिद
+name.script.Cakm	चकमा
+name.script.Cans	यूनिफ़ाइड कैनेडियन एबोरिजनल सिलेबिक्स
+name.script.Cari	करैन
+name.script.Cham	चाम
+name.script.Cher	चेरोकी
+name.script.Cirt	किर्थ
+name.script.Copt	कॉप्टिक
+name.script.Cprt	काइप्रायट
+name.script.Cyrl	सिरिलिक
+name.script.Cyrs	ओल्ड चर्च स्लावोनिक सिरिलिक
+name.script.Deva	देवनागरी
+name.script.Dsrt	डेसरेट
+name.script.Egyd	इजिप्शियन डेमोटिक
+name.script.Egyh	इजिप्शियन हाइरेटिक
+name.script.Egyp	इजिप्शियन हाइरोग्लिफ्स
+name.script.Ethi	इथियोपियाई
+name.script.Geok	जॉर्जियन खुतसुरी
+name.script.Geor	जॉर्जियन
+name.script.Glag	ग्लेगोलिटिक
+name.script.Goth	गोथिक
+name.script.Gran	ग्रन्थ
+name.script.Grek	यूनानी
+name.script.Gujr	गुजराती
+name.script.Guru	गुरमुखी
+name.script.Hanb	हांब
+name.script.Hang	हंगुल
+name.script.Hani	हान
+name.script.Hano	हनुनू
+name.script.Hans	सरलीकृत
+name.script.Hant	पारंपरिक
+name.script.Hebr	हिब्रू
+name.script.Hira	हिरागाना
+name.script.Hmng	पाहो ह्मोन्ग
+name.script.Hrkt	जापानी सिलेबरीज़
+name.script.Hung	ऑल्ड हंगेरियन
+name.script.Inds	सिन्धु
+name.script.Ital	पुरानी इटली
+name.script.Jamo	जामो
+name.script.Java	जावानीस
+name.script.Jpan	जापानी
+name.script.Kali	कायाह ली
+name.script.Kana	काताकाना
+name.script.Khar	खारोशथी
+name.script.Khmr	खमेर
+name.script.Knda	कन्नड़
+name.script.Kore	कोरियाई
+name.script.Kthi	कैथी
+name.script.Lana	लाना
+name.script.Laoo	लाओ
+name.script.Latf	फ़्रैक्टुर लातिनी
+name.script.Latg	गेली लातिनी
+name.script.Latn	लैटिन
+name.script.Lepc	लेपचा
+name.script.Limb	लिम्बू
+name.script.Lina	लीनियर A
+name.script.Linb	लीनियर बी
+name.script.Lyci	लिशियन
+name.script.Lydi	लिडियन
+name.script.Mand	मनडेन
+name.script.Mani	मनीशीन
+name.script.Maya	मयान हाइरोग्लिफ्स
+name.script.Mero	मेरोइटिक
+name.script.Mlym	मलयालम
+name.script.Mong	मंगोलियाई
+name.script.Moon	मून
+name.script.Mtei	मेइतेइ मायेक
+name.script.Mymr	म्यांमार
+name.script.Nkoo	एन्‘को
+name.script.Ogam	ओगम
+name.script.Olck	ओल चिकी
+name.script.Orkh	ओरखोन
+name.script.Orya	ओड़िया
+name.script.Osma	ओस्मान्या
+name.script.Perm	ओल्ड परमिक
+name.script.Phag	फाग्स-पा
+name.script.Phli	इंस्क्रिपश्नल पाहलवी
+name.script.Phlp	सॉल्टर पाहलवी
+name.script.Phlv	बुक पाहलवी
+name.script.Phnx	फोनिशियन
+name.script.Plrd	पॉलार्ड फोनेटिक
+name.script.Prti	इंस्क्रिपश्नल पार्थियन
+name.script.Qaag	ज़ौजी
+name.script.Rjng	रीजांग
+name.script.Rohg	हनिफ़ि
+name.script.Roro	रोन्गोरोन्गो
+name.script.Runr	रूनिक
+name.script.Samr	समरिटन
+name.script.Sara	सराती
+name.script.Saur	सौराष्ट्र
+name.script.Sgnw	सांकेतिक लेख
+name.script.Shaw	शावियान
+name.script.Sinh	सिंहली
+name.script.Sund	सूडानी
+name.script.Sylo	सिलोती नागरी
+name.script.Syrc	सिरिएक
+name.script.Syre	एस्त्रेन्जेलो सिरिएक
+name.script.Syrj	पश्चिम सिरिएक
+name.script.Syrn	पूर्व सिरिएक
+name.script.Tagb	तगबन्वा
+name.script.Tale	ताई ली
+name.script.Talu	नया ताई लु
+name.script.Taml	तमिल
+name.script.Tavt	ताई विएत
+name.script.Telu	तेलुगू
+name.script.Teng	तेन्गवार
+name.script.Tfng	तिफ़िनाघ
+name.script.Tglg	टैगालोग
+name.script.Thaa	थाना
+name.script.Thai	थाई
+name.script.Tibt	तिब्बती
+name.script.Ugar	युगारिटिक
+name.script.Vaii	वाई
+name.script.Visp	विसिबल स्पीच
+name.script.Xpeo	पुरानी फारसी
+name.script.Xsux	सुमेरो अक्कादियन सुनिफॉर्म
+name.script.Yiii	यी
+name.script.Zinh	विरासत
+name.script.Zmth	गणितीय संकेतन
+name.script.Zsye	ईमोजी
+name.script.Zsym	चिह्न
+name.script.Zxxx	अलिखित
+name.script.Zyyy	सामान्य
+name.script.Zzzz	अज्ञात लिपि
+name.short.field.day	दिन
+name.short.field.dayPeriod	पू/अ
+name.short.field.era	युग
+name.short.field.hour	घं॰
+name.short.field.minute	मि॰
+name.short.field.month	माह
+name.short.field.quarter	तिमाही
+name.short.field.second	से॰
+name.short.field.timeZoneName	क्षेत्र
+name.short.field.weekOfYear	सप्ताह
+name.short.field.weekday	सप्ताह का दिन
+name.short.field.year	वर्ष
+name.short.language.az	अज़ेरी
+name.short.language.en-GB	यू॰के॰ अंग्रेज़ी
+name.short.region.GB	यू॰के॰
+name.short.region.HK	हाँग काँग
+name.short.region.MO	मकाऊ
+name.short.region.PS	फ़िलिस्तीन
+name.short.region.US	अमेरिका
+name.variant.1901	पारम्पारिक जर्मन वर्तनी
+name.variant.1996	जर्मेनी की 1996 वर्तनी
+name.variant.AREVELA	पूर्वी अर्मेनियाई
+name.variant.MONOTON	एकस्वरीय
+name.variant.NJIVA	जीवा बोली
+name.variant.PINYIN	पिनयिन रोमनाइज़ेशन
+name.variant.POLYTON	बहुस्वरीय
+name.variant.POSIX	कम्प्यूटर
+name.variant.REVISED	संशोधित वर्तनी
+name.variant.SCOTLAND	स्कॉटिश मानक अंग्रेज़ी
+name.variant.WADEGILE	वेड-जाइल्स रोमनाइज़ेशन
+nu	latn|deva
+patterns.deva	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
+relative.long.day.auto	-2=परसों|-1=कल|0=आज|1=कल|2=परसों
+relative.long.day.future	{0} दिन में
+relative.long.day.past	{0} दिन पहले
+relative.long.hour.auto	0=यह घंटा
+relative.long.hour.future	{0} घंटे में
+relative.long.hour.past	{0} घंटे पहले
+relative.long.minute.auto	0=यह मिनट
+relative.long.minute.future	{0} मिनट में
+relative.long.minute.past	{0} मिनट पहले
+relative.long.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.long.month.future	{0} माह में
+relative.long.month.past	{0} माह पहले
+relative.long.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.long.quarter.future	{0} तिमाहियों में|one={0} तिमाही में
+relative.long.quarter.past	{0} तिमाही पहले
+relative.long.second.auto	0=अब
+relative.long.second.future	{0} सेकंड में
+relative.long.second.past	{0} सेकंड पहले
+relative.long.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.long.week.future	{0} सप्ताह में
+relative.long.week.past	{0} सप्ताह पहले
+relative.long.year.auto	-1=पिछला वर्ष|0=इस वर्ष|1=अगला वर्ष
+relative.long.year.future	{0} वर्ष में
+relative.long.year.past	{0} वर्ष पहले
+relative.narrow.day.auto	-2=परसों|-1=बीता कल|0=आज|1=आने वाला कल|2=परसों
+relative.narrow.day.future	{0} दिन में
+relative.narrow.day.past	{0} दिन पहले
+relative.narrow.hour.auto	0=यह घंटा
+relative.narrow.hour.future	{0} घं॰ में
+relative.narrow.hour.past	{0} घं॰ पहले
+relative.narrow.minute.auto	0=यह मिनट
+relative.narrow.minute.future	{0} मि॰ में
+relative.narrow.minute.past	{0} मि॰ पहले
+relative.narrow.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.narrow.month.future	{0} माह में
+relative.narrow.month.past	{0} माह पहले
+relative.narrow.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.narrow.quarter.future	{0} ति॰ में
+relative.narrow.quarter.past	{0} ति॰ पहले
+relative.narrow.second.auto	0=अब
+relative.narrow.second.future	{0} से॰ में
+relative.narrow.second.past	{0} से॰ पहले
+relative.narrow.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.narrow.week.future	{0} सप्ताह में
+relative.narrow.week.past	{0} सप्ताह पहले
+relative.narrow.year.auto	-1=पिछले साल|0=इस साल|1=अगले साल
+relative.narrow.year.future	{0} वर्ष में
+relative.narrow.year.past	{0} वर्ष पहले
+relative.short.day.auto	-2=परसों|-1=बीता कल|0=आज|1=आने वाला कल|2=परसों
+relative.short.day.future	{0} दिन में
+relative.short.day.past	{0} दिन पहले
+relative.short.hour.auto	0=यह घंटा
+relative.short.hour.future	{0} घं॰ में
+relative.short.hour.past	{0} घं॰ पहले
+relative.short.minute.auto	0=यह मिनट
+relative.short.minute.future	{0} मि॰ में
+relative.short.minute.past	{0} मि॰ पहले
+relative.short.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.short.month.future	{0} माह में
+relative.short.month.past	{0} माह पहले
+relative.short.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.short.quarter.future	{0} तिमाहियों में|one={0} तिमाही में
+relative.short.quarter.past	{0} तिमाहियों पहले|one={0} तिमाही पहले
+relative.short.second.auto	0=अब
+relative.short.second.future	{0} से॰ में
+relative.short.second.past	{0} से॰ पहले
+relative.short.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.short.week.future	{0} सप्ताह में
+relative.short.week.past	{0} सप्ताह पहले
+relative.short.year.auto	-1=पिछला वर्ष|0=इस वर्ष|1=अगला वर्ष
+relative.short.year.future	{0} वर्ष में
+relative.short.year.past	{0} वर्ष पहले
+symbols.deva	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	एकड़||{0} एकड़
+unit.long.bit	बिट||{0} बिट
+unit.long.byte	बाइट||{0} बाइट
+unit.long.celsius	डिग्री सेल्सियस||{0} डिग्री सेल्सियस
+unit.long.centimeter	सेंटीमीटर|{0}/सेंटीमीटर|{0} सेंटीमीटर
+unit.long.day	दिन|{0} प्रति दिन|{0} दिन
+unit.long.degree	अंश||{0} अंश
+unit.long.fahrenheit	डिग्री फ़ेरनहाइट||{0} डिग्री फ़ेरनहाइट
+unit.long.fluid-ounce	फ़्लूइड आउंस||{0} फ़्लूइड आउंस
+unit.long.foot	फ़ीट|{0}/फ़ुट|{0} फ़ीट|one={0} फ़ुट
+unit.long.gallon	गैलन|{0}/गैलन|{0} गैलन
+unit.long.gigabit	गीगाबिट||{0} गीगाबिट
+unit.long.gigabyte	गीगाबाइट||{0} गीगाबाइट
+unit.long.gram	ग्राम|{0}/ग्राम|{0} ग्राम
+unit.long.hectare	हेक्टेयर||{0} हेक्टेयर
+unit.long.hour	घंटे|{0} प्रति घंटा|{0} घंटे|one={0} घंटा
+unit.long.inch	इंच|{0}/इंच|{0} इंच
+unit.long.kilobit	किलोबिट||{0} किलोबिट
+unit.long.kilobyte	किलोबाइट||{0} किलोबाइट
+unit.long.kilogram	किलोग्राम|{0} प्रति किलोग्राम|{0} किलोग्राम
+unit.long.kilometer	किलोमीटर|{0}/किलोमीटर|{0} किलोमीटर
+unit.long.kilometer-per-hour	किलोमीटर प्रति घंटा||{0} किलोमीटर प्रति घंटा
+unit.long.liter	लीटर|{0}/लीटर|{0} लीटर
+unit.long.liter-per-kilometer	लीटर प्रति किलोमीटर||{0} लीटर प्रति किलोमीटर
+unit.long.megabit	मेगाबिट||{0} मेगाबिट
+unit.long.megabyte	मेगाबाइट||{0} मेगाबाइट
+unit.long.meter	मीटर|{0}/मीटर|{0} मीटर
+unit.long.meter-per-second	मीटर प्रति सेकंड||{0} मीटर प्रति सेकंड
+unit.long.microsecond	माइक्रोसेकंड||{0} माइक्रोसेकंड
+unit.long.mile	मील||{0} मील
+unit.long.mile-per-gallon	मील प्रति गैलन||{0} मील प्रति गैलन
+unit.long.mile-per-hour	मील प्रति घंटा||{0} मील प्रति घंटा
+unit.long.mile-scandinavian	मील-स्कैण्डिनेवियन||{0} मील-स्कैण्डिनेवियन
+unit.long.milliliter	मिलीलीटर||{0} मिलीलीटर
+unit.long.millimeter	मिलीमीटर||{0} मिलीमीटर
+unit.long.millisecond	मिलीसेकंड||{0} मिलीसेकंड
+unit.long.minute	मिनट|{0} प्रति मिनट|{0} मिनट
+unit.long.month	महीना|{0} प्रति महीना|{0} महीने|one={0} महीना
+unit.long.nanosecond	नैनो सेकंड||{0} नैनो सेकंड
+unit.long.ounce	औंस|{0}/औंस|{0} औंस
+unit.long.per	{0} प्रति {1}
+unit.long.percent	प्रतिशत||{0} प्रतिशत
+unit.long.petabyte	पेटाबाइट||{0} पेटाबाइट
+unit.long.pound	पौंड|{0}/पौंड|{0} पौंड
+unit.long.second	सेकंड|{0} प्रति सेकंड|{0} सेकंड
+unit.long.stone	14 पौंड का बट्टा||{0} 14 पौंड का बट्टा
+unit.long.terabit	टेराबिट||{0} टेराबिट
+unit.long.terabyte	टेराबाइट||{0} टेराबाइट
+unit.long.week	सप्ताह|{0} प्रति सप्ताह|{0} सप्ताह
+unit.long.yard	यार्ड||{0} गज़|one={0} यार्ड
+unit.long.year	वर्ष|{0} प्रति वर्ष|{0} वर्ष
+unit.narrow.acre	एकड़||{0} एकड़
+unit.narrow.bit	बिट||{0} बिट
+unit.narrow.byte	बाइट||{0} बाइट
+unit.narrow.celsius	°से॰||{0}°से॰
+unit.narrow.centimeter	सें॰मी॰|{0}/सेंमी|{0} सें॰मी॰
+unit.narrow.day	दिन|{0}/दि|{0} दि
+unit.narrow.degree	अंश||{0}°
+unit.narrow.fahrenheit	डिग्री फ़ेरनहाइट||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	फ़ीट|{0}/फ़ीट|{0}′
+unit.narrow.gallon	गै|{0}/गै|{0} गै
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	ग्राम|{0}/ग्रा|{0} ग्रा
+unit.narrow.hectare	हे॰||{0} हे॰
+unit.narrow.hour	घंटा|{0}/घं|{0} घं
+unit.narrow.inch	इंच|{0}/इंच|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	कि॰ग्रा॰|{0}/किग्रा|{0} किग्रा
+unit.narrow.kilometer	किमी|{0}/किमी|{0} किमी
+unit.narrow.kilometer-per-hour	कि॰मी॰/घं॰||{0} किमी/घं
+unit.narrow.liter	लीटर|{0}/ली|{0} ली
+unit.narrow.liter-per-kilometer	लीटर/किमी||{0} ली/किमी
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	मीटर|{0}/मी|{0} मी
+unit.narrow.meter-per-second	मीटर/से॰||{0} मी॰/से॰
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	मील||{0} मील
+unit.narrow.mile-per-gallon	मील/गैलन||{0} mpg
+unit.narrow.mile-per-hour	मील/घंटा||{0} मीप्रघं
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	मिली||{0} मिली
+unit.narrow.millimeter	मि॰मी॰||{0} मिमी
+unit.narrow.millisecond	मि॰से॰||{0} मि॰से॰
+unit.narrow.minute	मिनट|{0}/मि|{0} मि
+unit.narrow.month	माह|{0}/माह|{0} माह
+unit.narrow.nanosecond	ns||{0} नैनो से
+unit.narrow.ounce	औंस|{0}/औंस|{0} औं॰
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	पौंड|{0}/पौंड|{0}#
+unit.narrow.second	सेकंड|{0}/से|{0} से
+unit.narrow.stone	14 पौ. का बट्टा||{0}st|one={0} ला
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	सप्ताह|{0}/स|{0} सप्ताह
+unit.narrow.yard	गज़||{0} यार्ड
+unit.narrow.year	वर्ष|{0}/व|{0} व
+unit.short.acre	एकड़||{0} एकड़
+unit.short.bit	बिट||{0} बिट
+unit.short.byte	बाइट||{0} बाइट
+unit.short.celsius	डिग्री सेल्सियस||{0}°से॰
+unit.short.centimeter	सें॰मी॰|{0}/सें॰मी॰|{0} सें॰मी॰
+unit.short.day	दिन|{0}/दिन|{0} दिन
+unit.short.degree	अंश||{0} अंश
+unit.short.fahrenheit	डिग्री फ़ेरनहाइट||{0}°फ़ेरन
+unit.short.fluid-ounce	फ़्लूइड आउंस||{0} फ़्लूइड आउंस
+unit.short.foot	फ़ीट|{0}/फ़ीट|{0} फ़ीट
+unit.short.gallon	गैलन|{0}/गैलन|{0} गैलन
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	ग्राम|{0}/ग्रा॰|{0} ग्रा॰
+unit.short.hectare	हेक्टेयर||{0} हे॰
+unit.short.hour	घंटे|{0}/घं॰|{0} घं॰
+unit.short.inch	इंच|{0}/इंच|{0} इंच
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	कि॰ग्रा॰|{0}/कि॰ग्रा॰|{0} कि॰ग्रा॰
+unit.short.kilometer	कि॰मी॰|{0}/कि॰मी॰|{0} कि॰मी॰
+unit.short.kilometer-per-hour	कि॰मी॰/घं॰||{0} कि॰मी॰/घं॰
+unit.short.liter	लीटर|{0}/ली॰|{0} ली॰
+unit.short.liter-per-kilometer	लीटर/किमी||{0} ली/किमी
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	मीटर|{0}/मी|{0} मी
+unit.short.meter-per-second	मीटर/से॰||{0} मी॰/से॰
+unit.short.microsecond	माइक्रोसेकंड||{0} μs
+unit.short.mile	मील||{0} मील
+unit.short.mile-per-gallon	मील/गैलन||{0} mpg
+unit.short.mile-per-hour	मील/घंटा||{0} मी॰प्र॰घं॰
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	मि॰ ली॰||{0} मि॰ ली॰
+unit.short.millimeter	मि॰मी॰||{0} मि॰मी॰
+unit.short.millisecond	मिलीसेकंड||{0} मि॰से॰
+unit.short.minute	मिनट|{0}/मिनट|{0} मि॰
+unit.short.month	माह|{0}/माह|{0} माह
+unit.short.nanosecond	नैनो से॰||{0} नैनो से॰
+unit.short.ounce	औंस|{0}/औंस|{0} औंस
+unit.short.per	{0}/{1}
+unit.short.percent	प्रतिशत||{0}%
+unit.short.petabyte	पेटाबाइट||{0} PB
+unit.short.pound	पौंड|{0}/पौंड|{0} पौंड
+unit.short.second	सेकंड|{0}/से॰|{0} से॰
+unit.short.stone	14 पौ. का बट्टा||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	सप्ताह|{0}/सप्ताह|{0} सप्ताह
+unit.short.yard	गज़||{0} यार्ड
+unit.short.year	वर्ष|{0}/वर्ष|{0} वर्ष
+zone	GMT{0}|+HH:mm;-HH:mm|{0} समय|{1} ({0})
+zone.meta.Afghanistan	|अफ़गानिस्तान समय||||
+zone.meta.Africa_Central	|मध्य अफ़्रीका समय||||
+zone.meta.Africa_Eastern	|पूर्वी अफ़्रीका समय||||
+zone.meta.Africa_Southern	|दक्षिण अफ़्रीका मानक समय||||
+zone.meta.Africa_Western	|पश्चिम अफ़्रीका समय||||
+zone.meta.Alaska	अलास्का समय|अलास्‍का मानक समय|अलास्‍का डेलाइट समय|||
+zone.meta.Amazon	अमेज़न समय|अमेज़न मानक समय|अमेज़न ग्रीष्मकालीन समय|||
+zone.meta.America_Central	उत्तरी अमेरिकी केंद्रीय समय|उत्तरी अमेरिकी केंद्रीय मानक समय|उत्तरी अमेरिकी केंद्रीय डेलाइट समय|||
+zone.meta.America_Eastern	उत्तरी अमेरिकी पूर्वी समय|उत्तरी अमेरिकी पूर्वी मानक समय|उत्तरी अमेरिकी पूर्वी डेलाइट समय|||
+zone.meta.America_Mountain	उत्तरी अमेरिकी माउंटेन समय|उत्तरी अमेरिकी माउंटेन मानक समय|उत्तरी अमेरिकी माउंटेन डेलाइट समय|||
+zone.meta.America_Pacific	उत्तरी अमेरिकी प्रशांत समय|उत्तरी अमेरिकी प्रशांत मानक समय|उत्तरी अमेरिकी प्रशांत डेलाइट समय|||
+zone.meta.Anadyr	एनाडीयर समय|एनाडीयर मानक समय|एनाडीयर ग्रीष्मकालीन समय|||
+zone.meta.Apia	एपिआ समय|एपिआ मानक समय|एपिआ डेलाइट समय|||
+zone.meta.Arabian	अरब समय|अरब मानक समय|अरब डेलाइट समय|||
+zone.meta.Argentina	अर्जेंटीना समय|अर्जेंटीना मानक समय|अर्जेंटीना ग्रीष्मकालीन समय|||
+zone.meta.Argentina_Western	पश्चिमी अर्जेंटीना समय|पश्चिमी अर्जेंटीना मानक समय|पश्चिमी अर्जेंटीना ग्रीष्मकालीन समय|||
+zone.meta.Armenia	आर्मेनिया समय|आर्मेनिया मानक समय|आर्मेनिया ग्रीष्मकालीन समय|||
+zone.meta.Atlantic	अटलांटिक समय|अटलांटिक मानक समय|अटलांटिक डेलाइट समय|||
+zone.meta.Australia_Central	मध्य ऑस्ट्रेलियाई समय|ऑस्‍ट्रेलियाई केंद्रीय मानक समय|ऑस्‍ट्रेलियाई केंद्रीय डेलाइट समय|||
+zone.meta.Australia_CentralWestern	ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी समय|ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी मानक समय|ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी डेलाइट समय|||
+zone.meta.Australia_Eastern	पूर्वी ऑस्ट्रेलिया समय|ऑस्‍ट्रेलियाई पूर्वी मानक समय|ऑस्‍ट्रेलियाई पूर्वी डेलाइट समय|||
+zone.meta.Australia_Western	पश्चिमी ऑस्ट्रेलिया समय|ऑस्ट्रेलियाई पश्चिमी मानक समय|ऑस्ट्रेलियाई पश्चिमी डेलाइट समय|||
+zone.meta.Azerbaijan	अज़रबैजान समय|अज़रबैजान मानक समय|अज़रबैजान ग्रीष्मकालीन समय|||
+zone.meta.Azores	अज़ोरेस समय|अज़ोरेस मानक समय|अज़ोरेस ग्रीष्मकालीन समय|||
+zone.meta.Bangladesh	बांग्लादेश समय|बांग्लादेश मानक समय|बांग्लादेश ग्रीष्मकालीन समय|||
+zone.meta.Bhutan	|भूटान समय||||
+zone.meta.Bolivia	|बोलीविया समय||||
+zone.meta.Brasilia	ब्राज़ीलिया समय|ब्राज़ीलिया मानक समय|ब्राज़ीलिया ग्रीष्मकालीन समय|||
+zone.meta.Brunei	|ब्रूनेई दारूस्सलम समय||||
+zone.meta.Cape_Verde	केप वर्ड समय|केप वर्ड मानक समय|केप वर्ड ग्रीष्मकालीन समय|||
+zone.meta.Chamorro	|चामोरो मानक समय||||
+zone.meta.Chatham	चैथम समय|चैथम मानक समय|चैथम डेलाइट समय|||
+zone.meta.Chile	चिली समय|चिली मानक समय|चिली ग्रीष्मकालीन समय|||
+zone.meta.China	चीन समय|चीन मानक समय|चीन डेलाइट समय|||
+zone.meta.Christmas	|क्रिसमस द्वीप समय||||
+zone.meta.Cocos	|कोकोस द्वीपसमूह समय||||
+zone.meta.Colombia	कोलंबिया समय|कोलंबिया मानक समय|कोलंबिया ग्रीष्मकालीन समय|||
+zone.meta.Cook	कुक द्वीपसमूह समय|कुक द्वीपसमूह मानक समय|कुक द्वीपसमूह अर्द्ध ग्रीष्मकालीन समय|||
+zone.meta.Cuba	क्यूबा समय|क्यूबा मानक समय|क्यूबा डेलाइट समय|||
+zone.meta.Davis	|डेविस समय||||
+zone.meta.DumontDUrville	|ड्यूमोंट डी अर्विले समय||||
+zone.meta.East_Timor	|पूर्वी तिमोर समय||||
+zone.meta.Easter	ईस्टर द्वीप समय|ईस्टर द्वीप मानक समय|ईस्टर द्वीप ग्रीष्मकालीन समय|||
+zone.meta.Ecuador	|इक्वाडोर समय||||
+zone.meta.Europe_Central	मध्य यूरोपीय समय|मध्य यूरोपीय मानक समय|मध्‍य यूरोपीय ग्रीष्‍मकालीन समय|||
+zone.meta.Europe_Eastern	पूर्वी यूरोपीय समय|पूर्वी यूरोपीय मानक समय|पूर्वी यूरोपीय ग्रीष्मकालीन समय|||
+zone.meta.Europe_Further_Eastern	|अग्र पूर्वी यूरोपीय समय||||
+zone.meta.Europe_Western	पश्चिमी यूरोपीय समय|पश्चिमी यूरोपीय मानक समय|पश्चिमी यूरोपीय ग्रीष्‍मकालीन समय|||
+zone.meta.Falkland	फ़ॉकलैंड द्वीपसमूह समय|फ़ॉकलैंड द्वीपसमूह मानक समय|फ़ॉकलैंड द्वीपसमूह ग्रीष्मकालीन समय|||
+zone.meta.Fiji	फ़िजी समय|फ़िजी मानक समय|फ़िजी ग्रीष्मकालीन समय|||
+zone.meta.French_Guiana	|फ़्रेंच गुयाना समय||||
+zone.meta.French_Southern	|दक्षिणी फ़्रांस और अंटार्कटिक समय||||
+zone.meta.GMT	|ग्रीनविच मीन टाइम||||
+zone.meta.Galapagos	|गैलापेगोस का समय||||
+zone.meta.Gambier	|गैंबियर समय||||
+zone.meta.Georgia	जॉर्जिया समय|जॉर्जिया मानक समय|जॉर्जिया ग्रीष्मकालीन समय|||
+zone.meta.Gilbert_Islands	|गिल्बर्ट द्वीपसमूह समय||||
+zone.meta.Greenland_Eastern	पूर्वी ग्रीनलैंड समय|पूर्वी ग्रीनलैंड मानक समय|पूर्वी ग्रीनलैंड ग्रीष्मकालीन समय|||
+zone.meta.Greenland_Western	पश्चिमी ग्रीनलैंड समय|पश्चिमी ग्रीनलैंड मानक समय|पश्चिमी ग्रीनलैंड ग्रीष्मकालीन समय|||
+zone.meta.Gulf	|खाड़ी मानक समय||||
+zone.meta.Guyana	|गुयाना समय||||
+zone.meta.Hawaii	|हवाई–आल्यूशन मानक समय||||
+zone.meta.Hawaii_Aleutian	हवाई–आल्यूशन समय|हवाई–आल्यूशन मानक समय|हवाई–आल्यूशन डेलाइट समय|||
+zone.meta.Hong_Kong	हाँग काँग समय|हाँग काँग मानक समय|हाँग काँग ग्रीष्मकालीन समय|||
+zone.meta.Hovd	होव्ड समय|होव्ड मानक समय|होव्ड ग्रीष्मकालीन समय|||
+zone.meta.India	|भारतीय मानक समय|||IST|
+zone.meta.Indian_Ocean	|हिंद महासागर समय||||
+zone.meta.Indochina	|इंडोचाइना समय||||
+zone.meta.Indonesia_Central	|मध्य इंडोनेशिया समय||||
+zone.meta.Indonesia_Eastern	|पूर्वी इंडोनेशिया समय||||
+zone.meta.Indonesia_Western	|पश्चिमी इंडोनेशिया समय||||
+zone.meta.Iran	ईरान समय|ईरान मानक समय|ईरान डेलाइट समय|||
+zone.meta.Irkutsk	इर्कुत्स्क समय|इर्कुत्स्क मानक समय|इर्कुत्स्क ग्रीष्मकालीन समय|||
+zone.meta.Israel	इज़राइल समय|इज़राइल मानक समय|इज़राइल डेलाइट समय|||
+zone.meta.Japan	जापान समय|जापान मानक समय|जापान डेलाइट समय|||
+zone.meta.Kamchatka	पेट्रोपेवलास्क-कैमचात्सकी समय|पेट्रोपेवलास्क-कैमचात्सकी मानक समय|पेट्रोपेवलास्क-कैमचात्सकी ग्रीष्मकालीन समय|||
+zone.meta.Kazakhstan	|कज़ाखस्तान समय||||
+zone.meta.Kazakhstan_Eastern	|पूर्व कज़ाखस्तान समय||||
+zone.meta.Kazakhstan_Western	|पश्चिम कज़ाखस्तान समय||||
+zone.meta.Korea	कोरियाई समय|कोरियाई मानक समय|कोरियाई डेलाइट समय|||
+zone.meta.Kosrae	|कोसराए समय||||
+zone.meta.Krasnoyarsk	क्रास्नोयार्स्क समय|क्रास्नोयार्स्क मानक समय|क्रास्नोयार्स्क ग्रीष्मकालीन समय|||
+zone.meta.Kyrgystan	|किर्गिस्‍तान समय||||
+zone.meta.Line_Islands	|लाइन द्वीपसमूह समय||||
+zone.meta.Lord_Howe	लॉर्ड होवे समय|लॉर्ड होवे मानक समय|लॉर्ड होवे डेलाइट समय|||
+zone.meta.Magadan	मागादान समय|मागादान मानक समय|मागादान ग्रीष्मकालीन समय|||
+zone.meta.Malaysia	|मलेशिया समय||||
+zone.meta.Maldives	|मालदीव समय||||
+zone.meta.Marquesas	|मार्केसस समय||||
+zone.meta.Marshall_Islands	|मार्शल द्वीपसमूह समय||||
+zone.meta.Mauritius	मॉरीशस समय|मॉरीशस मानक समय|मॉरीशस ग्रीष्मकालीन समय|||
+zone.meta.Mawson	|माव्सन समय||||
+zone.meta.Mexico_Pacific	मेक्सिकन प्रशांत समय|मेक्सिकन प्रशांत मानक समय|मेक्सिकन प्रशांत डेलाइट समय|||
+zone.meta.Mongolia	उलान बटोर समय|उलान बटोर मानक समय|उलान बटोर ग्रीष्मकालीन समय|||
+zone.meta.Moscow	मॉस्को समय|मॉस्को मानक समय|मॉस्को ग्रीष्मकालीन समय|||
+zone.meta.Myanmar	|म्यांमार समय||||
+zone.meta.Nauru	|नौरू समय||||
+zone.meta.Nepal	|नेपाल समय||||
+zone.meta.New_Caledonia	न्यू कैलेडोनिया समय|न्यू कैलेडोनिया मानक समय|न्यू कैलेडोनिया ग्रीष्मकालीन समय|||
+zone.meta.New_Zealand	न्यूज़ीलैंड समय|न्यूज़ीलैंड मानक समय|न्यूज़ीलैंड डेलाइट समय|||
+zone.meta.Newfoundland	न्यूफ़ाउंडलैंड समय|न्यूफ़ाउंडलैंड मानक समय|न्यूफ़ाउंडलैंड डेलाइट समय|||
+zone.meta.Niue	|नीयू समय||||
+zone.meta.Norfolk	नॉरफ़ॉक द्वीप समय|नॉरफ़ॉक द्वीप मानक समय|नॉरफ़ॉक द्वीप डेलाइट समय|||
+zone.meta.Noronha	फ़र्नांर्डो डे नोरोन्हा समय|फ़र्नांर्डो डे नोरोन्हा मानक समय|फ़र्नांर्डो डे नोरोन्हा ग्रीष्मकालीन समय|||
+zone.meta.Novosibirsk	नोवोसिबिर्स्क समय|नोवोसिबिर्स्क मानक समय|नोवोसिबिर्स्क ग्रीष्मकालीन समय|||
+zone.meta.Omsk	ओम्स्क समय|ओम्स्क मानक समय|ओम्स्क ग्रीष्मकालीन समय|||
+zone.meta.Pakistan	पाकिस्तान समय|पाकिस्तान मानक समय|पाकिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Palau	|पलाउ समय||||
+zone.meta.Papua_New_Guinea	|पापुआ न्यू गिनी समय||||
+zone.meta.Paraguay	पैराग्वे समय|पैराग्वे मानक समय|पैराग्वे ग्रीष्मकालीन समय|||
+zone.meta.Peru	पेरू समय|पेरू मानक समय|पेरू ग्रीष्मकालीन समय|||
+zone.meta.Philippines	फ़िलिपीन समय|फ़िलिपीन मानक समय|फ़िलिपीन ग्रीष्मकालीन समय|||
+zone.meta.Phoenix_Islands	|फ़ीनिक्स द्वीपसमूह समय||||
+zone.meta.Pierre_Miquelon	सेंट पिएरे और मिक्वेलान समय|सेंट पिएरे और मिक्वेलान मानक समय|सेंट पिएरे और मिक्वेलान डेलाइट समय|||
+zone.meta.Pitcairn	|पिटकैर्न समय||||
+zone.meta.Ponape	|पोनापे समय||||
+zone.meta.Pyongyang	|प्योंगयांग समय||||
+zone.meta.Reunion	|रीयूनियन समय||||
+zone.meta.Rothera	|रोथेरा समय||||
+zone.meta.Sakhalin	सखालिन समय|सखालिन मानक समय|सखालिन ग्रीष्मकालीन समय|||
+zone.meta.Samara	समारा समय|समारा मानक समय|समारा ग्रीष्मकालीन समय|||
+zone.meta.Samoa	समोआ समय|समोआ मानक समय|समोआ डेलाइट समय|||
+zone.meta.Seychelles	|सेशेल्स समय||||
+zone.meta.Singapore	|सिंगापुर समय||||
+zone.meta.Solomon	|सोलोमन द्वीपसमूह समय||||
+zone.meta.South_Georgia	|दक्षिणी जॉर्जिया समय||||
+zone.meta.Suriname	|सूरीनाम समय||||
+zone.meta.Syowa	|स्योवा समय||||
+zone.meta.Tahiti	|ताहिती समय||||
+zone.meta.Taipei	ताइपे समय|ताइपे मानक समय|ताइपे डेलाइट समय|||
+zone.meta.Tajikistan	|ताजिकिस्तान समय||||
+zone.meta.Tokelau	|टोकेलाऊ समय||||
+zone.meta.Tonga	टोंगा समय|टोंगा मानक समय|टोंगा ग्रीष्मकालीन समय|||
+zone.meta.Truk	|चुक समय||||
+zone.meta.Turkmenistan	तुर्कमेनिस्तान समय|तुर्कमेनिस्तान मानक समय|तुर्कमेनिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Tuvalu	|तुवालू समय||||
+zone.meta.Uruguay	उरुग्वे समय|उरुग्वे मानक समय|उरुग्वे ग्रीष्मकालीन समय|||
+zone.meta.Uzbekistan	उज़्बेकिस्तान समय|उज़्बेकिस्तान मानक समय|उज़्बेकिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Vanuatu	वनुआतू समय|वनुआतू मानक समय|वनुआतू ग्रीष्मकालीन समय|||
+zone.meta.Venezuela	|वेनेज़ुएला समय||||
+zone.meta.Vladivostok	व्लादिवोस्तोक समय|व्लादिवोस्तोक मानक समय|व्लादिवोस्तोक ग्रीष्मकालीन समय|||
+zone.meta.Volgograd	वोल्गोग्राड समय|वोल्गोग्राड मानक समय|वोल्गोग्राड ग्रीष्मकालीन समय|||
+zone.meta.Vostok	|वोस्तोक समय||||
+zone.meta.Wake	|वेक द्वीप समय||||
+zone.meta.Wallis	|वालिस और फ़्यूचूना समय||||
+zone.meta.Yakutsk	याकुत्स्क समय|याकुत्स्क मानक समय|याकुत्स्क ग्रीष्मकालीन समय|||
+zone.meta.Yekaterinburg	येकातेरिनबर्ग समय|येकातेरिनबर्ग मानक समय|येकातेरिनबर्ग ग्रीष्मकालीन समय|||
+zone.meta.Yukon	|युकॉन समय||||
+zone.name.Africa/Abidjan	अबिदजान||||||
+zone.name.Africa/Accra	एक्रा||||||
+zone.name.Africa/Addis_Ababa	अदीस अबाबा||||||
+zone.name.Africa/Algiers	अल्जीयर्स||||||
+zone.name.Africa/Asmara	अस्मारा||||||
+zone.name.Africa/Bamako	बामाको||||||
+zone.name.Africa/Bangui	बांगुइ||||||
+zone.name.Africa/Banjul	बैंजुल||||||
+zone.name.Africa/Bissau	बिसाऊ||||||
+zone.name.Africa/Blantyre	ब्लांटायर||||||
+zone.name.Africa/Brazzaville	ब्राज़ाविले||||||
+zone.name.Africa/Bujumbura	बुजुंबूरा||||||
+zone.name.Africa/Cairo	कायरो||||||
+zone.name.Africa/Casablanca	कासाब्लांका||||||
+zone.name.Africa/Ceuta	सेउटा||||||
+zone.name.Africa/Conakry	कोनाक्री||||||
+zone.name.Africa/Dakar	डकार||||||
+zone.name.Africa/Dar_es_Salaam	दार अस सलाम||||||
+zone.name.Africa/Djibouti	जिबूती||||||
+zone.name.Africa/Douala	डूआला||||||
+zone.name.Africa/El_Aaiun	अल आइयून||||||
+zone.name.Africa/Freetown	फ़्रीटाउन||||||
+zone.name.Africa/Gaborone	गाबोरोन||||||
+zone.name.Africa/Harare	हरारे||||||
+zone.name.Africa/Johannesburg	जोहांसबर्ग||||||
+zone.name.Africa/Juba	जुबा||||||
+zone.name.Africa/Kampala	कंपाला||||||
+zone.name.Africa/Khartoum	खार्तूम||||||
+zone.name.Africa/Kigali	किगाली||||||
+zone.name.Africa/Kinshasa	किंशासा||||||
+zone.name.Africa/Lagos	लागोस||||||
+zone.name.Africa/Libreville	लिब्रेविले||||||
+zone.name.Africa/Lome	लोम||||||
+zone.name.Africa/Luanda	लुआंडा||||||
+zone.name.Africa/Lubumbashi	लुबुमबाशी||||||
+zone.name.Africa/Lusaka	लुसाका||||||
+zone.name.Africa/Malabo	मलाबो||||||
+zone.name.Africa/Maputo	मापुटो||||||
+zone.name.Africa/Maseru	मासेरू||||||
+zone.name.Africa/Mbabane	एमबाबेन||||||
+zone.name.Africa/Mogadishu	मोगादिशु||||||
+zone.name.Africa/Monrovia	मोनरोविया||||||
+zone.name.Africa/Nairobi	नैरोबी||||||
+zone.name.Africa/Ndjamena	नेद्जामीना||||||
+zone.name.Africa/Niamey	नियामी||||||
+zone.name.Africa/Nouakchott	नौआकशॉट||||||
+zone.name.Africa/Ouagadougou	औगाडोगू||||||
+zone.name.Africa/Porto-Novo	पोर्टो-नोवो||||||
+zone.name.Africa/Sao_Tome	साओ टोम||||||
+zone.name.Africa/Tripoli	त्रिपोली||||||
+zone.name.Africa/Tunis	ट्यूनिस||||||
+zone.name.Africa/Windhoek	विंडहोक||||||
+zone.name.America/Adak	अडक||||||
+zone.name.America/Anchorage	एंकरेज||||||
+zone.name.America/Anguilla	एंग्विला||||||
+zone.name.America/Antigua	एंटीगुआ||||||
+zone.name.America/Araguaina	आराग्वेना||||||
+zone.name.America/Argentina/Buenos_Aires	ब्यूनस आयरस||||||
+zone.name.America/Argentina/Catamarca	काटामार्का||||||
+zone.name.America/Argentina/Cordoba	कोर्डोबा||||||
+zone.name.America/Argentina/Jujuy	जुजोए||||||
+zone.name.America/Argentina/La_Rioja	ला रिओजा||||||
+zone.name.America/Argentina/Mendoza	मेंडोज़ा||||||
+zone.name.America/Argentina/Rio_Gallegos	रियो गालेगोस||||||
+zone.name.America/Argentina/Salta	साल्टा||||||
+zone.name.America/Argentina/San_Juan	सैन ह्वान||||||
+zone.name.America/Argentina/San_Luis	सैन लूई||||||
+zone.name.America/Argentina/Tucuman	टोकूमन||||||
+zone.name.America/Argentina/Ushuaia	उशुआइया||||||
+zone.name.America/Aruba	अरूबा||||||
+zone.name.America/Asuncion	एसनशियॉन||||||
+zone.name.America/Atikokan	अटिकोकान||||||
+zone.name.America/Bahia	बहिया||||||
+zone.name.America/Bahia_Banderas	बेहिया बांडेरास||||||
+zone.name.America/Barbados	बारबाडोस||||||
+zone.name.America/Belem	बेलेम||||||
+zone.name.America/Belize	बेलीज़||||||
+zone.name.America/Blanc-Sablon	ब्लांक-सेबलोन||||||
+zone.name.America/Boa_Vista	बोआ विस्ता||||||
+zone.name.America/Bogota	बोगोटा||||||
+zone.name.America/Boise	बॉइसी||||||
+zone.name.America/Cambridge_Bay	कैम्ब्रिज खाड़ी||||||
+zone.name.America/Campo_Grande	कैंपो ग्रांडे||||||
+zone.name.America/Cancun	कैनकुन||||||
+zone.name.America/Caracas	काराकस||||||
+zone.name.America/Cayenne	कायेन||||||
+zone.name.America/Cayman	कैमेन||||||
+zone.name.America/Chicago	शिकागो||||||
+zone.name.America/Chihuahua	चिहुआहुआ||||||
+zone.name.America/Ciudad_Juarez	स्युदाद ह्वारेज़||||||
+zone.name.America/Costa_Rica	कोस्टा रिका||||||
+zone.name.America/Coyhaique	कॉयहेक||||||
+zone.name.America/Creston	क्रेस्टन||||||
+zone.name.America/Cuiaba	क्यूआबा||||||
+zone.name.America/Curacao	कुराकाओ||||||
+zone.name.America/Danmarkshavn	डेनमार्कशॉन||||||
+zone.name.America/Dawson	डॉसन||||||
+zone.name.America/Dawson_Creek	डॉसन क्रीक||||||
+zone.name.America/Denver	डेनवर||||||
+zone.name.America/Detroit	डेट्रॉयट||||||
+zone.name.America/Dominica	डोमिनिका||||||
+zone.name.America/Edmonton	एडमंटन||||||
+zone.name.America/Eirunepe	ईरुनेपे||||||
+zone.name.America/El_Salvador	अल सल्वाडोर||||||
+zone.name.America/Fort_Nelson	फ़ोर्ट नेल्सन||||||
+zone.name.America/Fortaleza	फ़ोर्टालेज़ा||||||
+zone.name.America/Glace_Bay	ग्लेस खाड़ी||||||
+zone.name.America/Goose_Bay	गूस खाड़ी||||||
+zone.name.America/Grand_Turk	ग्रांड टर्क||||||
+zone.name.America/Grenada	ग्रेनाडा||||||
+zone.name.America/Guadeloupe	ग्वाडेलोप||||||
+zone.name.America/Guatemala	ग्वाटेमाला||||||
+zone.name.America/Guayaquil	ग्वायाकील||||||
+zone.name.America/Guyana	गयाना||||||
+zone.name.America/Halifax	हेलिफ़ैक्स||||||
+zone.name.America/Havana	हवाना||||||
+zone.name.America/Hermosillo	हर्मोसिल्लो||||||
+zone.name.America/Indiana/Indianapolis	इंडियानापोलिस||||||
+zone.name.America/Indiana/Knox	नौक्स, इंडियाना||||||
+zone.name.America/Indiana/Marengo	मारेंगो, इंडियाना||||||
+zone.name.America/Indiana/Petersburg	पीटर्सबर्ग, इंडियाना||||||
+zone.name.America/Indiana/Tell_City	टेल सिटी, इंडियाना||||||
+zone.name.America/Indiana/Vevay	वेवे, इंडियाना||||||
+zone.name.America/Indiana/Vincennes	विंसेनेस, इंडियाना||||||
+zone.name.America/Indiana/Winamac	विनामेक, इंडियाना||||||
+zone.name.America/Inuvik	इनूविक||||||
+zone.name.America/Iqaluit	इकालुईट||||||
+zone.name.America/Jamaica	जमैका||||||
+zone.name.America/Juneau	ज्यूनाउ||||||
+zone.name.America/Kentucky/Louisville	लुइसविले||||||
+zone.name.America/Kentucky/Monticello	मोंटीसेलो, केंटकी||||||
+zone.name.America/Kralendijk	क्रालैंडिजिक||||||
+zone.name.America/La_Paz	ला पाज़||||||
+zone.name.America/Lima	लीमा||||||
+zone.name.America/Los_Angeles	लॉस एंजिल्स||||||
+zone.name.America/Lower_Princes	लोअर प्रिंसेस क्वार्टर||||||
+zone.name.America/Maceio	मेसीओ||||||
+zone.name.America/Managua	मानागुआ||||||
+zone.name.America/Manaus	मनौस||||||
+zone.name.America/Marigot	मैरीगोट||||||
+zone.name.America/Martinique	मार्टिनिक||||||
+zone.name.America/Matamoros	माटामोरोस||||||
+zone.name.America/Mazatlan	माज़ाटलान||||||
+zone.name.America/Menominee	मेनोमिनी||||||
+zone.name.America/Merida	मेरिडा||||||
+zone.name.America/Metlakatla	मेट्लेकाट्ला||||||
+zone.name.America/Mexico_City	मेक्सिको सिटी||||||
+zone.name.America/Miquelon	मिकेलॉन||||||
+zone.name.America/Moncton	मोंकटन||||||
+zone.name.America/Monterrey	मोंटेरेरी||||||
+zone.name.America/Montevideo	मोंटेवीडियो||||||
+zone.name.America/Montserrat	मोंटसेरात||||||
+zone.name.America/Nassau	नासाउ||||||
+zone.name.America/New_York	न्यूयॉर्क||||||
+zone.name.America/Nome	नोम||||||
+zone.name.America/Noronha	नोरोन्हा||||||
+zone.name.America/North_Dakota/Beulah	ब्यूला, उत्तरी डकोटा||||||
+zone.name.America/North_Dakota/Center	मध्य, उत्तरी दाकोता||||||
+zone.name.America/North_Dakota/New_Salem	न्यू सालेम, उत्तरी डकोटा||||||
+zone.name.America/Nuuk	नुक||||||
+zone.name.America/Ojinaga	ओखाजीनागा||||||
+zone.name.America/Panama	पनामा||||||
+zone.name.America/Paramaribo	पारामारिबो||||||
+zone.name.America/Phoenix	फ़ीनिक्स||||||
+zone.name.America/Port-au-Prince	पोर्ट-ऑ-प्रिंस||||||
+zone.name.America/Port_of_Spain	पोर्ट ऑफ़ स्पेन||||||
+zone.name.America/Porto_Velho	पोर्टो वेल्हो||||||
+zone.name.America/Puerto_Rico	पोर्टो रिको||||||
+zone.name.America/Punta_Arenas	पुंटा एरिनास||||||
+zone.name.America/Rankin_Inlet	रेंकिन इनलेट||||||
+zone.name.America/Recife	रेसाइफ़||||||
+zone.name.America/Regina	रेजिना||||||
+zone.name.America/Resolute	रिसोल्यूट||||||
+zone.name.America/Rio_Branco	रियो ब्रांको||||||
+zone.name.America/Santarem	सैंटारेम||||||
+zone.name.America/Santiago	सैंटियागो||||||
+zone.name.America/Santo_Domingo	सेंटो डोमिंगो||||||
+zone.name.America/Sao_Paulo	साओ पाउलो||||||
+zone.name.America/Scoresbysund	इटोकोर्टोरमिट||||||
+zone.name.America/Sitka	सिट्का||||||
+zone.name.America/St_Barthelemy	सेंट बार्थेलेमी||||||
+zone.name.America/St_Johns	सेंट जोंस||||||
+zone.name.America/St_Kitts	सेंट किट्स||||||
+zone.name.America/St_Lucia	सेंट लूसिया||||||
+zone.name.America/St_Thomas	सेंट थॉमस||||||
+zone.name.America/St_Vincent	सेंट विंसेंट||||||
+zone.name.America/Swift_Current	स्विफ़्ट करंट||||||
+zone.name.America/Tegucigalpa	टेगुसिगल्पा||||||
+zone.name.America/Thule	थ्यूले||||||
+zone.name.America/Tijuana	तिजुआना||||||
+zone.name.America/Toronto	टोरंटो||||||
+zone.name.America/Tortola	टोर्टोला||||||
+zone.name.America/Vancouver	वैंकूवर||||||
+zone.name.America/Whitehorse	व्हाइटहोर्स||||||
+zone.name.America/Winnipeg	विनीपेग||||||
+zone.name.America/Yakutat	याकूटाट||||||
+zone.name.Antarctica/Casey	केसी||||||
+zone.name.Antarctica/Davis	डेविस||||||
+zone.name.Antarctica/DumontDUrville	ड्यूमोंट डी अर्विले||||||
+zone.name.Antarctica/Macquarie	मक्वारी||||||
+zone.name.Antarctica/Mawson	मॉसन||||||
+zone.name.Antarctica/McMurdo	मैकमुर्डो||||||
+zone.name.Antarctica/Palmer	पॉमर||||||
+zone.name.Antarctica/Rothera	रोथेरा||||||
+zone.name.Antarctica/Syowa	स्योवा||||||
+zone.name.Antarctica/Troll	ट्रोल||||||
+zone.name.Antarctica/Vostok	वोस्तोक||||||
+zone.name.Arctic/Longyearbyen	लॉन्गईयरबायेन||||||
+zone.name.Asia/Aden	आदेन||||||
+zone.name.Asia/Almaty	अल्माटी||||||
+zone.name.Asia/Amman	अम्मान||||||
+zone.name.Asia/Anadyr	अनाडिर||||||
+zone.name.Asia/Aqtau	अक्ताउ||||||
+zone.name.Asia/Aqtobe	अक्तोब||||||
+zone.name.Asia/Ashgabat	अश्गाबात||||||
+zone.name.Asia/Atyrau	एतराउ||||||
+zone.name.Asia/Baghdad	बगदाद||||||
+zone.name.Asia/Bahrain	बहरीन||||||
+zone.name.Asia/Baku	बाकु||||||
+zone.name.Asia/Bangkok	बैंकॉक||||||
+zone.name.Asia/Barnaul	बर्नोल||||||
+zone.name.Asia/Beirut	बेरुत||||||
+zone.name.Asia/Bishkek	बिश्केक||||||
+zone.name.Asia/Brunei	ब्रूनेई||||||
+zone.name.Asia/Chita	त्शिता||||||
+zone.name.Asia/Colombo	कोलंबो||||||
+zone.name.Asia/Damascus	दमास्कस||||||
+zone.name.Asia/Dhaka	ढाका||||||
+zone.name.Asia/Dili	डिलि||||||
+zone.name.Asia/Dubai	दुबई||||||
+zone.name.Asia/Dushanbe	दुशांबे||||||
+zone.name.Asia/Famagusta	फ़ामागुस्ता||||||
+zone.name.Asia/Gaza	गाज़ा||||||
+zone.name.Asia/Hebron	हेब्रोन||||||
+zone.name.Asia/Ho_Chi_Minh	हो ची मिन्ह सिटी||||||
+zone.name.Asia/Hong_Kong	हाँग काँग||||||
+zone.name.Asia/Hovd	होव्ड||||||
+zone.name.Asia/Irkutsk	इर्कुत्स्क||||||
+zone.name.Asia/Jakarta	जकार्ता||||||
+zone.name.Asia/Jayapura	जयापुरा||||||
+zone.name.Asia/Jerusalem	यरूशलम||||||
+zone.name.Asia/Kabul	काबुल||||||
+zone.name.Asia/Kamchatka	कमचत्का||||||
+zone.name.Asia/Karachi	कराची||||||
+zone.name.Asia/Kathmandu	काठमांडू||||||
+zone.name.Asia/Khandyga	खांडिगा||||||
+zone.name.Asia/Kolkata	कोलकाता||||||
+zone.name.Asia/Krasnoyarsk	क्रास्नोयार्स्क||||||
+zone.name.Asia/Kuala_Lumpur	कुआलालंपुर||||||
+zone.name.Asia/Kuching	कूचिंग||||||
+zone.name.Asia/Kuwait	कुवैत||||||
+zone.name.Asia/Macau	मकाऊ||||||
+zone.name.Asia/Magadan	मागादान||||||
+zone.name.Asia/Makassar	मकस्सर||||||
+zone.name.Asia/Manila	मनीला||||||
+zone.name.Asia/Muscat	मस्कट||||||
+zone.name.Asia/Nicosia	निकोसिया||||||
+zone.name.Asia/Novokuznetsk	नोवोकुज़्नेत्स्क||||||
+zone.name.Asia/Novosibirsk	नोवोसिबिर्स्क||||||
+zone.name.Asia/Omsk	ओम्स्क||||||
+zone.name.Asia/Oral	ओरल||||||
+zone.name.Asia/Phnom_Penh	नॉम पेन्ह||||||
+zone.name.Asia/Pontianak	पोंटीयांक||||||
+zone.name.Asia/Pyongyang	प्योंगयांग||||||
+zone.name.Asia/Qatar	कतर||||||
+zone.name.Asia/Qostanay	कोस्टाने||||||
+zone.name.Asia/Qyzylorda	केज़ेलोर्डा||||||
+zone.name.Asia/Riyadh	रियाद||||||
+zone.name.Asia/Sakhalin	सखालिन||||||
+zone.name.Asia/Samarkand	समरकंद||||||
+zone.name.Asia/Seoul	सिओल||||||
+zone.name.Asia/Shanghai	शंघाई||||||
+zone.name.Asia/Singapore	सिंगापुर||||||
+zone.name.Asia/Srednekolymsk	स्रेद्निकोलिमस्क||||||
+zone.name.Asia/Taipei	ताईपेई||||||
+zone.name.Asia/Tashkent	ताशकंद||||||
+zone.name.Asia/Tbilisi	टबिलिसी||||||
+zone.name.Asia/Tehran	तेहरान||||||
+zone.name.Asia/Thimphu	थिंपू||||||
+zone.name.Asia/Tokyo	टोक्यो||||||
+zone.name.Asia/Tomsk	तोम्स्क||||||
+zone.name.Asia/Ulaanbaatar	उलानबातर||||||
+zone.name.Asia/Urumqi	उरूम्की||||||
+zone.name.Asia/Ust-Nera	यूस्ट–नेरा||||||
+zone.name.Asia/Vientiane	विएनतियान||||||
+zone.name.Asia/Vladivostok	व्लादिवोस्तोक||||||
+zone.name.Asia/Yakutsk	याकूत्स्क||||||
+zone.name.Asia/Yangon	रंगून||||||
+zone.name.Asia/Yekaterinburg	येकातेरिनबर्ग||||||
+zone.name.Asia/Yerevan	येरेवान||||||
+zone.name.Atlantic/Azores	अज़ोरेस||||||
+zone.name.Atlantic/Bermuda	बरमूडा||||||
+zone.name.Atlantic/Canary	कैनेरी||||||
+zone.name.Atlantic/Cape_Verde	केप वर्ड||||||
+zone.name.Atlantic/Faroe	फ़ैरो||||||
+zone.name.Atlantic/Madeira	मडेरा||||||
+zone.name.Atlantic/Reykjavik	रेक्याविक||||||
+zone.name.Atlantic/South_Georgia	दक्षिण जॉर्जिया||||||
+zone.name.Atlantic/St_Helena	सेंट हेलेना||||||
+zone.name.Atlantic/Stanley	स्टैनली||||||
+zone.name.Australia/Adelaide	एडिलेड||||||
+zone.name.Australia/Brisbane	ब्रिस्बन||||||
+zone.name.Australia/Broken_Hill	ब्रोकन हिल||||||
+zone.name.Australia/Darwin	डार्विन||||||
+zone.name.Australia/Eucla	यूक्ला||||||
+zone.name.Australia/Hobart	होबार्ट||||||
+zone.name.Australia/Lindeman	लिंडेमान||||||
+zone.name.Australia/Lord_Howe	लॉर्ड होवे||||||
+zone.name.Australia/Melbourne	मेलबोर्न||||||
+zone.name.Australia/Perth	पर्थ||||||
+zone.name.Australia/Sydney	सिडनी||||||
+zone.name.Europe/Amsterdam	एम्स्टर्डम||||||
+zone.name.Europe/Andorra	अंडोरा||||||
+zone.name.Europe/Astrakhan	आस्ट्राखान||||||
+zone.name.Europe/Athens	एथेंस||||||
+zone.name.Europe/Belgrade	बेलग्रेड||||||
+zone.name.Europe/Berlin	बर्लिन||||||
+zone.name.Europe/Bratislava	ब्रातिस्लावा||||||
+zone.name.Europe/Brussels	ब्रूसेल्स||||||
+zone.name.Europe/Bucharest	बुख़ारेस्ट||||||
+zone.name.Europe/Budapest	बुडापेस्ट||||||
+zone.name.Europe/Busingen	ब्यूसिनजेन||||||
+zone.name.Europe/Chisinau	चिसीनाउ||||||
+zone.name.Europe/Copenhagen	कोपेनहेगन||||||
+zone.name.Europe/Dublin	डबलिन|||आइरिश मानक समय|||
+zone.name.Europe/Gibraltar	जिब्राल्टर||||||
+zone.name.Europe/Guernsey	गर्नसी||||||
+zone.name.Europe/Helsinki	हेलसिंकी||||||
+zone.name.Europe/Isle_of_Man	आइल ऑफ़ मैन||||||
+zone.name.Europe/Istanbul	इस्तांबुल||||||
+zone.name.Europe/Jersey	जर्सी||||||
+zone.name.Europe/Kaliningrad	कालीनिनग्राड||||||
+zone.name.Europe/Kirov	किरोव||||||
+zone.name.Europe/Kyiv	कीव||||||
+zone.name.Europe/Lisbon	लिस्बन||||||
+zone.name.Europe/Ljubljana	ल्यूबेलजाना||||||
+zone.name.Europe/London	लंदन|||ब्रिटिश ग्रीष्मकालीन समय|||
+zone.name.Europe/Luxembourg	लक्ज़मबर्ग||||||
+zone.name.Europe/Madrid	मैड्रिड||||||
+zone.name.Europe/Malta	माल्टा||||||
+zone.name.Europe/Mariehamn	मारियाहैम||||||
+zone.name.Europe/Minsk	मिंस्क||||||
+zone.name.Europe/Monaco	मोनाको||||||
+zone.name.Europe/Moscow	मॉस्को||||||
+zone.name.Europe/Oslo	ओस्लो||||||
+zone.name.Europe/Paris	पेरिस||||||
+zone.name.Europe/Podgorica	पोड्गोरिका||||||
+zone.name.Europe/Prague	प्राग||||||
+zone.name.Europe/Riga	रीगा||||||
+zone.name.Europe/Rome	रोम||||||
+zone.name.Europe/Samara	समारा||||||
+zone.name.Europe/San_Marino	सैन मारीनो||||||
+zone.name.Europe/Sarajevo	साराजेवो||||||
+zone.name.Europe/Saratov	सारातोव||||||
+zone.name.Europe/Simferopol	सिम्फ़ेरोपोल||||||
+zone.name.Europe/Skopje	स्कोप्जे||||||
+zone.name.Europe/Sofia	सोफ़िया||||||
+zone.name.Europe/Stockholm	स्टॉकहोम||||||
+zone.name.Europe/Tallinn	तेलिन||||||
+zone.name.Europe/Tirane	टाइरेन||||||
+zone.name.Europe/Ulyanovsk	उल्यानोव्स्क||||||
+zone.name.Europe/Vaduz	वादुज़||||||
+zone.name.Europe/Vatican	वेटिकन||||||
+zone.name.Europe/Vienna	विएना||||||
+zone.name.Europe/Vilnius	विल्नियस||||||
+zone.name.Europe/Volgograd	वोल्गोग्राड||||||
+zone.name.Europe/Warsaw	वॉरसॉ||||||
+zone.name.Europe/Zagreb	ज़ाग्रेब||||||
+zone.name.Europe/Zurich	ज़्यूरिख़||||||
+zone.name.Indian/Antananarivo	एंटानानरीवो||||||
+zone.name.Indian/Chagos	शागोस||||||
+zone.name.Indian/Christmas	क्रिसमस||||||
+zone.name.Indian/Cocos	कोकोस||||||
+zone.name.Indian/Comoro	कोमोरो||||||
+zone.name.Indian/Kerguelen	करगुलेन||||||
+zone.name.Indian/Mahe	माहे||||||
+zone.name.Indian/Maldives	मालदीव||||||
+zone.name.Indian/Mauritius	मॉरीशस||||||
+zone.name.Indian/Mayotte	मायोत्ते||||||
+zone.name.Indian/Reunion	रीयूनियन||||||
+zone.name.Pacific/Apia	एपिया||||||
+zone.name.Pacific/Auckland	ऑकलैंड||||||
+zone.name.Pacific/Bougainville	बोगनविले||||||
+zone.name.Pacific/Chatham	चैथम||||||
+zone.name.Pacific/Chuuk	चक||||||
+zone.name.Pacific/Easter	ईस्टर||||||
+zone.name.Pacific/Efate	एफ़ेट||||||
+zone.name.Pacific/Fakaofo	फ़ाकाओफ़ो||||||
+zone.name.Pacific/Fiji	फ़िजी||||||
+zone.name.Pacific/Funafuti	फ़्यूनाफ़ुटी||||||
+zone.name.Pacific/Galapagos	गेलापागोस||||||
+zone.name.Pacific/Gambier	गैंबियर||||||
+zone.name.Pacific/Guadalcanal	ग्वाडलकनाल||||||
+zone.name.Pacific/Guam	गुआम||||||
+zone.name.Pacific/Honolulu	होनोलुलु||||||
+zone.name.Pacific/Kanton	कैंटन||||||
+zone.name.Pacific/Kiritimati	किरीतिमाति||||||
+zone.name.Pacific/Kosrae	कोसराए||||||
+zone.name.Pacific/Kwajalein	क्वाज़ालीन||||||
+zone.name.Pacific/Majuro	माजुरो||||||
+zone.name.Pacific/Marquesas	मार्केसस||||||
+zone.name.Pacific/Midway	मिडवे||||||
+zone.name.Pacific/Nauru	नौरु||||||
+zone.name.Pacific/Niue	नीयू||||||
+zone.name.Pacific/Norfolk	नॉरफ़ॉक||||||
+zone.name.Pacific/Noumea	नौमिया||||||
+zone.name.Pacific/Pago_Pago	पागो पागो||||||
+zone.name.Pacific/Palau	पलाऊ||||||
+zone.name.Pacific/Pitcairn	पिटकैर्न||||||
+zone.name.Pacific/Pohnpei	पोनपेई||||||
+zone.name.Pacific/Port_Moresby	पोर्ट मोरेस्बी||||||
+zone.name.Pacific/Rarotonga	रारोटोंगा||||||
+zone.name.Pacific/Saipan	सायपान||||||
+zone.name.Pacific/Tahiti	ताहिती||||||
+zone.name.Pacific/Tarawa	टारावा||||||
+zone.name.Pacific/Tongatapu	टोंगाटापू||||||
+zone.name.Pacific/Wake	वेक||||||
+zone.name.Pacific/Wallis	वालिस||||||
+zone.name.UTC	||समन्वित वैश्विक समय|||UTC|

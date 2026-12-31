@@ -1,0 +1,693 @@
+=gv
+compact.currency.latn.03	¤ 0K
+compact.currency.latn.04	¤ 00K
+compact.currency.latn.05	¤ 000K
+compact.currency.latn.06	¤ 0M
+compact.currency.latn.07	¤ 00M
+compact.currency.latn.08	¤ 000M
+compact.currency.latn.09	¤ 0G
+compact.currency.latn.10	¤ 00G
+compact.currency.latn.11	¤ 000G
+compact.currency.latn.12	¤ 0T
+compact.currency.latn.13	¤ 00T
+compact.currency.latn.14	¤ 000T
+compact.long.latn.03	0K
+compact.long.latn.04	00K
+compact.long.latn.05	000K
+compact.long.latn.06	0M
+compact.long.latn.07	00M
+compact.long.latn.08	000M
+compact.long.latn.09	0G
+compact.long.latn.10	00G
+compact.long.latn.11	000G
+compact.long.latn.12	0T
+compact.long.latn.13	00T
+compact.long.latn.14	000T
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0G
+compact.short.latn.10	00G
+compact.short.latn.11	000G
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+currency-name.latn	{0} {1}
+currency.AFN	AFN||؋
+currency.AMD	AMD||֏
+currency.AOA	AOA||Kz
+currency.ARS	ARS||$
+currency.AUD	AUD|A$|$
+currency.AZN	AZN||₼
+currency.BAM	BAM||KM
+currency.BBD	BBD||$
+currency.BDT	BDT||৳
+currency.BMD	BMD||$
+currency.BND	BND||$
+currency.BOB	BOB||Bs
+currency.BRL	BRL|R$|
+currency.BSD	BSD||$
+currency.BWP	BWP||P
+currency.BZD	BZD||$
+currency.CAD	CAD|CA$|$
+currency.CLP	CLP||$
+currency.CNY	CNY|CN¥|¥
+currency.COP	COP||$
+currency.CRC	CRC||₡
+currency.CUP	CUP||$
+currency.CZK	CZK||Kč
+currency.DKK	DKK||kr
+currency.DOP	DOP||$
+currency.EGP	EGP||E£
+currency.EUR	EUR|€|
+currency.FJD	FJD||$
+currency.FKP	FKP||£
+currency.GBP	GBP|£|
+currency.GEL	GEL||₾
+currency.GHS	GHS||GH₵
+currency.GIP	GIP||£
+currency.GNF	GNF||FG
+currency.GTQ	GTQ||Q
+currency.GYD	GYD||$
+currency.HKD	HKD|HK$|$
+currency.HNL	HNL||L
+currency.HUF	HUF||Ft
+currency.IDR	IDR||Rp
+currency.ILS	ILS|₪|
+currency.INR	INR|₹|
+currency.ISK	ISK||kr
+currency.JMD	JMD||$
+currency.JPY	JPY|JP¥|¥
+currency.KGS	KGS||⃀
+currency.KHR	KHR||៛
+currency.KMF	KMF||CF
+currency.KPW	KPW||₩
+currency.KRW	KRW|₩|
+currency.KYD	KYD||$
+currency.KZT	KZT||₸
+currency.LAK	LAK||₭
+currency.LBP	LBP||L£
+currency.LKR	LKR||Rs
+currency.LRD	LRD||$
+currency.MGA	MGA||Ar
+currency.MMK	MMK||K
+currency.MNT	MNT||₮
+currency.MUR	MUR||Rs
+currency.MXN	MXN|MX$|$
+currency.MYR	MYR||RM
+currency.NAD	NAD||$
+currency.NGN	NGN||₦
+currency.NIO	NIO||C$
+currency.NOK	NOK||kr
+currency.NPR	NPR||Rs
+currency.NZD	NZD|NZ$|$
+currency.PHP	PHP|₱|
+currency.PKR	PKR||Rs
+currency.PLN	PLN||zł
+currency.PYG	PYG||₲
+currency.RON	RON||lei
+currency.RUB	RUB||₽
+currency.RWF	RWF||RF
+currency.SAR	SAR||
+currency.SBD	SBD||$
+currency.SEK	SEK||kr
+currency.SGD	SGD||$
+currency.SHP	SHP||£
+currency.SRD	SRD||$
+currency.SSP	SSP||£
+currency.STN	STN||Db
+currency.SYP	SYP||£
+currency.THB	THB||฿
+currency.TOP	TOP||T$
+currency.TRY	TRY||₺
+currency.TTD	TTD||$
+currency.TWD	TWD|NT$|$
+currency.UAH	UAH||₴
+currency.USD	USD|US$|$
+currency.UYU	UYU||$
+currency.VND	VND|₫|
+currency.XAF	XAF|FCFA|
+currency.XCD	XCD|EC$|$
+currency.XCG	XCG|Cg.|
+currency.XOF	XOF|F CFA|
+currency.XPF	XPF|CFPF|
+currency.XXX	XXX|¤|
+currency.ZAR	ZAR||R
+currency.ZMW	ZMW||ZK
+date.buddhist.era.a	BE
+date.buddhist.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.buddhist.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	G y-MM
+date.generic.format.yyyyMEd	G y-MM-dd, E
+date.generic.format.yyyyMMM	G y MMM
+date.generic.format.yyyyMMMEd	G y MMM d, E
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	G y MMM d
+date.generic.format.yyyyMd	G y-MM-dd
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=G y-MM – y-MM|y=G y-MM – y-MM
+date.generic.range.yMEd	d=G y-MM-dd, E – y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.generic.range.yMMM	M=G y MMM–MMM|y=G y MMM – y MMM
+date.generic.range.yMMMEd	d=G y MMM d, E – MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.generic.range.yMMMM	M=G y MMMM–MMMM|y=G y MMMM – y MMMM
+date.generic.range.yMMMd	d=G y MMM d–d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.generic.range.yMd	d=G y-MM-dd – y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.generic.styles	G y MMMM d, EEEE|G y MMMM d|G y MMM d|G y-MM-dd
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Jed|Jel|Jem|Jerc|Jerd|Jeh|Jes
+date.gregorian.day.fn	S|M|T|W|T|F|S
+date.gregorian.day.fw	Jedoonee|Jelhein|Jemayrt|Jercean|Jerdein|Jeheiney|Jesarn
+date.gregorian.era.a	RC|AD
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d, E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	G y MMM
+date.gregorian.format.GyMMMEd	G y MMM d, E
+date.gregorian.format.GyMMMd	G y MMM d
+date.gregorian.format.GyMd	G y-MM-dd
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	MM-dd, E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	MMM d, E
+date.gregorian.format.MMMMd	MMMM d
+date.gregorian.format.MMMd	MMM d
+date.gregorian.format.Md	MM-dd
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	y-MM-dd, E
+date.gregorian.format.yMMM	y MMM
+date.gregorian.format.yMMMEd	y MMM d, E
+date.gregorian.format.yMMMM	y MMMM
+date.gregorian.format.yMMMd	y MMM d
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.gregorian.period.fa	am=a.m.|pm=p.m.
+date.gregorian.period.fn	am=a.m.|pm=p.m.
+date.gregorian.period.fw	am=a.m.|pm=p.m.
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=MM–MM
+date.gregorian.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.gregorian.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.gregorian.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.gregorian.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.yMMM	M=y MMM–MMM|y=y MMM – y MMM
+date.gregorian.range.yMMMEd	d=y MMM d, E – MMM d, E|M=y MMM d, E – MMM d, E|y=y MMM d, E – y MMM d, E
+date.gregorian.range.yMMMM	M=y MMMM–MMMM|y=y MMMM – y MMMM
+date.gregorian.range.yMMMd	d=y MMM d–d|M=y MMM d – MMM d|y=y MMM d – y MMM d
+date.gregorian.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.gregorian.styles	y MMMM d, EEEE|y MMMM d|y MMM d|y-MM-dd
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.japanese.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.roc.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+grouping	1
+list.conjunction.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.language.gv	Gaelg
+name.long.field.day	Day
+name.long.field.dayPeriod	Dayperiod
+name.long.field.era	Era
+name.long.field.hour	Hour
+name.long.field.minute	Minute
+name.long.field.month	Month
+name.long.field.quarter	Quarter
+name.long.field.second	Second
+name.long.field.timeZoneName	Zone
+name.long.field.weekOfYear	Week
+name.long.field.weekday	Day of the Week
+name.long.field.year	Year
+name.narrow.field.day	Day
+name.narrow.field.dayPeriod	Dayperiod
+name.narrow.field.era	Era
+name.narrow.field.hour	Hour
+name.narrow.field.minute	Minute
+name.narrow.field.month	Month
+name.narrow.field.quarter	Quarter
+name.narrow.field.second	Second
+name.narrow.field.timeZoneName	Zone
+name.narrow.field.weekOfYear	Week
+name.narrow.field.weekday	Day of the Week
+name.narrow.field.year	Year
+name.pattern	{0} ({1})|{0}, {1}
+name.region.GB	Rywvaneth Unys
+name.region.IM	Ellan Vannin
+name.short.field.day	Day
+name.short.field.dayPeriod	Dayperiod
+name.short.field.era	Era
+name.short.field.hour	Hour
+name.short.field.minute	Minute
+name.short.field.month	Month
+name.short.field.quarter	Quarter
+name.short.field.second	Second
+name.short.field.timeZoneName	Zone
+name.short.field.weekOfYear	Week
+name.short.field.weekday	Day of the Week
+name.short.field.year	Year
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}–{1}
+relative.long.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.long.day.future	+{0} d
+relative.long.day.past	-{0} d
+relative.long.hour.auto	0=this hour
+relative.long.hour.future	+{0} h
+relative.long.hour.past	-{0} h
+relative.long.minute.auto	0=this minute
+relative.long.minute.future	+{0} min
+relative.long.minute.past	-{0} min
+relative.long.month.auto	-1=last month|0=this month|1=next month
+relative.long.month.future	+{0} m
+relative.long.month.past	-{0} m
+relative.long.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.long.quarter.future	+{0} Q
+relative.long.quarter.past	-{0} Q
+relative.long.second.auto	0=now
+relative.long.second.future	+{0} s
+relative.long.second.past	-{0} s
+relative.long.week.auto	-1=last week|0=this week|1=next week
+relative.long.week.future	+{0} w
+relative.long.week.past	-{0} w
+relative.long.year.auto	-1=last year|0=this year|1=next year
+relative.long.year.future	+{0} y
+relative.long.year.past	-{0} y
+relative.narrow.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.narrow.day.future	+{0} d
+relative.narrow.day.past	-{0} d
+relative.narrow.hour.auto	0=this hour
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.auto	0=this minute
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	-{0} min
+relative.narrow.month.auto	-1=last month|0=this month|1=next month
+relative.narrow.month.future	+{0} m
+relative.narrow.month.past	-{0} m
+relative.narrow.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.narrow.quarter.future	+{0} Q
+relative.narrow.quarter.past	-{0} Q
+relative.narrow.second.auto	0=now
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=last week|0=this week|1=next week
+relative.narrow.week.future	+{0} w
+relative.narrow.week.past	-{0} w
+relative.narrow.year.auto	-1=last year|0=this year|1=next year
+relative.narrow.year.future	+{0} y
+relative.narrow.year.past	-{0} y
+relative.short.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.short.day.future	+{0} d
+relative.short.day.past	-{0} d
+relative.short.hour.auto	0=this hour
+relative.short.hour.future	+{0} h
+relative.short.hour.past	-{0} h
+relative.short.minute.auto	0=this minute
+relative.short.minute.future	+{0} min
+relative.short.minute.past	-{0} min
+relative.short.month.auto	-1=last month|0=this month|1=next month
+relative.short.month.future	+{0} m
+relative.short.month.past	-{0} m
+relative.short.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.short.quarter.future	+{0} Q
+relative.short.quarter.past	-{0} Q
+relative.short.second.auto	0=now
+relative.short.second.future	+{0} s
+relative.short.second.past	-{0} s
+relative.short.week.auto	-1=last week|0=this week|1=next week
+relative.short.week.future	+{0} w
+relative.short.week.past	-{0} w
+relative.short.year.auto	-1=last year|0=this year|1=next year
+relative.short.year.future	+{0} y
+relative.short.year.past	-{0} y
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acre||{0} ac
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	°C||{0}°C
+unit.long.centimeter	cm|{0}/cm|{0} cm
+unit.long.day	day|{0}/d|{0} d
+unit.long.degree	deg||{0}°
+unit.long.fahrenheit	°F||{0}°F
+unit.long.fluid-ounce	US fl oz||{0} fl oz US
+unit.long.foot	ft|{0}/ft|{0} ft
+unit.long.gallon	US gal|{0}/gal US|{0} gal US
+unit.long.gigabit	Gb||{0} Gb
+unit.long.gigabyte	GB||{0} GB
+unit.long.gram	gram|{0}/g|{0} g
+unit.long.hectare	hectare||{0} ha
+unit.long.hour	hr|{0}/h|{0} h
+unit.long.inch	in|{0}/in|{0} in
+unit.long.kilobit	kb||{0} kb
+unit.long.kilobyte	kB||{0} kB
+unit.long.kilogram	kg|{0}/kg|{0} kg
+unit.long.kilometer	km|{0}/km|{0} km
+unit.long.kilometer-per-hour	km/h||{0} km/h
+unit.long.liter	liter|{0}/l|{0} l
+unit.long.liter-per-kilometer	L/km||{0} L/km
+unit.long.megabit	Mb||{0} Mb
+unit.long.megabyte	MB||{0} MB
+unit.long.meter	meter|{0}/m|{0} m
+unit.long.meter-per-second	m/s||{0} m/s
+unit.long.microsecond	μs||{0} μs
+unit.long.mile	mi||{0} mi
+unit.long.mile-per-gallon	mpg US||{0} mpg US
+unit.long.mile-per-hour	mi/h||{0} mi/h
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	mL||{0} mL
+unit.long.millimeter	mm||{0} mm
+unit.long.millisecond	ms||{0} ms
+unit.long.minute	min|{0}/min|{0} min
+unit.long.month	mon|{0}/m|{0} m
+unit.long.nanosecond	ns||{0} ns
+unit.long.ounce	oz|{0}/oz|{0} oz
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	PB||{0} PB
+unit.long.pound	lb|{0}/lb|{0} lb
+unit.long.second	sec|{0}/s|{0} s
+unit.long.stone	st||{0} st
+unit.long.terabit	Tb||{0} Tb
+unit.long.terabyte	TB||{0} TB
+unit.long.week	wk|{0}/w|{0} w
+unit.long.yard	yd||{0} yd
+unit.long.year	yr|{0}/y|{0} y
+unit.narrow.acre	acre||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	day|{0}/d|{0} d
+unit.narrow.degree	deg||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	US fl oz||{0} fl oz US
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	US gal|{0}/gal US|{0} gal US
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hectare||{0} ha
+unit.narrow.hour	hr|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg US||{0} mpg US
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} min
+unit.narrow.month	mon|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sec|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	wk|{0}/w|{0} w
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	yr|{0}/y|{0} y
+unit.short.acre	acre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	day|{0}/d|{0} d
+unit.short.degree	deg||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	US fl oz||{0} fl oz US
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	US gal|{0}/gal US|{0} gal US
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hectare||{0} ha
+unit.short.hour	hr|{0}/h|{0} h
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg US||{0} mpg US
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mon|{0}/m|{0} m
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sec|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	wk|{0}/w|{0} w
+unit.short.yard	yd||{0} yd
+unit.short.year	yr|{0}/y|{0} y
+zone	GMT{0}|+HH:mm;-HH:mm|{0}|{1} ({0})
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	|||||UTC|

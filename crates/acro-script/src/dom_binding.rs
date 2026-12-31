@@ -13,13 +13,22 @@ use acro_dom::{
     MAX_TEXT_NODE_DATA_BYTES, Node, NodeKind, RadioActivation, TextInputSelectionDirection,
 };
 use acro_foundation::NodeId;
-use rquickjs::{
-    Array, Context, Ctx, Exception, Function, Object, Persistent, Result as JsResult,
-    String as JsString, Value, object::Property,
+
+use crate::engine::{
+    self, Array, Context, Ctx, Exception, Function, Object, Persistent, Property,
+    Result as JsResult, String as JsString, Value,
 };
 
 const BRIDGE_GLOBAL: &str = "__acrolium_dom_bridge";
 static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
+
+/// The ids of runtimes and documents are numbers in script, which are exact up to this one.
+const LAST_SCRIPT_ID: u64 = (1 << 53) - 1;
+
+/// The id after `id`, or `None` if script cannot tell it from others.
+fn next_script_id(id: u64) -> Option<u64> {
+    (id < LAST_SCRIPT_ID).then_some(id + 1)
+}
 pub const MAX_EVENT_LISTENERS_PER_DOCUMENT: usize = 64;
 pub const MAX_CLICK_LISTENERS: usize = MAX_EVENT_LISTENERS_PER_DOCUMENT;
 /// Maximum selection-change events retained before the page task runner drains them.
@@ -96,10 +105,10 @@ impl NthChildFormula {
 
 #[derive(Clone, Copy)]
 struct QuerySelectorFormulaPools<'a> {
-    nth_child: &'a [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_child: &'a [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_of_type: &'a [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_of_type: &'a [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
+    nth_child: &'a [NthChildFormula],
+    nth_last_child: &'a [NthChildFormula],
+    nth_of_type: &'a [NthChildFormula],
+    nth_last_of_type: &'a [NthChildFormula],
 }
 
 #[derive(Clone, Copy)]
@@ -112,12 +121,11 @@ struct QuerySelectorMatchCandidate<'a> {
 
 #[derive(Clone, Copy)]
 struct QuerySelectorMatchTerms<'query, 'source> {
-    ids: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    classes: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    attributes: &'query [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    language_tags: &'query [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    negated_selectors:
-        &'query [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
+    ids: &'query [&'source str],
+    classes: &'query [&'source str],
+    attributes: &'query [AttributeQueryTerm<'source>],
+    language_tags: &'query [&'source str],
+    negated_selectors: &'query [QuerySelectorNegation<'source>],
     focus_target: Option<NodeId>,
     focus_visible_target: Option<NodeId>,
     target_target: Option<NodeId>,
@@ -478,28 +486,37 @@ struct QuerySelectorBranch {
     has_position_pseudo_class: bool,
 }
 
-struct QuerySelectorTermPool<'storage, 'source> {
-    ids: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    id_term_count: &'storage mut usize,
-    classes: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    class_term_count: &'storage mut usize,
-    attributes: &'storage mut [Option<AttributeQueryTerm<'source>>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    attribute_term_count: &'storage mut usize,
-    nth_child_formulas: &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_child_formula_count: &'storage mut usize,
-    nth_last_child_formulas: &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_child_formula_count: &'storage mut usize,
-    nth_of_type_formulas: &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_of_type_formula_count: &'storage mut usize,
-    nth_last_of_type_formulas:
-        &'storage mut [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_of_type_formula_count: &'storage mut usize,
-    language_tags: &'storage mut [Option<&'source str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    language_tag_count: &'storage mut usize,
-    negated_selectors:
-        &'storage mut [Option<QuerySelectorNegation<'source>>; MAX_QUERY_SELECTOR_NEGATIONS],
-    negated_selector_count: &'storage mut usize,
-    total_terms: &'storage mut usize,
+/// The terms of a selector list. Each list is made when the first term of its kind is read, because
+/// most selectors have one or two terms.
+#[derive(Default)]
+struct QuerySelectorTermPool<'source> {
+    ids: Vec<&'source str>,
+    classes: Vec<&'source str>,
+    attributes: Vec<AttributeQueryTerm<'source>>,
+    nth_child_formulas: Vec<NthChildFormula>,
+    nth_last_child_formulas: Vec<NthChildFormula>,
+    nth_of_type_formulas: Vec<NthChildFormula>,
+    nth_last_of_type_formulas: Vec<NthChildFormula>,
+    language_tags: Vec<&'source str>,
+    negated_selectors: Vec<QuerySelectorNegation<'source>>,
+    total_terms: usize,
+}
+
+/// Adds a term, or gives `None` if there are `limit` of them.
+fn push_query_selector_term<T>(terms: &mut Vec<T>, limit: usize, term: T) -> Option<()> {
+    if terms.len() >= limit {
+        return None;
+    }
+    terms.push(term);
+    Some(())
+}
+
+/// Removes the term at `index`, which has to be the last one.
+fn take_last_query_selector_term<T>(terms: &mut Vec<T>, index: usize) -> Option<T> {
+    if index.checked_add(1)? != terms.len() {
+        return None;
+    }
+    terms.pop()
 }
 
 #[derive(Clone, Copy)]
@@ -571,7 +588,7 @@ impl QuerySelectorTypePositions {
             .iter()
             .flatten()
         {
-            let requirements = compound.subject_requirements(&selector.negated_selectors);
+            let requirements = compound.subject_requirements(&selector.terms.negated_selectors);
             if !requirements.nth_of_type
                 && !requirements.nth_last_of_type
                 && requirements.pseudo_class_flags
@@ -996,7 +1013,7 @@ impl AttributeQueryTerm<'_> {
 impl<'a> SimpleQuerySelector<'a> {
     fn parse(
         source: &'a str,
-        terms: &mut QuerySelectorTermPool<'_, 'a>,
+        terms: &mut QuerySelectorTermPool<'a>,
         allow_negation: bool,
     ) -> Option<Self> {
         let source = source
@@ -1010,27 +1027,27 @@ impl<'a> SimpleQuerySelector<'a> {
             tag_name: None,
             universal: false,
             term_count: 0,
-            id_start: *terms.id_term_count,
+            id_start: terms.ids.len(),
             id_count: 0,
             id_category_count: 0,
-            class_start: *terms.class_term_count,
+            class_start: terms.classes.len(),
             class_count: 0,
             class_category_count: 0,
-            attribute_start: *terms.attribute_term_count,
+            attribute_start: terms.attributes.len(),
             attribute_count: 0,
             attribute_category_count: 0,
             pseudo_class_flags: 0,
-            nth_child_start: *terms.nth_child_formula_count,
+            nth_child_start: terms.nth_child_formulas.len(),
             nth_child_count: 0,
-            nth_last_child_start: *terms.nth_last_child_formula_count,
+            nth_last_child_start: terms.nth_last_child_formulas.len(),
             nth_last_child_count: 0,
-            nth_of_type_start: *terms.nth_of_type_formula_count,
+            nth_of_type_start: terms.nth_of_type_formulas.len(),
             nth_of_type_count: 0,
-            nth_last_of_type_start: *terms.nth_last_of_type_formula_count,
+            nth_last_of_type_start: terms.nth_last_of_type_formulas.len(),
             nth_last_of_type_count: 0,
-            language_tag_start: *terms.language_tag_count,
+            language_tag_start: terms.language_tags.len(),
             language_tag_count: 0,
-            negated_selector_start: *terms.negated_selector_count,
+            negated_selector_start: terms.negated_selectors.len(),
             negated_selector_count: 0,
         };
         let mut cursor = 0;
@@ -1055,17 +1072,22 @@ impl<'a> SimpleQuerySelector<'a> {
                         if selector.id_category_count == MAX_QUERY_SELECTOR_TERMS {
                             return None;
                         }
-                        *terms.ids.get_mut(*terms.id_term_count)? = Some(&source[start..end]);
-                        *terms.id_term_count = (*terms.id_term_count).checked_add(1)?;
+                        push_query_selector_term(
+                            &mut terms.ids,
+                            MAX_QUERY_SELECTOR_LIST_TERMS,
+                            &source[start..end],
+                        )?;
                         selector.id_count += 1;
                         selector.id_category_count += 1;
                     } else {
                         if selector.class_category_count == MAX_QUERY_SELECTOR_TERMS {
                             return None;
                         }
-                        *terms.classes.get_mut(*terms.class_term_count)? =
-                            Some(&source[start..end]);
-                        *terms.class_term_count = (*terms.class_term_count).checked_add(1)?;
+                        push_query_selector_term(
+                            &mut terms.classes,
+                            MAX_QUERY_SELECTOR_LIST_TERMS,
+                            &source[start..end],
+                        )?;
                         selector.class_count += 1;
                         selector.class_category_count += 1;
                     }
@@ -1077,8 +1099,11 @@ impl<'a> SimpleQuerySelector<'a> {
                     if selector.attribute_category_count == MAX_QUERY_SELECTOR_TERMS {
                         return None;
                     }
-                    *terms.attributes.get_mut(*terms.attribute_term_count)? = Some(term);
-                    *terms.attribute_term_count = (*terms.attribute_term_count).checked_add(1)?;
+                    push_query_selector_term(
+                        &mut terms.attributes,
+                        MAX_QUERY_SELECTOR_LIST_TERMS,
+                        term,
+                    )?;
                     selector.attribute_count += 1;
                     selector.attribute_category_count += 1;
                     selector.term_count += 1;
@@ -1115,11 +1140,11 @@ impl<'a> SimpleQuerySelector<'a> {
                         {
                             return None;
                         }
-                        *terms
-                            .negated_selectors
-                            .get_mut(*terms.negated_selector_count)? = Some(argument_term);
-                        *terms.negated_selector_count =
-                            terms.negated_selector_count.checked_add(1)?;
+                        push_query_selector_term(
+                            &mut terms.negated_selectors,
+                            MAX_QUERY_SELECTOR_NEGATIONS,
+                            argument_term,
+                        )?;
                         selector.negated_selector_count =
                             selector.negated_selector_count.checked_add(1)?;
                         selector.id_category_count = id_category_count;
@@ -1148,8 +1173,11 @@ impl<'a> SimpleQuerySelector<'a> {
                         if consume_query_selector_css21_identifier(argument)? != argument.len() {
                             return None;
                         }
-                        *terms.language_tags.get_mut(*terms.language_tag_count)? = Some(argument);
-                        *terms.language_tag_count = terms.language_tag_count.checked_add(1)?;
+                        push_query_selector_term(
+                            &mut terms.language_tags,
+                            MAX_QUERY_SELECTOR_LIST_TERMS,
+                            argument,
+                        )?;
                         selector.language_tag_count = selector.language_tag_count.checked_add(1)?;
                         selector.term_count += 1;
                         cursor = close.checked_add(1)?;
@@ -1164,34 +1192,34 @@ impl<'a> SimpleQuerySelector<'a> {
                         let close = argument_start.checked_add(close_offset)?;
                         let formula = parse_nth_child_formula(&source[argument_start..close])?;
                         if nth_last_child {
-                            *terms
-                                .nth_last_child_formulas
-                                .get_mut(*terms.nth_last_child_formula_count)? = Some(formula);
-                            *terms.nth_last_child_formula_count =
-                                terms.nth_last_child_formula_count.checked_add(1)?;
+                            push_query_selector_term(
+                                &mut terms.nth_last_child_formulas,
+                                MAX_QUERY_SELECTOR_LIST_TERMS,
+                                formula,
+                            )?;
                             selector.nth_last_child_count =
                                 selector.nth_last_child_count.checked_add(1)?;
                         } else if nth_child {
-                            *terms
-                                .nth_child_formulas
-                                .get_mut(*terms.nth_child_formula_count)? = Some(formula);
-                            *terms.nth_child_formula_count =
-                                terms.nth_child_formula_count.checked_add(1)?;
+                            push_query_selector_term(
+                                &mut terms.nth_child_formulas,
+                                MAX_QUERY_SELECTOR_LIST_TERMS,
+                                formula,
+                            )?;
                             selector.nth_child_count = selector.nth_child_count.checked_add(1)?;
                         } else if nth_of_type {
-                            *terms
-                                .nth_of_type_formulas
-                                .get_mut(*terms.nth_of_type_formula_count)? = Some(formula);
-                            *terms.nth_of_type_formula_count =
-                                terms.nth_of_type_formula_count.checked_add(1)?;
+                            push_query_selector_term(
+                                &mut terms.nth_of_type_formulas,
+                                MAX_QUERY_SELECTOR_LIST_TERMS,
+                                formula,
+                            )?;
                             selector.nth_of_type_count =
                                 selector.nth_of_type_count.checked_add(1)?;
                         } else {
-                            *terms
-                                .nth_last_of_type_formulas
-                                .get_mut(*terms.nth_last_of_type_formula_count)? = Some(formula);
-                            *terms.nth_last_of_type_formula_count =
-                                terms.nth_last_of_type_formula_count.checked_add(1)?;
+                            push_query_selector_term(
+                                &mut terms.nth_last_of_type_formulas,
+                                MAX_QUERY_SELECTOR_LIST_TERMS,
+                                formula,
+                            )?;
                             selector.nth_last_of_type_count =
                                 selector.nth_last_of_type_count.checked_add(1)?;
                         }
@@ -1275,7 +1303,7 @@ impl<'a> SimpleQuerySelector<'a> {
 
     fn into_negation(
         self,
-        terms: &mut QuerySelectorTermPool<'_, 'a>,
+        terms: &mut QuerySelectorTermPool<'a>,
     ) -> Option<QuerySelectorNegation<'a>> {
         if let Some(tag_name) = self.tag_name {
             return Some(QuerySelectorNegation::Type(tag_name));
@@ -1284,92 +1312,47 @@ impl<'a> SimpleQuerySelector<'a> {
             return Some(QuerySelectorNegation::Universal);
         }
         if self.id_count == 1 {
-            let id = terms.ids.get(self.id_start).copied().flatten()?;
-            if self.id_start.checked_add(1)? != *terms.id_term_count {
-                return None;
-            }
-            *terms.id_term_count = self.id_start;
+            let id = take_last_query_selector_term(&mut terms.ids, self.id_start)?;
             return Some(QuerySelectorNegation::Id(id));
         }
         if self.class_count == 1 {
-            let class = terms.classes.get(self.class_start).copied().flatten()?;
-            if self.class_start.checked_add(1)? != *terms.class_term_count {
-                return None;
-            }
-            *terms.class_term_count = self.class_start;
+            let class = take_last_query_selector_term(&mut terms.classes, self.class_start)?;
             return Some(QuerySelectorNegation::Class(class));
         }
         if self.attribute_count == 1 {
-            let attribute = terms
-                .attributes
-                .get(self.attribute_start)
-                .copied()
-                .flatten()?;
-            if self.attribute_start.checked_add(1)? != *terms.attribute_term_count {
-                return None;
-            }
-            *terms.attribute_term_count = self.attribute_start;
+            let attribute =
+                take_last_query_selector_term(&mut terms.attributes, self.attribute_start)?;
             return Some(QuerySelectorNegation::Attribute(attribute));
         }
         if self.nth_child_count == 1 {
-            let formula = terms
-                .nth_child_formulas
-                .get(self.nth_child_start)
-                .copied()
-                .flatten()?;
-            if self.nth_child_start.checked_add(1)? != *terms.nth_child_formula_count {
-                return None;
-            }
-            *terms.nth_child_formula_count = self.nth_child_start;
+            let formula =
+                take_last_query_selector_term(&mut terms.nth_child_formulas, self.nth_child_start)?;
             return Some(QuerySelectorNegation::NthChild(formula));
         }
         if self.nth_last_child_count == 1 {
-            let formula = terms
-                .nth_last_child_formulas
-                .get(self.nth_last_child_start)
-                .copied()
-                .flatten()?;
-            if self.nth_last_child_start.checked_add(1)? != *terms.nth_last_child_formula_count {
-                return None;
-            }
-            *terms.nth_last_child_formula_count = self.nth_last_child_start;
+            let formula = take_last_query_selector_term(
+                &mut terms.nth_last_child_formulas,
+                self.nth_last_child_start,
+            )?;
             return Some(QuerySelectorNegation::NthLastChild(formula));
         }
         if self.nth_of_type_count == 1 {
-            let formula = terms
-                .nth_of_type_formulas
-                .get(self.nth_of_type_start)
-                .copied()
-                .flatten()?;
-            if self.nth_of_type_start.checked_add(1)? != *terms.nth_of_type_formula_count {
-                return None;
-            }
-            *terms.nth_of_type_formula_count = self.nth_of_type_start;
+            let formula = take_last_query_selector_term(
+                &mut terms.nth_of_type_formulas,
+                self.nth_of_type_start,
+            )?;
             return Some(QuerySelectorNegation::NthOfType(formula));
         }
         if self.nth_last_of_type_count == 1 {
-            let formula = terms
-                .nth_last_of_type_formulas
-                .get(self.nth_last_of_type_start)
-                .copied()
-                .flatten()?;
-            if self.nth_last_of_type_start.checked_add(1)? != *terms.nth_last_of_type_formula_count
-            {
-                return None;
-            }
-            *terms.nth_last_of_type_formula_count = self.nth_last_of_type_start;
+            let formula = take_last_query_selector_term(
+                &mut terms.nth_last_of_type_formulas,
+                self.nth_last_of_type_start,
+            )?;
             return Some(QuerySelectorNegation::NthLastOfType(formula));
         }
         if self.language_tag_count == 1 {
-            let language = terms
-                .language_tags
-                .get(self.language_tag_start)
-                .copied()
-                .flatten()?;
-            if self.language_tag_start.checked_add(1)? != *terms.language_tag_count {
-                return None;
-            }
-            *terms.language_tag_count = self.language_tag_start;
+            let language =
+                take_last_query_selector_term(&mut terms.language_tags, self.language_tag_start)?;
             return Some(QuerySelectorNegation::Language(language));
         }
         if self.pseudo_class_flags != 0 {
@@ -1508,7 +1491,6 @@ impl<'a> SimpleQuerySelector<'a> {
         if !formula_pools.nth_last_child
             [self.nth_last_child_start..self.nth_last_child_start + self.nth_last_child_count]
             .iter()
-            .flatten()
             .copied()
             .all(|formula| formula.matches(element_state.element_index_from_end))
         {
@@ -1521,7 +1503,6 @@ impl<'a> SimpleQuerySelector<'a> {
         if !formula_pools.nth_child
             [self.nth_child_start..self.nth_child_start + self.nth_child_count]
             .iter()
-            .flatten()
             .copied()
             .all(|formula| formula.matches(element_state.element_index))
         {
@@ -1530,13 +1511,11 @@ impl<'a> SimpleQuerySelector<'a> {
         if !formula_pools.nth_of_type
             [self.nth_of_type_start..self.nth_of_type_start + self.nth_of_type_count]
             .iter()
-            .flatten()
             .copied()
             .all(|formula| formula.matches(element_state.element_type_index))
             || !formula_pools.nth_last_of_type[self.nth_last_of_type_start
                 ..self.nth_last_of_type_start + self.nth_last_of_type_count]
                 .iter()
-                .flatten()
                 .copied()
                 .all(|formula| formula.matches(element_state.element_type_index_from_end))
         {
@@ -1551,7 +1530,6 @@ impl<'a> SimpleQuerySelector<'a> {
 
         if ids[self.id_start..self.id_start + self.id_count]
             .iter()
-            .flatten()
             .copied()
             .any(|expected| {
                 !element.attributes.iter().any(|attribute| {
@@ -1564,7 +1542,6 @@ impl<'a> SimpleQuerySelector<'a> {
 
         if !classes[self.class_start..self.class_start + self.class_count]
             .iter()
-            .flatten()
             .copied()
             .all(|expected| {
                 element.attributes.iter().any(|attribute| {
@@ -1581,7 +1558,6 @@ impl<'a> SimpleQuerySelector<'a> {
 
         if !attributes[self.attribute_start..self.attribute_start + self.attribute_count]
             .iter()
-            .flatten()
             .copied()
             .all(|term| {
                 element.attributes.iter().any(|attribute| {
@@ -1596,7 +1572,6 @@ impl<'a> SimpleQuerySelector<'a> {
         for expected in language_tags
             [self.language_tag_start..self.language_tag_start + self.language_tag_count]
             .iter()
-            .flatten()
             .copied()
         {
             if !query_selector_language_matches(document, node_id, expected, language_source_cache)?
@@ -1607,7 +1582,6 @@ impl<'a> SimpleQuerySelector<'a> {
         for negated in negated_selectors
             [self.negated_selector_start..self.negated_selector_start + self.negated_selector_count]
             .iter()
-            .flatten()
             .copied()
         {
             if negated.matches(candidate, terms, formula_pools)? {
@@ -1623,7 +1597,7 @@ impl<'a> SimpleQuerySelector<'a> {
 
     fn subject_requirements(
         &self,
-        negated_selectors: &[Option<QuerySelectorNegation<'a>>; MAX_QUERY_SELECTOR_NEGATIONS],
+        negated_selectors: &[QuerySelectorNegation<'a>],
     ) -> QuerySelectorSubjectRequirements {
         let mut requirements = QuerySelectorSubjectRequirements {
             pseudo_class_flags: self.pseudo_class_flags,
@@ -1635,7 +1609,6 @@ impl<'a> SimpleQuerySelector<'a> {
         for negated in negated_selectors
             [self.negated_selector_start..self.negated_selector_start + self.negated_selector_count]
             .iter()
-            .flatten()
             .copied()
         {
             requirements.include(negated.subject_requirements());
@@ -1771,24 +1744,7 @@ struct QuerySelectorList<'a> {
     compounds: [Option<SimpleQuerySelector<'a>>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     combinators: [Option<QuerySelectorCombinator>; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
     compound_count: usize,
-    ids: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    id_term_count: usize,
-    classes: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    class_term_count: usize,
-    attributes: [Option<AttributeQueryTerm<'a>>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    attribute_term_count: usize,
-    nth_child_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_child_formula_count: usize,
-    nth_last_child_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_child_formula_count: usize,
-    nth_of_type_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_of_type_formula_count: usize,
-    nth_last_of_type_formulas: [Option<NthChildFormula>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    nth_last_of_type_formula_count: usize,
-    language_tags: [Option<&'a str>; MAX_QUERY_SELECTOR_LIST_TERMS],
-    language_tag_count: usize,
-    negated_selectors: [Option<QuerySelectorNegation<'a>>; MAX_QUERY_SELECTOR_NEGATIONS],
-    negated_selector_count: usize,
+    terms: QuerySelectorTermPool<'a>,
     language_source_cache: RefCell<QuerySelectorLanguageSourceCache>,
     checked_option_cache: RefCell<QuerySelectorCheckedOptionCache>,
     disabled_state_cache: RefCell<QuerySelectorDisabledStateCache>,
@@ -1796,10 +1752,10 @@ struct QuerySelectorList<'a> {
 
 const _: () = assert!(MAX_QUERY_SELECTOR_LIST_COMPOUNDS <= u16::BITS as usize);
 
-const _: () = assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
+const _: () = assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 8 * 1024);
 
 impl<'a> ParsedQuerySelectorBranch<'a> {
-    fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'_, 'a>) -> Option<Self> {
+    fn parse(source: &'a str, terms: &mut QuerySelectorTermPool<'a>) -> Option<Self> {
         let bytes = source.as_bytes();
         let mut branch = Self {
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS_PER_BRANCH],
@@ -1844,8 +1800,8 @@ impl<'a> ParsedQuerySelectorBranch<'a> {
 
             let compound =
                 SimpleQuerySelector::parse(&source[compound_start..cursor], terms, true)?;
-            *terms.total_terms = terms.total_terms.checked_add(compound.term_count())?;
-            if *terms.total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
+            terms.total_terms = terms.total_terms.checked_add(compound.term_count())?;
+            if terms.total_terms > MAX_QUERY_SELECTOR_LIST_TERMS {
                 return None;
             }
             let slot = branch.compounds.get_mut(branch.compound_count)?;
@@ -1918,62 +1874,24 @@ impl<'a> QuerySelectorList<'a> {
             compounds: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             combinators: [None; MAX_QUERY_SELECTOR_LIST_COMPOUNDS],
             compound_count: 0,
-            ids: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            id_term_count: 0,
-            classes: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            class_term_count: 0,
-            attributes: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            attribute_term_count: 0,
-            nth_child_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            nth_child_formula_count: 0,
-            nth_last_child_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            nth_last_child_formula_count: 0,
-            nth_of_type_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            nth_of_type_formula_count: 0,
-            nth_last_of_type_formulas: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            nth_last_of_type_formula_count: 0,
-            language_tags: [None; MAX_QUERY_SELECTOR_LIST_TERMS],
-            language_tag_count: 0,
-            negated_selectors: [None; MAX_QUERY_SELECTOR_NEGATIONS],
-            negated_selector_count: 0,
+            terms: QuerySelectorTermPool::default(),
             language_source_cache: RefCell::new(QuerySelectorLanguageSourceCache::default()),
             checked_option_cache: RefCell::new(QuerySelectorCheckedOptionCache::default()),
             disabled_state_cache: RefCell::new(QuerySelectorDisabledStateCache::default()),
         };
         let mut branch_start = 0;
-        let mut total_terms = 0_usize;
 
         loop {
             let separator = next_query_selector_list_separator(source, branch_start);
             let branch_end = separator.unwrap_or(source.len());
-            let parsed_branch = {
-                let mut terms = QuerySelectorTermPool {
-                    ids: &mut list.ids,
-                    id_term_count: &mut list.id_term_count,
-                    classes: &mut list.classes,
-                    class_term_count: &mut list.class_term_count,
-                    attributes: &mut list.attributes,
-                    attribute_term_count: &mut list.attribute_term_count,
-                    nth_child_formulas: &mut list.nth_child_formulas,
-                    nth_child_formula_count: &mut list.nth_child_formula_count,
-                    nth_last_child_formulas: &mut list.nth_last_child_formulas,
-                    nth_last_child_formula_count: &mut list.nth_last_child_formula_count,
-                    nth_of_type_formulas: &mut list.nth_of_type_formulas,
-                    nth_of_type_formula_count: &mut list.nth_of_type_formula_count,
-                    nth_last_of_type_formulas: &mut list.nth_last_of_type_formulas,
-                    nth_last_of_type_formula_count: &mut list.nth_last_of_type_formula_count,
-                    language_tags: &mut list.language_tags,
-                    language_tag_count: &mut list.language_tag_count,
-                    negated_selectors: &mut list.negated_selectors,
-                    negated_selector_count: &mut list.negated_selector_count,
-                    total_terms: &mut total_terms,
-                };
-                ParsedQuerySelectorBranch::parse(&source[branch_start..branch_end], &mut terms)?
-            };
+            let parsed_branch = ParsedQuerySelectorBranch::parse(
+                &source[branch_start..branch_end],
+                &mut list.terms,
+            )?;
             let next_compound_count = list
                 .compound_count
                 .checked_add(parsed_branch.compound_count)?;
-            if total_terms > MAX_QUERY_SELECTOR_LIST_TERMS
+            if list.terms.total_terms > MAX_QUERY_SELECTOR_LIST_TERMS
                 || next_compound_count > MAX_QUERY_SELECTOR_LIST_COMPOUNDS
             {
                 return None;
@@ -1983,7 +1901,7 @@ impl<'a> QuerySelectorList<'a> {
                 list.compounds[compound_start + index] = parsed_branch.compounds[index];
                 let compound = parsed_branch.compounds[index]
                     .expect("parsed selector branches contain every compound");
-                let requirements = compound.subject_requirements(&list.negated_selectors);
+                let requirements = compound.subject_requirements(&list.terms.negated_selectors);
                 list.has_first_child_pseudo_class |=
                     requirements.pseudo_class_flags & QUERY_SELECTOR_FIRST_CHILD != 0;
                 list.has_last_child_pseudo_class |=
@@ -2031,7 +1949,7 @@ impl<'a> QuerySelectorList<'a> {
                 .flatten()
                 .any(|compound| {
                     compound
-                        .subject_requirements(&list.negated_selectors)
+                        .subject_requirements(&list.terms.negated_selectors)
                         .has_position_pseudo_class()
                 });
             *list.branches.get_mut(list.branch_count)? = Some(QuerySelectorBranch {
@@ -2153,11 +2071,11 @@ impl<'a> QuerySelectorList<'a> {
 
     fn match_terms<'query>(&'query self) -> QuerySelectorMatchTerms<'query, 'a> {
         QuerySelectorMatchTerms {
-            ids: &self.ids,
-            classes: &self.classes,
-            attributes: &self.attributes,
-            language_tags: &self.language_tags,
-            negated_selectors: &self.negated_selectors,
+            ids: &self.terms.ids,
+            classes: &self.terms.classes,
+            attributes: &self.terms.attributes,
+            language_tags: &self.terms.language_tags,
+            negated_selectors: &self.terms.negated_selectors,
             focus_target: self.focus_target,
             focus_visible_target: self.focus_visible_target,
             target_target: self.target_target,
@@ -2247,10 +2165,10 @@ impl<'a> QuerySelectorList<'a> {
                     candidate,
                     self.match_terms(),
                     QuerySelectorFormulaPools {
-                        nth_child: &self.nth_child_formulas,
-                        nth_last_child: &self.nth_last_child_formulas,
-                        nth_of_type: &self.nth_of_type_formulas,
-                        nth_last_of_type: &self.nth_last_of_type_formulas,
+                        nth_child: &self.terms.nth_child_formulas,
+                        nth_last_child: &self.terms.nth_last_child_formulas,
+                        nth_of_type: &self.terms.nth_of_type_formulas,
+                        nth_last_of_type: &self.terms.nth_last_of_type_formulas,
                     },
                 )? {
                     continue;
@@ -2460,7 +2378,7 @@ impl<'a> QuerySelectorList<'a> {
         let NodeKind::Element(element) = node.kind() else {
             return Ok(false);
         };
-        let requirements = compound.subject_requirements(&self.negated_selectors);
+        let requirements = compound.subject_requirements(&self.terms.negated_selectors);
         let element_index = if !requirements.nth_child {
             1
         } else {
@@ -2504,10 +2422,10 @@ impl<'a> QuerySelectorList<'a> {
             },
             self.match_terms(),
             QuerySelectorFormulaPools {
-                nth_child: &self.nth_child_formulas,
-                nth_last_child: &self.nth_last_child_formulas,
-                nth_of_type: &self.nth_of_type_formulas,
-                nth_last_of_type: &self.nth_last_of_type_formulas,
+                nth_child: &self.terms.nth_child_formulas,
+                nth_last_child: &self.terms.nth_last_child_formulas,
+                nth_of_type: &self.terms.nth_of_type_formulas,
+                nth_last_of_type: &self.terms.nth_last_of_type_formulas,
             },
         )
     }
@@ -3439,6 +3357,7 @@ const DOM_BOOTSTRAP: &str = r#"
   const stringify = String;
   const stringCharCodeAt = String.prototype.charCodeAt;
   const stringCodePointAt = String.prototype.codePointAt;
+  const stringIsWellFormed = String.prototype.isWellFormed;
   const stringSlice = String.prototype.slice;
   const stringToWellFormed = String.prototype.toWellFormed;
   const stringIndexArguments = [undefined];
@@ -3472,22 +3391,9 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const isAsciiAlpha = code =>
     (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-  const hasUnpairedSurrogate = value => {
-    for (let index = 0; index < value.length; index++) {
-      const code = codeUnitAt(value, index);
-      if (code >= 0xD800 && code <= 0xDBFF) {
-        if (index + 1 >= value.length) return true;
-        const next = codeUnitAt(value, index + 1);
-        if (next < 0xDC00 || next > 0xDFFF) return true;
-        index++;
-      } else if (code >= 0xDC00 && code <= 0xDFFF) {
-        return true;
-      }
-    }
-    return false;
-  };
+  const noArguments = [];
   const requireUtf8DomString = value => {
-    if (hasUnpairedSurrogate(value)) {
+    if (!apply(stringIsWellFormed, value, noArguments)) {
       throw namedError("NotSupportedError", "DOM strings with unpaired surrogates are unsupported");
     }
     return value;
@@ -3517,13 +3423,15 @@ const DOM_BOOTSTRAP: &str = r#"
     if (typeof value === "symbol") throw new TypeErrorCtor("Cannot convert a Symbol value to a string");
     return `${value}`;
   };
-  const toUSVString = value => apply(stringToWellFormed, toDOMString(value), []);
+  const toUSVString = value => apply(stringToWellFormed, toDOMString(value), noArguments);
   const boundedEventType = value => {
     const type = toDOMString(value);
     if (type.length > maxEventTypeBytes) {
       throw new RangeErrorCtor("event type limit exceeded");
     }
     requireUtf8DomString(type);
+    // A code unit takes at most three bytes.
+    if (type.length * 3 <= maxEventTypeBytes) return type;
     let bytes = 0;
     for (let index = 0; index < type.length; index++) {
       const code = codeUnitAt(type, index);
@@ -3734,8 +3642,8 @@ const DOM_BOOTSTRAP: &str = r#"
         if (bridge.nodeType(handle) !== 1
           || wrapperRuntime === null
           || wrapperGeneration === null
-          || stringify(handle.runtime) !== wrapperRuntime
-          || stringify(handle.generation) !== wrapperGeneration) {
+          || handle.runtime !== wrapperRuntime
+          || handle.generation !== wrapperGeneration) {
           throw new TypeErrorCtor("FocusEvent relatedTarget must be a live Element");
         }
         state.relatedTarget = relatedTarget;
@@ -3869,8 +3777,8 @@ const DOM_BOOTSTRAP: &str = r#"
         if (bridge.nodeType(handle) !== 1
           || wrapperRuntime === null
           || wrapperGeneration === null
-          || stringify(handle.runtime) !== wrapperRuntime
-          || stringify(handle.generation) !== wrapperGeneration) {
+          || handle.runtime !== wrapperRuntime
+          || handle.generation !== wrapperGeneration) {
           throw new TypeErrorCtor("MouseEvent relatedTarget must be a live Element");
         }
         state.relatedTarget = relatedTarget;
@@ -4290,8 +4198,8 @@ const DOM_BOOTSTRAP: &str = r#"
     const isPointerUp = !isScriptEvent && type === "pointerup";
     const isPointerEvent = isPointerMove || isPointerDown || isPointerUp;
     const isTextEdit = textEdit !== null;
-    const runtime = stringify(runtimeId);
-    const generation = stringify(generationId);
+    const runtime = runtimeId;
+    const generation = generationId;
     if (wrapperRuntime !== runtime || wrapperGeneration !== generation) {
       clearDocument();
       wrapperRuntime = runtime;
@@ -4657,8 +4565,8 @@ const DOM_BOOTSTRAP: &str = r#"
   };
   const dispatchFormSubmitForActivation = (runtimeId, generationId, node) =>
     submitFormWithEvent({
-      runtime: stringify(runtimeId),
-      generation: stringify(generationId),
+      runtime: runtimeId,
+      generation: generationId,
       node
     });
   const resetFormWithEvent = handle => {
@@ -5027,8 +4935,8 @@ const DOM_BOOTSTRAP: &str = r#"
           listeners,
           entry,
           index,
-          stringify(handle.runtime),
-          stringify(handle.generation),
+          handle.runtime,
+          handle.generation,
           type,
           handle.node
         );
@@ -5230,7 +5138,7 @@ const DOM_BOOTSTRAP: &str = r#"
         throw new TypeErrorCtor("click requires an Element receiver");
       }
       if (bridge.isDisabledFormControl(handle)) return;
-      const key = stringify(handle.runtime) + ":" + stringify(handle.generation) + ":" + stringify(handle.node);
+      const key = `${handle.runtime}:${handle.generation}:${handle.node}`;
       if (apply(setHas, clickInProgress, [key])) return;
       const nodeName = bridge.nodeName(handle);
       const inputType = nodeName === "INPUT" ? bridge.elementType(handle) : null;
@@ -5245,7 +5153,18 @@ const DOM_BOOTSTRAP: &str = r#"
       apply(setAdd, clickInProgress, [key]);
       try {
         if (checkableInput) {
-          bridge.runCheckableInputClick(handle, type => dispatchCheckableInputActivationEvent(handle, type));
+          const click = bridge.beginCheckableInputClick(handle);
+          let outcome;
+          try {
+            outcome = dispatchCheckableInputActivationEvent(handle, "click");
+          } catch (error) {
+            bridge.finishCheckableInputClick(click, true);
+            throw error;
+          }
+          if (bridge.finishCheckableInputClick(click, (outcome & 2) !== 0)) {
+            dispatchCheckableInputActivationEvent(handle, "input");
+            dispatchCheckableInputActivationEvent(handle, "change");
+          }
         } else {
           const outcome = dispatchSyntheticClickForElement(handle);
           if ((outcome & 2) === 0 && activationControl !== null) {
@@ -5663,11 +5582,10 @@ impl DomBindingControls {
         node_id: usize,
     ) -> JsResult<bool> {
         context.with(|ctx| {
-            self.begin_form_reset.clone().restore(&ctx)?.call((
-                runtime_id.to_string(),
-                generation_id.to_string(),
-                node_id,
-            ))
+            self.begin_form_reset
+                .clone()
+                .restore(&ctx)?
+                .call((runtime_id, generation_id, node_id))
         })
     }
 
@@ -5679,11 +5597,10 @@ impl DomBindingControls {
         node_id: usize,
     ) -> JsResult<()> {
         context.with(|ctx| {
-            self.end_form_reset.clone().restore(&ctx)?.call((
-                runtime_id.to_string(),
-                generation_id.to_string(),
-                node_id,
-            ))
+            self.end_form_reset
+                .clone()
+                .restore(&ctx)?
+                .call((runtime_id, generation_id, node_id))
         })
     }
 
@@ -5917,6 +5834,8 @@ struct BindingState {
     active_target: Option<NodeId>,
     pending_select_events: PendingSelectEvents,
     pending_form_submissions: PendingFormSubmissions,
+    /// The clicks on checkboxes and radio buttons whose events run, from the outermost on.
+    checkable_clicks: Vec<(NodeHandle, CheckableInputActivation)>,
 }
 
 struct PendingSelectEvents {
@@ -6028,9 +5947,7 @@ pub(crate) struct DomBinding {
 impl DomBinding {
     pub(crate) fn new() -> Option<Self> {
         let runtime_id = NEXT_RUNTIME_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                value.checked_add(1)
-            })
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, next_script_id)
             .ok()?;
         Some(Self {
             state: Rc::new(RefCell::new(BindingState {
@@ -6049,6 +5966,7 @@ impl DomBinding {
                 active_target: None,
                 pending_select_events: PendingSelectEvents::new(),
                 pending_form_submissions: PendingFormSubmissions::new(),
+                checkable_clicks: Vec::new(),
             })),
         })
     }
@@ -6078,9 +5996,7 @@ impl DomBinding {
 
     pub(crate) fn next_generation(&self) -> Result<DocumentGeneration, DocumentBindingError> {
         let state = self.state.borrow();
-        let sequence = state
-            .next_generation
-            .checked_add(1)
+        let sequence = next_script_id(state.next_generation)
             .ok_or(DocumentBindingError::GenerationExhausted)?;
         Ok(DocumentGeneration {
             runtime_id: state.runtime_id,
@@ -6324,6 +6240,11 @@ impl DomBinding {
             .borrow_mut()
             .pending_form_submissions
             .drain(enqueue)
+    }
+
+    /// Undoes the changes of clicks that script was stopped in. To call after each task.
+    pub(crate) fn cancel_unfinished_clicks(&self) {
+        cancel_checkable_input_clicks(&self.state, 0);
     }
 
     pub(crate) fn lookup_element_by_id(
@@ -7175,68 +7096,23 @@ impl DomBinding {
 
         let state = Rc::clone(&self.state);
         bridge.set(
-            "runCheckableInputClick",
+            "beginCheckableInputClick",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, token: Object<'js>| {
+                let handle =
+                    parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
+                begin_checkable_input_click(&state, handle)
+                    .map_err(|error| throw_binding_error(&ctx, error))
+            })?,
+        )?;
+
+        let state = Rc::clone(&self.state);
+        bridge.set(
+            "finishCheckableInputClick",
             Function::new(
                 ctx.clone(),
-                move |ctx: Ctx<'js>, token: Object<'js>, dispatch_event: Function<'js>| {
-                    let handle =
-                        parse_token(&token).map_err(|error| throw_binding_error(&ctx, error))?;
-                    let activation = {
-                        let mut state = state.borrow_mut();
-                        let document = checked_document_mut(&mut state, handle)
-                            .map_err(|error| throw_binding_error(&ctx, error))?;
-                        let is_checkbox = document
-                            .node(handle.node_id)
-                            .and_then(|node| match node.kind() {
-                                NodeKind::Element(element) => Some(is_checkbox_input(element)),
-                                NodeKind::Document | NodeKind::Text(_) => None,
-                            })
-                            .ok_or_else(|| {
-                                throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
-                            })?;
-                        let activation = if is_checkbox {
-                            document
-                                .pre_activate_checkbox(handle.node_id)
-                                .map(|activation| {
-                                    activation.map(CheckableInputActivation::Checkbox)
-                                })
-                        } else {
-                            document
-                                .pre_activate_radio(handle.node_id)
-                                .map(|activation| activation.map(CheckableInputActivation::Radio))
-                        };
-                        activation.map_err(|error| {
-                            throw_binding_error(&ctx, DocumentBindingError::Dom(error))
-                        })?
-                    };
-                    let activation = activation.ok_or_else(|| {
-                        throw_binding_error(&ctx, DocumentBindingError::WrongNodeKind)
-                    })?;
-
-                    let click_outcome = match dispatch_event.call::<_, u32>(("click",)) {
-                        Ok(outcome) => outcome,
-                        Err(error) => {
-                            let rollback =
-                                cancel_checkable_input_activation(&state, handle, activation);
-                            if let Err(rollback_error) = rollback {
-                                return Err(throw_binding_error(&ctx, rollback_error));
-                            }
-                            return Err(error);
-                        }
-                    };
-                    if click_outcome & crate::EVENT_DISPATCH_DEFAULT_PREVENTED != 0 {
-                        cancel_checkable_input_activation(&state, handle, activation)
-                            .map_err(|error| throw_binding_error(&ctx, error))?;
-                        return Ok(());
-                    }
-
-                    if checkable_input_activation_is_connected(&state, handle)
-                        .map_err(|error| throw_binding_error(&ctx, error))?
-                    {
-                        dispatch_event.call::<_, u32>(("input",))?;
-                        dispatch_event.call::<_, u32>(("change",))?;
-                    }
-                    Ok(())
+                move |ctx: Ctx<'js>, click: usize, cancel: bool| {
+                    finish_checkable_input_click(&state, click, cancel)
+                        .map_err(|error| throw_binding_error(&ctx, error))
                 },
             )?,
         )?;
@@ -9766,8 +9642,74 @@ enum CheckableInputActivation {
     Radio(RadioActivation),
 }
 
+/// Changes a checkbox or radio button as a click does before its event, and gives the number of
+/// the click for [`finish_checkable_input_click`].
+fn begin_checkable_input_click(
+    state: &RefCell<BindingState>,
+    handle: NodeHandle,
+) -> Result<usize, DocumentBindingError> {
+    let mut state = state.borrow_mut();
+    let document = checked_document_mut(&mut state, handle)?;
+    let is_checkbox = document
+        .node(handle.node_id)
+        .and_then(|node| match node.kind() {
+            NodeKind::Element(element) => Some(is_checkbox_input(element)),
+            NodeKind::Document | NodeKind::Text(_) => None,
+        })
+        .ok_or(DocumentBindingError::WrongNodeKind)?;
+    let activation = if is_checkbox {
+        document
+            .pre_activate_checkbox(handle.node_id)
+            .map(|activation| activation.map(CheckableInputActivation::Checkbox))
+    } else {
+        document
+            .pre_activate_radio(handle.node_id)
+            .map(|activation| activation.map(CheckableInputActivation::Radio))
+    };
+    let activation = activation
+        .map_err(DocumentBindingError::Dom)?
+        .ok_or(DocumentBindingError::WrongNodeKind)?;
+    state.checkable_clicks.push((handle, activation));
+    Ok(state.checkable_clicks.len() - 1)
+}
+
+/// Ends the click with the number `click`, whose event is over, and undoes its change if `cancel`
+/// is set. Gives whether the input and change events follow.
+fn finish_checkable_input_click(
+    state: &RefCell<BindingState>,
+    click: usize,
+    cancel: bool,
+) -> Result<bool, DocumentBindingError> {
+    // Clicks in listeners of this one have ended, unless script had no stack left to say so.
+    cancel_checkable_input_clicks(state, click.saturating_add(1));
+    let ended = state.borrow_mut().checkable_clicks.pop();
+    let (handle, activation) = ended.ok_or(DocumentBindingError::InvalidNode)?;
+    if cancel {
+        cancel_checkable_input_activation(state, handle, activation)?;
+        return Ok(false);
+    }
+    checkable_input_activation_is_connected(state, handle)
+}
+
+/// Undoes the changes of the clicks from the number `first` on, which did not end.
+fn cancel_checkable_input_clicks(state: &RefCell<BindingState>, first: usize) {
+    loop {
+        let unfinished = {
+            let mut state = state.borrow_mut();
+            if state.checkable_clicks.len() <= first {
+                return;
+            }
+            state.checkable_clicks.pop()
+        };
+        if let Some((handle, activation)) = unfinished {
+            // The document can have changed so that there is nothing to undo.
+            let _ = cancel_checkable_input_activation(state, handle, activation);
+        }
+    }
+}
+
 fn cancel_checkable_input_activation(
-    state: &Rc<RefCell<BindingState>>,
+    state: &RefCell<BindingState>,
     handle: NodeHandle,
     activation: CheckableInputActivation,
 ) -> Result<(), DocumentBindingError> {
@@ -9783,7 +9725,7 @@ fn cancel_checkable_input_activation(
 }
 
 fn checkable_input_activation_is_connected(
-    state: &Rc<RefCell<BindingState>>,
+    state: &RefCell<BindingState>,
     handle: NodeHandle,
 ) -> Result<bool, DocumentBindingError> {
     let state = state.borrow();
@@ -10368,14 +10310,10 @@ fn checked_document_mut(
 
 fn parse_token(token: &Object<'_>) -> Result<NodeHandle, DocumentBindingError> {
     let runtime_id = token
-        .get::<_, String>("runtime")
-        .map_err(|_| DocumentBindingError::InvalidNode)?
-        .parse()
+        .get::<_, u64>("runtime")
         .map_err(|_| DocumentBindingError::InvalidNode)?;
     let sequence = token
-        .get::<_, String>("generation")
-        .map_err(|_| DocumentBindingError::InvalidNode)?
-        .parse()
+        .get::<_, u64>("generation")
         .map_err(|_| DocumentBindingError::InvalidNode)?;
     let index = token
         .get::<_, usize>("node")
@@ -10393,8 +10331,8 @@ fn parse_token(token: &Object<'_>) -> Result<NodeHandle, DocumentBindingError> {
 
 fn make_token<'js>(ctx: Ctx<'js>, handle: NodeHandle) -> JsResult<Object<'js>> {
     let token = Object::new(ctx)?;
-    token.set("runtime", handle.generation.runtime_id.to_string())?;
-    token.set("generation", handle.generation.sequence.to_string())?;
+    token.set("runtime", handle.generation.runtime_id)?;
+    token.set("generation", handle.generation.sequence)?;
     token.set("node", handle.node_id.index())?;
     Ok(token)
 }
@@ -10416,15 +10354,15 @@ fn make_query_selector_all_result<'js>(
             }
 
             let result = Object::new(ctx.clone())?;
-            result.set("runtime", generation.runtime_id.to_string())?;
-            result.set("generation", generation.sequence.to_string())?;
+            result.set("runtime", generation.runtime_id)?;
+            result.set("generation", generation.sequence)?;
             result.set("nodeIds", nodes)?;
             Ok(result.into_value())
         }
     }
 }
 
-fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> rquickjs::Error {
+fn throw_binding_error(ctx: &Ctx<'_>, error: DocumentBindingError) -> engine::Error {
     let message = match error {
         DocumentBindingError::NoDocument => "no document is bound",
         DocumentBindingError::StaleHandle => {
@@ -10616,7 +10554,7 @@ mod tests {
         assert!(of_type.has_frame_matching_branches());
         let language = QuerySelectorList::parse("button:LANG( en-US ), :lang(日本語)")
             .expect("language selector names and arguments accept the bounded form");
-        assert_eq!(language.language_tag_count, 2);
+        assert_eq!(language.terms.language_tags.len(), 2);
         let empty_adjacent = QuerySelectorList::parse("div:empty + button")
             .expect(":empty composes with the adjacent-sibling matcher");
         assert!(empty_adjacent.has_adjacent_sibling_branches);
@@ -10732,7 +10670,7 @@ mod tests {
         assert!(QuerySelectorList::parse(&exact_term_limit).is_some());
         let over_term_limit = [id_terms.as_str(); 5].join(",");
         assert!(QuerySelectorList::parse(&over_term_limit).is_none());
-        assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 64 * 1024);
+        assert!(std::mem::size_of::<QuerySelectorList<'static>>() <= 8 * 1024);
     }
 
     #[test]

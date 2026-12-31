@@ -1,0 +1,2204 @@
+=hr
+compact.currency.latn.03	0 tis. ¤
+compact.currency.latn.04	00 tis. ¤
+compact.currency.latn.05	000 tis. ¤
+compact.currency.latn.06	0 mil. ¤
+compact.currency.latn.07	00 mil. ¤
+compact.currency.latn.08	000 mil. ¤
+compact.currency.latn.09	0 mlr. ¤
+compact.currency.latn.10	00 mlr. ¤
+compact.currency.latn.11	000 mlr. ¤
+compact.currency.latn.12	0 bil. ¤
+compact.currency.latn.13	00 bil. ¤
+compact.currency.latn.14	000 bil. ¤
+compact.long.latn.03	0 tisuća|few=0 tisuće
+compact.long.latn.04	00 tisuća|few=00 tisuće
+compact.long.latn.05	000 tisuća|few=000 tisuće
+compact.long.latn.06	0 milijuna|one=0 milijun
+compact.long.latn.07	00 milijuna|one=00 milijun
+compact.long.latn.08	000 milijuna|one=000 milijun
+compact.long.latn.09	0 milijardi|one=0 milijarda|few=0 milijarde
+compact.long.latn.10	00 milijardi|one=00 milijarda|few=00 milijarde
+compact.long.latn.11	000 milijardi|one=000 milijarda|few=000 milijarde
+compact.long.latn.12	0 bilijuna|one=0 bilijun
+compact.long.latn.13	00 bilijuna|one=00 bilijun
+compact.long.latn.14	000 bilijuna|one=000 bilijun
+compact.short.latn.03	0 tis.
+compact.short.latn.04	00 tis.
+compact.short.latn.05	000 tis.
+compact.short.latn.06	0 mil.
+compact.short.latn.07	00 mil.
+compact.short.latn.08	000 mil.
+compact.short.latn.09	0 mlr.
+compact.short.latn.10	00 mlr.
+compact.short.latn.11	000 mlr.
+compact.short.latn.12	0 bil.
+compact.short.latn.13	00 bil.
+compact.short.latn.14	000 bil.
+currency-name.latn	{0} {1}
+currency.AED	UAE dirham|||UAE dirhama|one=UAE dirham
+currency.AFN	afganistanski afgani||؋|afganistanskih afgana|one=afganistanski afgan|few=afganistanska afgana
+currency.ALL	albanski lek|||albanskih leka|one=albanski lek|few=albanska leka
+currency.AMD	armenski dram||֏|armenskih drama|one=armenski dram|few=armenska drama
+currency.AOA	angolska kvanza||Kz|angolskih kvanzi|one=angolska kvanza|few=angolske kvanze
+currency.ARS	argentinski pezo||$|argentinskih pezosa|one=argentinski pezos|few=argentinska pezosa
+currency.AUD	australski dolar||$|australskih dolara|one=australski dolar|few=australska dolara
+currency.AWG	arupski florin|||arupskih florina|one=arupski florin|few=arupska florina
+currency.AZN	azerbajdžanski manat||₼|azerbajdžanskih manata|one=azerbajdžanski manat|few=azerbajdžanska manata
+currency.BAM	konvertibilna marka||KM|konvertibilnih maraka|one=konvertibilna marka|few=konvertibilne marke
+currency.BBD	barbadoski dolar||$|barbadoskih dolara|one=barbadoski dolar|few=barbadoska dolara
+currency.BDT	bangladeška taka||৳|bangladeških taka|one=bangladeška taka|few=bangladeške take
+currency.BHD	bahreinski dinar|||bahreinskih dinara|one=bahreinski dinar|few=bahreinska dinara
+currency.BIF	burundski franak|||burundskih franaka|one=burundski franak|few=burundska franka
+currency.BMD	bermudski dolar||$|bermudskih dolara|one=bermudski dolar|few=bermudska dolara
+currency.BND	brunejski dolar||$|brunejskih dolara|one=brunejski dolar|few=brunejska dolara
+currency.BOB	bolivijski bolivijano||Bs|bolivijskih bolivijana|one=bolivijski bolivijano|few=bolivijska bolivijana
+currency.BRL	brazilski real||R$|brazilskih reala|one=brazilski real|few=brazilska reala
+currency.BSD	bahamski dolar||$|bahamskih dolara|one=bahamski dolar|few=bahamska dolara
+currency.BTN	butanski ngultrum|||butanskih ngultruma|one=butanski ngultrum|few=butanska ngultruma
+currency.BWP	bocvanska pula||P|bocvanskih pula|one=bocvanska pula|few=bocvanske pule
+currency.BYN	bjeloruski rubalj||р.|bjeloruskih rubalja|one=bjeloruski rubalj|few=bjeloruska rublja
+currency.BZD	belizeanski dolar||$|belizeanskih dolara|one=belizeanski dolar|few=belizeanska dolara
+currency.CAD	kanadski dolar||$|kanadskih dolara|one=kanadski dolar|few=kanadska dolara
+currency.CDF	kongoanski franak|||kongoanskih franaka|one=kongoanski franak|few=kongoanska franka
+currency.CHF	švicarski franak|||švicarskih franaka|one=švicarski franak|few=švicarska franka
+currency.CLP	čileanski pezo||$|čileanskih peza|one=čileanski pezo|few=čileanska peza
+currency.CNY	kineski yuan||¥|kineskih yuana|one=kineski yuan|few=kineska yuana
+currency.COP	kolumbijski pezo||$|kolumbijskih peza|one=kolumbijski pezo|few=kolumbijska peza
+currency.CRC	kostarikanski kolon||₡|kostarikanskih kolona|one=kostarikanski kolon|few=kostarikanska kolona
+currency.CUP	kubanski pezo||$|kubanskih peza|one=kubanski pezo|few=kubanska peza
+currency.CVE	zelenortski eskudo|||zelenortskih eskuda|one=zelenortski eskudo|few=zelenortska eskuda
+currency.CZK	češka kruna||Kč|čeških kruna|one=češka kruna|few=češke krune
+currency.DJF	džibutski franak|||džibutskih franaka|one=džibutski franak|few=džibutska franka
+currency.DKK	danska kruna||kr|danskih kruna|one=danska kruna|few=danske krune
+currency.DOP	dominikanski pezo||$|dominikanskih peza|one=dominikanski pezo|few=dominikanska peza
+currency.DZD	alžirski dinar|||alžirskih dinara|one=alžirski dinar|few=alžirska dinara
+currency.EGP	egipatska funta||E£|egipatskih funti|one=egipatska funta|few=egipatske funte
+currency.ERN	eritrejska nakfa|||eritrejskih nakfi|one=eritrejska nakfa|few=eritrejske nakfe
+currency.ETB	etiopski bir|||etiopskih bira|one=etiopski bir|few=etiopska bira
+currency.EUR	euro|€||eura|one=euro
+currency.FJD	fidžijski dolar||$|fidžijskih dolara|one=fidžijski dolar|few=fidžijska dolara
+currency.FKP	falklandska funta||£|falklandskih funti|one=falklandska funta|few=falklandske funte
+currency.GBP	britanska funta||£|britanskih funti|one=britanska funta|few=britanske funte
+currency.GEL	gruzijski lari||₾|gruzijskih lara|one=gruzijski lar|few=gruzijska lara
+currency.GHS	ganski cedi||GH₵|ganskih ceda|one=ganski cedi|few=ganska ceda
+currency.GIP	gibraltarska funta||£|gibraltarskih funti|one=gibraltarska funta|few=gibraltarske funte
+currency.GMD	gambijski dalas|||gambijskih dalasa|one=gambijski dalas|few=gambijska dalasa
+currency.GNF	gvinejski franak||FG|gvinejskih franaka|one=gvinejski franak|few=gvinejska franka
+currency.GTQ	gvatemalski kvecal||Q|gvatemalskih kvecala|one=gvatemalski kvecal|few=gvatemalska kvecala
+currency.GYD	gvajanski dolar||$|gvajanskih dolara|one=gvajanski dolar|few=gvajanska dolara
+currency.HKD	hongkonški dolar||$|hongkonških dolara|one=hongkonški dolar|few=hongkonška dolara
+currency.HNL	honduraška lempira||L|honduraških lempira|one=honduraška lempira|few=honduraške lempire
+currency.HTG	haićanski gourd|||haićanskih gourda|one=haićanski gourd|few=haićanska gourda
+currency.HUF	mađarska forinta||Ft|mađarskih forinti|one=mađarska forinta|few=mađarske forinte
+currency.IDR	indonezijska rupija||Rp|indonezijskih rupija|one=indonezijska rupija|few=indonezijske rupije
+currency.ILS	novi izraelski šekel||₪|novih izraelskih šekela|one=novi izraelski šekel|few=nova izraelska šekela
+currency.INR	indijska rupija||₹|indijskih rupija|one=indijska rupija|few=indijske rupije
+currency.IQD	irački dinar|||iračkih dinara|one=irački dinar|few=iračka dinara
+currency.IRR	iranski rijal|||iranskih rijala|one=iranski rijal|few=iranska rijala
+currency.ISK	islandska kruna||kr|islandskih kruna|one=islandska kruna|few=islandske krune
+currency.JMD	jamajčanski dolar||$|jamajčanskih dolara|one=jamajčanski dolar|few=jamajčanska dolara
+currency.JOD	jordanski dinar|||jordanskih dinara|one=jordanski dinar|few=jordanska dinara
+currency.JPY	japanski jen||¥|japanskih jena|one=japanski jen|few=japanska jena
+currency.KES	kenijski šiling|||kenijskih šilinga|one=kenijski šiling|few=kenijska šilinga
+currency.KGS	kirgiski som||⃀|kirgijskih soma|one=kirgijski som|few=kirgijska soma
+currency.KHR	kambodžanski rijal||៛|kambodžanskih rijala|one=kambodžanski rijal|few=kambodžanska rijala
+currency.KMF	komorski franak||CF|komorskih franaka|one=komorski franak|few=komorska franka
+currency.KPW	sjevernokorejski won||₩|sjevernokorejskih wona|one=sjevernokorejski won|few=sjevernokorejska wona
+currency.KRW	južnokorejski won||₩|južnokorejskih wona|one=južnokorejski won|few=južnokorejska wona
+currency.KWD	kuvajtski dinar|||kuvajtskih dinara|one=kuvajtski dinar|few=kuvajtska dinara
+currency.KYD	kajmanski dolar||$|kajmanskih dolara|one=kajmanski dolar|few=kajmanska dolara
+currency.KZT	kazahstanski tenge||₸|kazahstanskih tengea|one=kazahstanski tenge|few=kazahstanska tengea
+currency.LAK	laoski kip||₭|laoskih kipa|one=laoski kip|few=laoska kipa
+currency.LBP	libanonska funta||L£|libanonskih funti|one=libanonska funta|few=libanonske funte
+currency.LKR	šrilankanska rupija||Rs|šrilankanskih rupija|one=šrilankanska rupija|few=šrilankanske rupije
+currency.LRD	liberijski dolar||$|liberijskih dolara|one=liberijski dolar|few=liberijska dolara
+currency.LSL	lesotski loti|||lesotskih lotija|one=lesotski loti|few=lesotska lotija
+currency.LYD	libijski dinar|||libijskih dinara|one=libijski dinar|few=libijska dinara
+currency.MAD	marokanski dirham|||marokanskih dirhama|one=marokanski dirham|few=marokanska dirhama
+currency.MDL	moldavski lej|||moldavskih leja|one=moldavski lej|few=moldavska leja
+currency.MGA	malgaški arijari||Ar|malgaških arijarija|one=malgaški arijari|few=malgaška arijarija
+currency.MKD	makedonski denar|||makedonskih denara|one=makedonski denar|few=makedonska denara
+currency.MMK	mjanmarski kjat||K|mjanmarskih kjata|one=mjanmarski kjat|few=mjanmarska kjata
+currency.MNT	mongolski tugrik||₮|mongolskih tugrika|one=mongolski tugrik|few=mongolska tugrika
+currency.MOP	makaoška pataka|||makaoških pataka|one=makaoška pataka|few=makaoške patake
+currency.MRU	mauretanska ouguja|||mauretanskih ouguja|one=mauretanska ouguja|few=mauretanske ouguje
+currency.MUR	mauricijska rupija||Rs|mauricijskih rupija|one=mauricijska rupija|few=mauricijske rupije
+currency.MVR	maldivijska rufija|||maldivijskih rufija|one=maldivijska rufija|few=maldivijske rufije
+currency.MWK	malavijska kvača|||malavijskih kvača|one=malavijska kvača|few=malavijske kvače
+currency.MXN	meksički pezo||$|meksičkih peza|one=meksički pezo|few=meksička peza
+currency.MYR	malezijski ringit||RM|malezijskih ringita|one=malezijski ringit|few=malezijska ringita
+currency.MZN	mozambički metikal|||mozambijskih metikala|one=mozambijski metikal|few=mozambijska metikala
+currency.NAD	namibijski dolar||$|namibijskih dolara|one=namibijski dolar|few=namibijska dolara
+currency.NGN	nigerijska naira||₦|nigerijskih naira|one=nigerijska naira|few=nigerijske naire
+currency.NIO	nikaragvanska zlatna kordoba||C$|nikaragvanskih zlatnih kordoba|one=nikaragvanska zlatna kordoba|few=nikaragvanske zlatne kordobe
+currency.NOK	norveška kruna||kr|norveških kruna|one=norveška kruna|few=norveške krune
+currency.NPR	nepalska rupija||Rs|nepalskih rupija|one=nepalska rupija|few=nepalske rupije
+currency.NZD	novozelandski dolar||$|novozelandskih dolara|one=novozelandski dolar|few=novozelandska dolara
+currency.OMR	omanski rijal|||omanskih rijala|one=omanski rijal|few=omanska rijala
+currency.PAB	panamska balboa|||panamskih balboa|one=panamska balboa|few=panamske balboe
+currency.PEN	peruanski sol|||peruanskih sola|one=peruanski sol|few=peruanska sola
+currency.PGK	kina Papue Nove Gvineje|||kina Papue Nove Gvineje|few=kine Papue Nove Gvineje
+currency.PHP	filipinski pezo||₱|filipinskih peza|one=filipinski pezo|few=filipinska peza
+currency.PKR	pakistanska rupija||Rs|pakistanskih rupija|one=pakistanska rupija|few=pakistanske rupije
+currency.PLN	poljska zlota||zł|poljskih zlota|one=poljska zlota|few=poljske zlote
+currency.PYG	paragvajski gvarani||₲|paragvajskih gvaranija|one=paragvajski gvarani|few=paragvajska gvaranija
+currency.QAR	katarski rial|||katarskih rijala|one=katarski rijal|few=katarska rijala
+currency.RON	rumunjski lej||lei|rumunjskih leja|one=rumunjski lej|few=rumunjska leja
+currency.RSD	srpski dinar|||srpskih dinara|one=srpski dinar|few=srpska dinara
+currency.RUB	ruski rubalj||₽|ruskih rubalja|one=ruski rubalj|few=ruska rublja
+currency.RWF	ruandski franak||RF|ruandskih franaka|one=ruandski franak|few=ruandska franka
+currency.SAR	saudijski rijal|||saudijskih rijala|one=saudijski rijal|few=saudijska rijala
+currency.SBD	solmonskootočni dolar||$|solomonskootočnih dolara|one=solomonskootočni dolar|few=solomonskootočna dolara
+currency.SCR	sejšelska rupija|||sejšelskih rupija|one=sejšelska rupija|few=sejšelske rupije
+currency.SDG	sudanska funta|||sudanskih funti|one=sudanska funta|few=sudanske funte
+currency.SEK	švedska kruna||kr|švedskih kruna|one=švedska kruna|few=švedske krune
+currency.SGD	singapurski dolar||$|singapurskih dolara|one=singapurski dolar|few=singapurska dolara
+currency.SHP	svetohelenska funta||£|svetohelenskih funti|one=svetohelenska funta|few=svetohelenske funte
+currency.SLE	sijeraleonski leone|||sijeraleonskih leona|one=sijeraleonski leon|few=sijarelonska leona
+currency.SOS	somalijski šiling|||somalijskih šilinga|one=somalijski šiling|few=somalijska šilinga
+currency.SRD	surinamski dolar||$|surinamskih dolara|one=surinamski dolar|few=surinamska dolara
+currency.SSP	južnosudanska funta||£|južnosudanskih funti|one=južnosudanska funta|few=južnosudanske funte
+currency.STN	dobra Svetog Tome i Principa||Db|dobri Svetog Tome i Principa|one=dobra Svetog Tome i Principa|few=dobre Svetog Tome i Principa
+currency.SYP	sirijska funta||£|sirijskih funti|one=sirijska funta|few=sirijske funte
+currency.SZL	svazi lilangeni|||svazi lilangena|one=svazi lilangeni
+currency.THB	tajlandski baht||฿|tajlandskih bahta|one=tajlandski baht|few=tajlandska bahta
+currency.TJS	tadžikistanski somoni|||tadžikistanskih somona|one=tadžikistanski somoni|few=tadžikistanska somona
+currency.TMT	turkmenistanski manat|||turkmenistanskih manata|one=turkmenistanski manat|few=turkmenistanska manata
+currency.TND	tuniski dinar|||tuniskih dinara|one=tuniski dinar|few=tuniska dinara
+currency.TOP	tongaška pa’anga||T$|tongaških pa’angi|one=tongaška pa’anga|few=tongaške pa’ange
+currency.TRY	turska lira||₺|turskih lira|one=turska lira|few=turske lire
+currency.TTD	trininadtobaški dolar||$|trinidadtobaških dolara|one=trinidadtobaški dolar|few=trinidadtobaška dolara
+currency.TWD	novotajvanski dolar||NT$|novotajvanskih dolara|one=novotajvanski dolar|few=novotajvanska dolara
+currency.TZS	tanzanijski šiling|||tanzanijskih šilinga|one=tanzanijski šiling|few=tanzanijska šilinga
+currency.UAH	ukrajinska hrivnja||₴|ukrajinskih hrivnji|one=ukrajinska hrivnja|few=ukrajinske hrivnje
+currency.UGX	ugandski šiling|||ugandskih šilinga|one=ugandski šiling|few=ugandska šilinga
+currency.USD	američki dolar||$|američkih dolara|one=američki dolar|few=američka dolara
+currency.UYU	urugvajski pezo||$|urugvajskih pezosa|one=urugvajski pezo|few=urugvajska pezosa
+currency.UZS	uzbekistanski som|||uzbekistanskih soma|one=uzbekistanski som|few=uzbekistanska soma
+currency.VES	venezuelanski bolivar|||venezuelanskih bolivara|one=venezuelanski bolivar|few=venezuelanska bolivara
+currency.VND	vijetnamski dong||₫|vijetnamskih donga|one=vijetnamski dong|few=vijetnamska donga
+currency.VUV	vanuatski vatu|||vanuatskih vatua|one=vanuatski vatu|few=vanuatska vatua
+currency.WST	samoanska tala|||samoanskih tala|one=samoanska tala|few=samoanske tale
+currency.XAF	CFA franak BEAC|FCFA||CFA franaka BEAC|one=CFA franak BEAC|few=CFA franka BEAC
+currency.XCD	istočnokaripski dolar||$|istočnokaripskih dolara|one=istočnokaripski dolar|few=istočnokaripska dolara
+currency.XCG	karipski gulden|Cg.||karipskih guldena|one=karipski gulden|few=karipska guldena
+currency.XOF	CFA franak BCEAO|F CFA||CFA franaka BCEAO|one=CFA franak BCEAO|few=CFA franka BCEAO
+currency.XPF	CFP franak|||CFP franaka|one=CFP franak|few=CFP franka
+currency.XXX	nepoznata valuta|||(nepoznata valuta)
+currency.YER	jemenski rijal|||jemenskih rijala|one=jemenski rijal|few=jemenska rijala
+currency.ZAR	južnoafrički rand||R|južnoafričkih randa|one=južnoafrički rand|few=južnoafrička randa
+currency.ZMW	zambijska kvača||ZK|zambijskih kvača|one=zambijska kvača|few=zambijske kvače
+currency.ZWG	zimbabveansko zlato|||zimbabveanskih zlata|one=zimbabveansko zlato|few=zimbabveanska zlata
+date.buddhist.day.sn	n|p|u|s|č|p|s
+date.buddhist.era.a	BE
+date.buddhist.month.fa	sij|velj|ožu|tra|svi|lip|srp|kol|ruj|lis|stu|pro
+date.buddhist.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.buddhist.month.fw	siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga|prosinca
+date.buddhist.month.sw	siječanj|veljača|ožujak|travanj|svibanj|lipanj|srpanj|kolovoz|rujan|listopad|studeni|prosinac
+date.buddhist.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.day.sn	n|p|u|s|č|p|s
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.Hv	HH v
+date.chinese.format.M	L
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.d	d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	E, d. M. y.|d. M. y.|d. M. y.|d. M. y.
+date.coptic.day.sn	n|p|u|s|č|p|s
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.dangi.day.sn	n|p|u|s|č|p|s
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.ethiopic.day.sn	n|p|u|s|č|p|s
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.|13.
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.generic.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.generic.day.sn	n|p|u|s|č|p|s
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	M. y. G
+date.generic.format.GyMEd	G dd. MM. y., E
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMdd	-
+date.generic.format.h	hh a
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y. G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y. G
+date.generic.format.yyyyM	MM. y. GGGGG
+date.generic.format.yyyyMEd	E, dd. MM. y. GGGGG
+date.generic.format.yyyyMMM	LLL y. G
+date.generic.format.yyyyMMMEd	E, d. MMM y. G
+date.generic.format.yyyyMMMM	LLLL y. G
+date.generic.format.yyyyMMMd	d. MMM y. G
+date.generic.format.yyyyMd	dd. MM. y. GGGGG
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.generic.range.GyM	G=M. y. GGGGG – M. y. GGGGG|M=M. y. – M. y. GGGGG|y=M. y. – M. y. GGGGG
+date.generic.range.GyMEd	d=E, d. M. y. – E, d. M. y. GGGGG|G=E, d. M. y. GGGGG – E, d. M. y. GGGGG|M=E, d. M. y. – E, d. M. y. GGGGG|y=E, d. M. y. – E, d. M. y. GGGGG
+date.generic.range.GyMMM	G=MMM y. G – MMM y. G|M=MMM y. G – MMM y. G|y=MMM y. – MMM y. G
+date.generic.range.GyMMMEd	d=E, d. MMM – E, d. MMM y. G|G=E, d. MMM y. G – E, d. MMM y. G|M=E, d. MMM – E, d. MMM y. G|y=E, d. MMM y. – E, d. MMM y. G
+date.generic.range.GyMMMd	d=d. – d. MMM y. G|G=d. MMM y. G – d. MMM y. G|M=d. MMM – d. MMM y. G|y=d. MMM y. – d. MMM y. G
+date.generic.range.GyMd	d=d. M. y. – d. M. y. GGGGG|G=d. M. y. – d. M. y. GGGGG|M=d. M. y. – d. M. y. GGGGG|y=d. M. y. – d. M. y. GGGGG
+date.generic.range.H	H=HH – HH'h'
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.generic.range.MMMd	d=d. – d. MMM|M=dd. MMM – dd. MMM
+date.generic.range.h	a=h a – h a|h=h – h'h' a
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.y	y=y. – y. G
+date.generic.range.yM	M=MM. y. – MM. y. G|y=MM. y. – MM. y. G
+date.generic.range.yMEd	d=E, dd. MM. y. – E, dd. MM. y. G|M=E, dd. MM. y. – E, dd. MM. y. G|y=E, dd. MM. y. – E, dd. MM. y. G
+date.generic.range.yMMM	M=LLL – LLL y. G|y=LLL y. – LLL y. G
+date.generic.range.yMMMEd	d=E, dd. – E, dd. MMM y. G|M=E, dd. MMM – E, dd. MMM y. G|y=E, dd. MMM y. – E, dd. MMM y. G
+date.generic.range.yMMMM	M=LLLL – LLLL y. G|y=LLLL y. – LLLL y. G
+date.generic.range.yMMMd	d=dd. – dd. MMM y. G|M=dd. MMM – dd. MMM y. G|y=dd. MMM y. – dd. MMM y. G
+date.generic.range.yMd	d=dd. MM. y. – dd. MM. y. G|M=dd. MM. y. – dd. MM. y. G|y=dd. MM. y. – dd. MM. y. G
+date.generic.styles	EEEE, d. MMMM y. G|d. MMMM y. G|d. MMM y. G|dd. MM. y. GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({1})
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	ned|pon|uto|sri|čet|pet|sub
+date.gregorian.day.fn	N|P|U|S|Č|P|S
+date.gregorian.day.fw	nedjelja|ponedjeljak|utorak|srijeda|četvrtak|petak|subota
+date.gregorian.day.sn	n|p|u|s|č|p|s
+date.gregorian.era.a	pr. Kr.|po. Kr.
+date.gregorian.era.n	pr.n.e.|AD
+date.gregorian.era.w	prije Krista|poslije Krista
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E, d.
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y. G
+date.gregorian.format.GyM	MM. y. G
+date.gregorian.format.GyMEd	E, dd. MM. y., G
+date.gregorian.format.GyMMM	LLL y. G
+date.gregorian.format.GyMMMEd	E, d. MMM y. G
+date.gregorian.format.GyMMMd	d. MMM y. G
+date.gregorian.format.GyMd	d. M. y. GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH (v)
+date.gregorian.format.M	L.
+date.gregorian.format.MEd	E, dd. MM.
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d. MMM
+date.gregorian.format.MMMMEd	E, d. MMMM
+date.gregorian.format.MMMMd	d. MMMM
+date.gregorian.format.MMMd	d. MMM
+date.gregorian.format.MMdd	dd. MM.
+date.gregorian.format.Md	dd. MM.
+date.gregorian.format.d	d.
+date.gregorian.format.h	h a
+date.gregorian.format.hm	hh:mm a
+date.gregorian.format.hms	hh:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y.
+date.gregorian.format.yM	MM. y.
+date.gregorian.format.yMEd	E, dd. MM. y.
+date.gregorian.format.yMM	MM. y.
+date.gregorian.format.yMMM	LLL y.
+date.gregorian.format.yMMMEd	E, d. MMM y.
+date.gregorian.format.yMMMM	LLLL y.
+date.gregorian.format.yMMMd	d. MMM y.
+date.gregorian.format.yMd	dd. MM. y.
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} 'u' {0}|{1} 'u' {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	sij|velj|ožu|tra|svi|lip|srp|kol|ruj|lis|stu|pro
+date.gregorian.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.gregorian.month.fw	siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga|prosinca
+date.gregorian.month.sw	siječanj|veljača|ožujak|travanj|svibanj|lipanj|srpanj|kolovoz|rujan|listopad|studeni|prosinac
+date.gregorian.period.fa	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.gregorian.period.fn	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.gregorian.period.fw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=poslije podne|evening1=navečer|night1=noću
+date.gregorian.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y. G – y. G|y=y. – y. G
+date.gregorian.range.GyM	G=MM. y. GGGGG – MM. y. GGGGG|M=MM. y. – MM. y. GGGGG|y=MM. y. – MM. y. GGGGG
+date.gregorian.range.GyMEd	d=E, dd. MM. y. – E, dd. MM. y. GGGGG|G=E, dd. MM. y. GGGGG – E, dd. MM. y. GGGGG|M=E, dd. MM. y. – E, dd. MM. y. GGGGG|y=E, dd. MM. y. – E, dd. MM. y. GGGGG
+date.gregorian.range.GyMMM	G=MMM y. G – MMM y. G|M=MMM – MMM y. G|y=MMM y – MMM y. G
+date.gregorian.range.GyMMMEd	d=E, dd. MMM – E, dd. MMM y. G|G=E, dd. MMM y. G – E, dd. MMM y. G|M=E, dd. MMM – E, dd. MMM y. G|y=E, dd. MMM y. – E, dd. MMM y. G
+date.gregorian.range.GyMMMd	d=dd. – dd. MMM y. G|G=dd. MMM y. G – dd. MMM y. G|M=dd. MMM – dd. MMM y. G|y=dd. MMM y. – dd. MMM y. G
+date.gregorian.range.GyMd	d=dd. MM. y. – dd. MM. y. GGGGG|G=dd. MM. y. GGGGG – dd. MM. y. GGGGG|M=dd. MM. y. – dd. MM. y. GGGGG|y=dd. MM. y. – dd. MM. y. GGGGG
+date.gregorian.range.H	H=HH – HH 'h'
+date.gregorian.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.gregorian.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.gregorian.range.Hv	H=HH – HH 'h' v
+date.gregorian.range.M	M=MM. – MM.
+date.gregorian.range.MEd	d=E, dd. MM. – E, dd. MM.|M=E, dd. MM. – E, dd. MM.
+date.gregorian.range.MMM	M=LLL – LLL
+date.gregorian.range.MMMEd	d=E, dd. – E, dd. MMM|M=E, dd. MMM – E, dd. MMM
+date.gregorian.range.MMMd	d=dd. – dd. MMM|M=dd. MMM – dd. MMM
+date.gregorian.range.Md	d=dd. MM. – dd. MM.|M=dd. MM. – dd. MM.
+date.gregorian.range.d	d=dd. – dd.
+date.gregorian.range.h	a=h a – h a|h=h – h 'h' a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h – h 'h' a v
+date.gregorian.range.y	y=y. – y.
+date.gregorian.range.yM	M=MM. y. – MM. y.|y=MM. y. – MM. y.
+date.gregorian.range.yMEd	d=E, dd. MM. y. – E, dd. MM. y.|M=E, dd. MM. y. – E, dd. MM. y.|y=E, dd. MM. y. – E, dd. MM. y.
+date.gregorian.range.yMMM	M=LLL – LLL y.|y=LLL y. – LLL y.
+date.gregorian.range.yMMMEd	d=E, dd. – E, dd. MMM y.|M=E, dd. MMM – E, dd. MMM y.|y=E, dd. MMM y. – E, dd. MMM y.
+date.gregorian.range.yMMMM	M=LLLL – LLLL y.|y=LLLL y. – LLLL y.
+date.gregorian.range.yMMMd	d=dd. – dd. MMM y.|M=dd. MMM – dd. MMM y.|y=dd. MMM y. – dd. MMM y.
+date.gregorian.range.yMd	d=dd. MM. y. – dd. MM. y.|M=dd. MM. y. – dd. MM. y.|y=dd. MM. y. – dd. MM. y.
+date.gregorian.styles	EEEE, d. MMMM y.|d. MMMM y.|d. MMM y.|dd. MM. y.
+date.gregorian.times	HH:mm:ss (zzzz)|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.day.sn	n|p|u|s|č|p|s
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.indian.day.sn	n|p|u|s|č|p|s
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.islamic.day.sn	n|p|u|s|č|p|s
+date.islamic.era.a	AH|BH
+date.islamic.format.MEd	E, d. M.
+date.islamic.format.Md	d. M.
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.islamic.styles	EEEE, d. MMMM y. G|d. MMMM y. G|d. M. y. G|d. M. y. GGGGG
+date.japanese.day.sn	n|p|u|s|č|p|s
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.Gy	y. GGG
+date.japanese.format.MEd	E, d. M.
+date.japanese.format.Md	d. M.
+date.japanese.format.y	y. GGG
+date.japanese.format.yM	M. y. GGGGG
+date.japanese.format.yMEd	E, d. M. y. GGGGG
+date.japanese.format.yMMM	LLL y. GGGGG
+date.japanese.format.yMMMEd	E, d. MMM y. GGGGG
+date.japanese.format.yMMMd	d. MMM y. GGGGG
+date.japanese.format.yMd	d. M. y. GGGGG
+date.japanese.format.yyyyM	M. y. G
+date.japanese.format.yyyyMEd	E, d. M. y. G
+date.japanese.format.yyyyMd	d. M. y. G
+date.japanese.month.fa	sij|velj|ožu|tra|svi|lip|srp|kol|ruj|lis|stu|pro
+date.japanese.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.japanese.month.fw	siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga|prosinca
+date.japanese.month.sw	siječanj|veljača|ožujak|travanj|svibanj|lipanj|srpanj|kolovoz|rujan|listopad|studeni|prosinac
+date.japanese.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.japanese.styles	EEEE, d. MMMM y. G|d. MMMM y. G|d. M. y. G|d. M. y. GGGGG
+date.persian.day.sn	n|p|u|s|č|p|s
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+date.roc.day.sn	n|p|u|s|č|p|s
+date.roc.era.a	prije R.O.C.|ROC
+date.roc.month.fa	sij|velj|ožu|tra|svi|lip|srp|kol|ruj|lis|stu|pro
+date.roc.month.fn	1.|2.|3.|4.|5.|6.|7.|8.|9.|10.|11.|12.
+date.roc.month.fw	siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga|prosinca
+date.roc.month.sw	siječanj|veljača|ožujak|travanj|svibanj|lipanj|srpanj|kolovoz|rujan|listopad|studeni|prosinac
+date.roc.period.sw	midnight=ponoć|am=AM|noon=podne|pm=PM|morning1=ujutro|afternoon1=popodne|evening1=navečer|night1=noću
+grouping	1
+list.conjunction.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.disjunction.long	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.narrow	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.short	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+name.calendar.buddhist	budistički kalendar
+name.calendar.chinese	kineski kalendar
+name.calendar.coptic	koptski kalendar
+name.calendar.dangi	dangi kalendar
+name.calendar.ethioaa	etiopski kalendar "Amete Alem"
+name.calendar.ethiopic	etiopski kalendar
+name.calendar.gregory	gregorijanski kalendar
+name.calendar.hebrew	hebrejski kalendar
+name.calendar.indian	indijski nacionalni kalendar
+name.calendar.islamic	hijri kalendar
+name.calendar.islamic-civil	hijri kalendar (tabularni, civilna epoha)
+name.calendar.islamic-umalqura	hijri kalendar (Umm al-Qura)
+name.calendar.iso8601	ISO-8601 kalendar
+name.calendar.japanese	japanski kalendar
+name.calendar.persian	perzijski kalendar
+name.calendar.roc	kalendar Republike Kine
+name.language.aa	afarski
+name.language.ab	abhaski
+name.language.ace	ačinski
+name.language.ach	ačoli
+name.language.ada	adangme
+name.language.ady	adigejski
+name.language.ae	avestički
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainuski
+name.language.ak	akanski
+name.language.akk	akadski
+name.language.ale	aleutski
+name.language.am	amharski
+name.language.an	aragonski
+name.language.ang	staroengleski
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arapski
+name.language.ar-001	moderni standardni arapski
+name.language.arc	aramejski
+name.language.arn	mapuche
+name.language.arp	arapaho
+name.language.ars	najdi arapski
+name.language.arw	aravački
+name.language.as	asamski
+name.language.asa	asu
+name.language.ast	asturijski
+name.language.atj	atikamekw
+name.language.av	avarski
+name.language.awa	awadhi
+name.language.ay	ajmarski
+name.language.az	azerbajdžanski
+name.language.az-Arab	južnoazerbajdžanski
+name.language.ba	baškirski
+name.language.bal	belučki
+name.language.ban	balijski
+name.language.bas	basa
+name.language.bax	bamunski
+name.language.bbj	ghomala
+name.language.be	bjeloruski
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bugarski
+name.language.bgc	haryanvi
+name.language.bgn	zapadnobaludžijski
+name.language.bho	bhojpuri
+name.language.bi	bislama
+name.language.bik	bikolski
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bangla
+name.language.bo	tibetski
+name.language.br	bretonski
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosanski
+name.language.bss	akoose
+name.language.bua	burjatski
+name.language.bug	buginski
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	katalonski
+name.language.cad	caddo
+name.language.car	karipski
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	chakma
+name.language.ce	čečenski
+name.language.ceb	cebuano
+name.language.cgg	chiga
+name.language.ch	chamorro
+name.language.chb	čibča
+name.language.chg	čagatajski
+name.language.chk	chuukese
+name.language.chm	marijski
+name.language.chn	chinook žargon
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	čerokijski
+name.language.chy	čejenski
+name.language.ckb	soranski kurdski
+name.language.clc	chilcotin
+name.language.co	korzički
+name.language.cop	koptski
+name.language.cr	cree
+name.language.crg	michif
+name.language.crh	krimski turski
+name.language.crj	jugoistični cree
+name.language.crk	plains cree
+name.language.crl	sjevernoistočni cree
+name.language.crm	moose cree
+name.language.crr	karolinski algonkijski
+name.language.crs	sejšelski kreolski
+name.language.cs	češki
+name.language.csb	kašupski
+name.language.csw	močvarni cree
+name.language.cu	crkvenoslavenski
+name.language.cv	čuvaški
+name.language.cy	velški
+name.language.da	danski
+name.language.dak	dakota jezik
+name.language.dar	dargwa
+name.language.dav	taita
+name.language.de	njemački
+name.language.de-AT	austrijski njemački
+name.language.de-CH	gornjonjemački (švicarski)
+name.language.del	delavarski
+name.language.den	slave
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	donjolužički
+name.language.dua	duala
+name.language.dum	srednjonizozemski
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	dyula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	ewe
+name.language.efi	efik
+name.language.egy	staroegipatski
+name.language.eka	ekajuk
+name.language.el	grčki
+name.language.elx	elamitski
+name.language.en	engleski
+name.language.en-AU	australski engleski
+name.language.en-CA	kanadski engleski
+name.language.en-GB	britanski engleski
+name.language.en-US	američki engleski
+name.language.enm	srednjoengleski
+name.language.eo	esperanto
+name.language.es	španjolski
+name.language.es-419	latinoamerički španjolski
+name.language.es-ES	europski španjolski
+name.language.es-MX	meksički španjolski
+name.language.et	estonski
+name.language.eu	baskijski
+name.language.ewo	ewondo
+name.language.fa	perzijski
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fula
+name.language.fi	finski
+name.language.fil	filipinski
+name.language.fj	fidžijski
+name.language.fo	ferojski
+name.language.fr	francuski
+name.language.fr-CA	kanadski francuski
+name.language.fr-CH	švicarski francuski
+name.language.frc	kajunski francuski
+name.language.frm	srednjofrancuski
+name.language.fro	starofrancuski
+name.language.frr	sjevernofrizijski
+name.language.frs	istočnofrizijski
+name.language.fur	furlanski
+name.language.fy	zapadnofrizijski
+name.language.ga	irski
+name.language.gaa	ga
+name.language.gag	gagauski
+name.language.gan	gan kineski
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gd	škotski gaelski
+name.language.gez	geez
+name.language.gil	gilbertski
+name.language.gl	galicijski
+name.language.gmh	srednjogornjonjemački
+name.language.gn	gvaranski
+name.language.goh	starovisokonjemački
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotski
+name.language.grb	grebo
+name.language.grc	starogrčki
+name.language.gsw	švicarski njemački
+name.language.gu	gudžaratski
+name.language.guz	gusii
+name.language.gv	manski
+name.language.gwi	gwich’in
+name.language.ha	hausa
+name.language.hai	haidi
+name.language.hak	hakka kineski
+name.language.haw	havajski
+name.language.hax	južni haida
+name.language.he	hebrejski
+name.language.hi	hindski
+name.language.hil	hiligaynonski
+name.language.hit	hetitski
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	hrvatski
+name.language.hsb	gornjolužički
+name.language.hsn	xiang kineski
+name.language.ht	haićanski kreolski
+name.language.hu	mađarski
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	armenski
+name.language.hz	herero
+name.language.ia	interlingua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indonezijski
+name.language.ie	interligua
+name.language.ig	igbo
+name.language.ii	sichuan ji
+name.language.ik	inupiaq
+name.language.ikt	zapadnokanadski inuktitut
+name.language.ilo	iloko
+name.language.inh	ingušetski
+name.language.io	ido
+name.language.is	islandski
+name.language.it	talijanski
+name.language.iu	inuktitut
+name.language.ja	japanski
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	judejsko-perzijski
+name.language.jrb	judejsko-arapski
+name.language.jv	javanski
+name.language.ka	gruzijski
+name.language.kaa	kara-kalpak
+name.language.kab	kabilski
+name.language.kac	kačinski
+name.language.kaj	kaje
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardinski
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	zelenortski
+name.language.kfo	koro
+name.language.kg	kongo
+name.language.kgp	kaingang
+name.language.kha	khasi
+name.language.kho	khotanese
+name.language.khq	koyra chiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	kazaški
+name.language.kkj	kako
+name.language.kl	kalaallisut
+name.language.kln	kalenjin
+name.language.km	kmerski
+name.language.kmb	kimbundu
+name.language.kn	karnatački
+name.language.ko	korejski
+name.language.koi	komi-permski
+name.language.kok	konkani
+name.language.kos	naurski
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karachay-balkar
+name.language.krl	karelijski
+name.language.kru	kuruški
+name.language.ks	kašmirski
+name.language.ksb	shambala
+name.language.ksf	bafia
+name.language.ksh	kelnski
+name.language.ku	kurdski
+name.language.kum	kumyk
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	kornski
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kirgiski
+name.language.la	latinski
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luksemburški
+name.language.lez	lezgiški
+name.language.lg	ganda
+name.language.li	limburški
+name.language.lij	ligurski
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombardski
+name.language.ln	lingala
+name.language.lo	laoski
+name.language.lol	mongo
+name.language.lou	lujzijanski kreolski
+name.language.loz	lozi
+name.language.lrc	sjevernolurski
+name.language.lsm	saamia
+name.language.lt	litavski
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	lushai
+name.language.luy	luyia
+name.language.lv	latvijski
+name.language.mad	madurski
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makasar
+name.language.man	mandingo
+name.language.mas	masajski
+name.language.mde	maba
+name.language.mdf	moksha
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	mauricijski kreolski
+name.language.mg	malgaški
+name.language.mga	srednjoirski
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mh	maršalski
+name.language.mi	maorski
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	makedonski
+name.language.ml	malajalamski
+name.language.mn	mongolski
+name.language.mnc	mandžurski
+name.language.mni	manipurski
+name.language.moe	innu-aimun
+name.language.moh	mohok
+name.language.mos	mossi
+name.language.mr	marathski
+name.language.ms	malajski
+name.language.mt	malteški
+name.language.mua	mundang
+name.language.mul	više jezika
+name.language.mus	creek
+name.language.mwl	mirandski
+name.language.mwr	marwari
+name.language.my	burmanski
+name.language.mye	myene
+name.language.myv	mordvinski
+name.language.mzn	mazanderanski
+name.language.na	nauru
+name.language.nan	min nan kineski
+name.language.nap	napolitanski
+name.language.naq	nama
+name.language.nb	norveški bokmål
+name.language.nd	sjeverni ndebele
+name.language.nds	donjonjemački
+name.language.nds-NL	donjosaksonski
+name.language.ne	nepalski
+name.language.new	newari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niujski
+name.language.nl	nizozemski
+name.language.nl-BE	flamanski
+name.language.nmg	kwasio
+name.language.nn	norveški nynorsk
+name.language.nnh	ngiemboon
+name.language.no	norveški
+name.language.nog	nogajski
+name.language.non	staronorveški
+name.language.nqo	n’ko
+name.language.nr	južni ndebele
+name.language.nso	sjeverni sotski
+name.language.nus	nuerski
+name.language.nv	navajo
+name.language.nwc	klasični newari
+name.language.ny	njandža
+name.language.nym	nyamwezi
+name.language.nyn	nyankole
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	okcitanski
+name.language.oj	ojibwa
+name.language.ojb	sjeverozapadni ojibwa
+name.language.ojc	centralni ojibwa
+name.language.ojs	oji-cree
+name.language.ojw	zapadni ojibwa
+name.language.oka	okanagan
+name.language.om	oromski
+name.language.or	orijski
+name.language.os	osetski
+name.language.osa	osage
+name.language.ota	turski - otomanski
+name.language.pa	pandžapski
+name.language.pag	pangasinan
+name.language.pal	pahlavi
+name.language.pam	pampanga
+name.language.pap	papiamento
+name.language.pau	palauanski
+name.language.pcm	nigerijski pidžin
+name.language.peo	staroperzijski
+name.language.phn	fenički
+name.language.pi	pali
+name.language.pis	pijin
+name.language.pl	poljski
+name.language.pon	pohnpeian
+name.language.pqm	maliseet-Passamaquoddy
+name.language.prg	pruski
+name.language.pro	staroprovansalski
+name.language.ps	paštunski
+name.language.pt	portugalski
+name.language.pt-BR	brazilski portugalski
+name.language.pt-PT	europski portugalski
+name.language.qu	kečuanski
+name.language.quc	kiče
+name.language.raj	rajasthani
+name.language.rap	rapa nui
+name.language.rar	rarotonški
+name.language.rhg	rohindža
+name.language.rm	retoromanski
+name.language.rn	rundi
+name.language.ro	rumunjski
+name.language.ro-MD	moldavski
+name.language.rof	rombo
+name.language.rom	romski
+name.language.ru	ruski
+name.language.rup	aromunski
+name.language.rw	kinyarwanda
+name.language.rwk	rwa
+name.language.sa	sanskrtski
+name.language.sad	sandawe
+name.language.sah	jakutski
+name.language.sam	samarijanski aramejski
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santalski
+name.language.sba	ngambay
+name.language.sbp	sangu
+name.language.sc	sardski
+name.language.scn	sicilijski
+name.language.sco	škotski
+name.language.sd	sindski
+name.language.sdh	južnokurdski
+name.language.se	sjeverni sami
+name.language.see	seneca
+name.language.seh	sena
+name.language.sel	selkupski
+name.language.ses	koyraboro senni
+name.language.sg	sango
+name.language.sga	staroirski
+name.language.sh	srpsko-hrvatski
+name.language.shi	tachelhit
+name.language.shn	shan
+name.language.shu	čadski arapski
+name.language.si	sinhaleški
+name.language.sid	sidamo
+name.language.sk	slovački
+name.language.sl	slovenski
+name.language.slh	južni lushootseed
+name.language.sm	samoanski
+name.language.sma	južni sami
+name.language.smj	lule sami
+name.language.smn	inari sami
+name.language.sms	skolt sami
+name.language.sn	shona
+name.language.snk	soninke
+name.language.so	somalski
+name.language.sog	sogdien
+name.language.sq	albanski
+name.language.sr	srpski
+name.language.srn	sranan tongo
+name.language.srr	serer
+name.language.ss	svati
+name.language.ssy	saho
+name.language.st	sesotski
+name.language.str	sjeverni sališki
+name.language.su	sundanski
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumerski
+name.language.sv	švedski
+name.language.sw	svahili
+name.language.sw-CD	kongoanski svahili
+name.language.swb	komorski
+name.language.syc	klasični sirski
+name.language.syr	sirijski
+name.language.szl	šleski
+name.language.ta	tamilski
+name.language.tce	južni tutchone
+name.language.te	teluški
+name.language.tem	temne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadžički
+name.language.tgx	tagish
+name.language.th	tajlandski
+name.language.tht	tahltan
+name.language.ti	tigrinja
+name.language.tig	tigriški
+name.language.tk	turkmenski
+name.language.tkl	tokelaunski
+name.language.tl	tagalog
+name.language.tlh	klingonski
+name.language.tli	tlingit
+name.language.tmh	tamašečki
+name.language.tn	cvana
+name.language.to	tonganski
+name.language.tog	nyasa tonga
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turski
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsi	tsimshian
+name.language.tt	tatarski
+name.language.ttm	sjeverni tutchone
+name.language.tum	tumbuka
+name.language.tvl	tuvaluanski
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahićanski
+name.language.tyv	tuvinski
+name.language.tzm	tamašek (Srednji Atlas)
+name.language.udm	udmurtski
+name.language.ug	ujgurski
+name.language.uga	ugaritski
+name.language.uk	ukrajinski
+name.language.umb	umbundu
+name.language.und	nepoznati jezik
+name.language.ur	urdski
+name.language.uz	uzbečki
+name.language.ve	venda
+name.language.vec	venecijanski
+name.language.vi	vijetnamski
+name.language.vmw	makhuwa
+name.language.vo	volapük
+name.language.vot	votski
+name.language.vun	vunjo
+name.language.wa	valonski
+name.language.wae	walserski
+name.language.wal	walamo
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	warlpiri
+name.language.wo	volof
+name.language.wuu	wu kineski
+name.language.xal	kalmyk
+name.language.xh	xhosa
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yap	japski
+name.language.yav	yangben
+name.language.ybb	yemba
+name.language.yi	jidiš
+name.language.yo	jorupski
+name.language.yrl	nheengatu
+name.language.yue	kantonski
+name.language.za	zhuang
+name.language.zap	zapotečki
+name.language.zbl	Blissovi simboli
+name.language.zen	zenaga
+name.language.zgh	standardni marokanski tamašek
+name.language.zh	kineski
+name.language.zh-Hans	kineski (pojednostavljeni)
+name.language.zh-Hant	kineski (tradicionalni)
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	bez jezičnog sadržaja
+name.language.zza	zazaki
+name.long.field.day	dan
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	era
+name.long.field.hour	sat
+name.long.field.minute	minuta
+name.long.field.month	mjesec
+name.long.field.quarter	kvartal
+name.long.field.second	sekunda
+name.long.field.timeZoneName	vremenska zona
+name.long.field.weekOfYear	tjedan
+name.long.field.weekday	dan u tjednu
+name.long.field.year	godina
+name.narrow.field.day	d.
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	era
+name.narrow.field.hour	h
+name.narrow.field.minute	min
+name.narrow.field.month	m.
+name.narrow.field.quarter	kv.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	zona
+name.narrow.field.weekOfYear	tj.
+name.narrow.field.weekday	dan u tj.
+name.narrow.field.year	g.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Svijet
+name.region.002	Afrika
+name.region.003	Sjevernoamerički kontinent
+name.region.005	Južna Amerika
+name.region.009	Oceanija
+name.region.011	Zapadna Afrika
+name.region.013	Centralna Amerika
+name.region.014	Istočna Afrika
+name.region.015	Sjeverna Afrika
+name.region.017	Središnja Afrika
+name.region.018	Južna Afrika
+name.region.019	Amerike
+name.region.021	Sjeverna Amerika
+name.region.029	Karibi
+name.region.030	Istočna Azija
+name.region.034	Južna Azija
+name.region.035	Jugoistočna Azija
+name.region.039	Južna Europa
+name.region.053	Australazija
+name.region.054	Melanezija
+name.region.057	Mikronezijsko područje
+name.region.061	Polinezija
+name.region.142	Azija
+name.region.143	Srednja Azija
+name.region.145	Zapadna Azija
+name.region.150	Europa
+name.region.151	Istočna Europa
+name.region.154	Sjeverna Europa
+name.region.155	Zapadna Europa
+name.region.202	Subsaharska Afrika
+name.region.419	Latinska Amerika
+name.region.AC	Otok Uzašašća
+name.region.AD	Andora
+name.region.AE	Ujedinjeni Arapski Emirati
+name.region.AF	Afganistan
+name.region.AG	Antigva i Barbuda
+name.region.AI	Angvila
+name.region.AL	Albanija
+name.region.AM	Armenija
+name.region.AO	Angola
+name.region.AQ	Antarktika
+name.region.AR	Argentina
+name.region.AS	Američka Samoa
+name.region.AT	Austrija
+name.region.AU	Australija
+name.region.AW	Aruba
+name.region.AX	Ålandski otoci
+name.region.AZ	Azerbajdžan
+name.region.BA	Bosna i Hercegovina
+name.region.BB	Barbados
+name.region.BD	Bangladeš
+name.region.BE	Belgija
+name.region.BF	Burkina Faso
+name.region.BG	Bugarska
+name.region.BH	Bahrein
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint Barthélemy
+name.region.BM	Bermudi
+name.region.BN	Brunej
+name.region.BO	Bolivija
+name.region.BQ	Karipski otoci Nizozemske
+name.region.BR	Brazil
+name.region.BS	Bahami
+name.region.BT	Butan
+name.region.BV	Otok Bouvet
+name.region.BW	Bocvana
+name.region.BY	Bjelorusija
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kokosovi (Keelingovi) Otoci
+name.region.CD	Kongo - Kinshasa
+name.region.CF	Srednjoafrička Republika
+name.region.CG	Kongo - Brazzaville
+name.region.CH	Švicarska
+name.region.CI	Obala Bjelokosti
+name.region.CK	Cookovi Otoci
+name.region.CL	Čile
+name.region.CM	Kamerun
+name.region.CN	Kina
+name.region.CO	Kolumbija
+name.region.CP	Otok Clipperton
+name.region.CQ	Sark
+name.region.CR	Kostarika
+name.region.CU	Kuba
+name.region.CV	Zelenortska Republika
+name.region.CW	Curaçao
+name.region.CX	Božićni Otok
+name.region.CY	Cipar
+name.region.CZ	Češka
+name.region.DE	Njemačka
+name.region.DG	Diego Garcia
+name.region.DJ	Džibuti
+name.region.DK	Danska
+name.region.DM	Dominika
+name.region.DO	Dominikanska Republika
+name.region.DZ	Alžir
+name.region.EA	Ceuta i Melilla
+name.region.EC	Ekvador
+name.region.EE	Estonija
+name.region.EG	Egipat
+name.region.EH	Zapadna Sahara
+name.region.ER	Eritreja
+name.region.ES	Španjolska
+name.region.ET	Etiopija
+name.region.EU	Europska unija
+name.region.EZ	eurozona
+name.region.FI	Finska
+name.region.FJ	Fidži
+name.region.FK	Falklandski Otoci
+name.region.FM	Mikronezija
+name.region.FO	Farski Otoci
+name.region.FR	Francuska
+name.region.GA	Gabon
+name.region.GB	Ujedinjeno Kraljevstvo
+name.region.GD	Grenada
+name.region.GE	Gruzija
+name.region.GF	Francuska Gijana
+name.region.GG	Guernsey
+name.region.GH	Gana
+name.region.GI	Gibraltar
+name.region.GL	Grenland
+name.region.GM	Gambija
+name.region.GN	Gvineja
+name.region.GP	Guadalupe
+name.region.GQ	Ekvatorska Gvineja
+name.region.GR	Grčka
+name.region.GS	Južna Georgia i Otoci Južni Sandwich
+name.region.GT	Gvatemala
+name.region.GU	Guam
+name.region.GW	Gvineja Bisau
+name.region.GY	Gvajana
+name.region.HK	PUP Hong Kong Kina
+name.region.HM	Otoci Heard i McDonald
+name.region.HN	Honduras
+name.region.HR	Hrvatska
+name.region.HT	Haiti
+name.region.HU	Mađarska
+name.region.IC	Kanari
+name.region.ID	Indonezija
+name.region.IE	Irska
+name.region.IL	Izrael
+name.region.IM	Otok Man
+name.region.IN	Indija
+name.region.IO	Britanski Indijskooceanski Teritorij
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Island
+name.region.IT	Italija
+name.region.JE	Jersey
+name.region.JM	Jamajka
+name.region.JO	Jordan
+name.region.JP	Japan
+name.region.KE	Kenija
+name.region.KG	Kirgistan
+name.region.KH	Kambodža
+name.region.KI	Kiribati
+name.region.KM	Komori
+name.region.KN	Sveti Kristofor i Nevis
+name.region.KP	Sjeverna Koreja
+name.region.KR	Južna Koreja
+name.region.KW	Kuvajt
+name.region.KY	Kajmanski Otoci
+name.region.KZ	Kazahstan
+name.region.LA	Laos
+name.region.LB	Libanon
+name.region.LC	Sveta Lucija
+name.region.LI	Lihtenštajn
+name.region.LK	Šri Lanka
+name.region.LR	Liberija
+name.region.LS	Lesoto
+name.region.LT	Litva
+name.region.LU	Luksemburg
+name.region.LV	Latvija
+name.region.LY	Libija
+name.region.MA	Maroko
+name.region.MC	Monako
+name.region.MD	Moldavija
+name.region.ME	Crna Gora
+name.region.MF	Saint Martin
+name.region.MG	Madagaskar
+name.region.MH	Maršalovi Otoci
+name.region.MK	Sjeverna Makedonija
+name.region.ML	Mali
+name.region.MM	Mjanmar (Burma)
+name.region.MN	Mongolija
+name.region.MO	PUP Makao Kina
+name.region.MP	Sjevernomarijanski Otoci
+name.region.MQ	Martinik
+name.region.MR	Mauretanija
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauricijus
+name.region.MV	Maldivi
+name.region.MW	Malavi
+name.region.MX	Meksiko
+name.region.MY	Malezija
+name.region.MZ	Mozambik
+name.region.NA	Namibija
+name.region.NC	Nova Kaledonija
+name.region.NE	Niger
+name.region.NF	Otok Norfolk
+name.region.NG	Nigerija
+name.region.NI	Nikaragva
+name.region.NL	Nizozemska
+name.region.NO	Norveška
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Novi Zeland
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Francuska Polinezija
+name.region.PG	Papua Nova Gvineja
+name.region.PH	Filipini
+name.region.PK	Pakistan
+name.region.PL	Poljska
+name.region.PM	Sveti Petar i Mikelon
+name.region.PN	Pitcairnovi Otoci
+name.region.PR	Portoriko
+name.region.PS	Palestinsko područje
+name.region.PT	Portugal
+name.region.PW	Palau
+name.region.PY	Paragvaj
+name.region.QA	Katar
+name.region.QO	Vanjska područja Oceanije
+name.region.RE	Réunion
+name.region.RO	Rumunjska
+name.region.RS	Srbija
+name.region.RU	Rusija
+name.region.RW	Ruanda
+name.region.SA	Saudijska Arabija
+name.region.SB	Salomonovi Otoci
+name.region.SC	Sejšeli
+name.region.SD	Sudan
+name.region.SE	Švedska
+name.region.SG	Singapur
+name.region.SH	Sveta Helena
+name.region.SI	Slovenija
+name.region.SJ	Svalbard i Jan Mayen
+name.region.SK	Slovačka
+name.region.SL	Sijera Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalija
+name.region.SR	Surinam
+name.region.SS	Južni Sudan
+name.region.ST	Sveti Toma i Princip
+name.region.SV	Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Sirija
+name.region.SZ	Esvatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Otoci Turks i Caicos
+name.region.TD	Čad
+name.region.TF	Francuski Južni Teritoriji
+name.region.TG	Togo
+name.region.TH	Tajland
+name.region.TJ	Tadžikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunis
+name.region.TO	Tonga
+name.region.TR	Turska
+name.region.TT	Trinidad i Tobago
+name.region.TV	Tuvalu
+name.region.TW	Tajvan
+name.region.TZ	Tanzanija
+name.region.UA	Ukrajina
+name.region.UG	Uganda
+name.region.UM	Mali udaljeni otoci SAD-a
+name.region.UN	Ujedinjeni narodi
+name.region.US	Sjedinjene Američke Države
+name.region.UY	Urugvaj
+name.region.UZ	Uzbekistan
+name.region.VA	Vatikan
+name.region.VC	Sveti Vincent i Grenadini
+name.region.VE	Venezuela
+name.region.VG	Britanski Djevičanski Otoci
+name.region.VI	Američki Djevičanski Otoci
+name.region.VN	Vijetnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis i Futuna
+name.region.WS	Samoa
+name.region.XA	pseudo naglasci
+name.region.XB	pseudo bidi
+name.region.XK	Kosovo
+name.region.YE	Jemen
+name.region.YT	Mayotte
+name.region.ZA	Južnoafrička Republika
+name.region.ZM	Zambija
+name.region.ZW	Zimbabve
+name.region.ZZ	nepoznato područje
+name.script.Adlm	adlam pismo
+name.script.Afak	afaka pismo
+name.script.Arab	arapsko pismo
+name.script.Aran	nastaliq pismo
+name.script.Armi	aramejsko pismo
+name.script.Armn	armensko pismo
+name.script.Avst	avestansko pismo
+name.script.Bali	balijsko pismo
+name.script.Bamu	bamum pismo
+name.script.Bass	bassa vah pismo
+name.script.Batk	batak pismo
+name.script.Beng	bengalsko pismo
+name.script.Blis	blissymbols
+name.script.Bopo	bopomofo pismo
+name.script.Brah	brahmi pismo
+name.script.Brai	brajica
+name.script.Bugi	buginsko pismo
+name.script.Buhd	buhid pismo
+name.script.Cakm	čakmansko pismo
+name.script.Cans	unificirani kanadski aboriđinski slogovi
+name.script.Cari	karijsko pismo
+name.script.Cham	čamsko pismo
+name.script.Cher	čeroki pismo
+name.script.Cirt	cirth pismo
+name.script.Copt	koptsko pismo
+name.script.Cprt	cypriot pismo
+name.script.Cyrl	ćirilica
+name.script.Cyrs	staroslavenska crkvena čirilica
+name.script.Deva	devangari pismo
+name.script.Dsrt	deseret pismo
+name.script.Egyd	egipatsko narodno pismo
+name.script.Egyh	egipatsko hijeratsko pismo
+name.script.Egyp	egipatski hijeroglifi
+name.script.Ethi	etiopsko pismo
+name.script.Geok	gruzijsko khutsuri pismo
+name.script.Geor	gruzijsko pismo
+name.script.Glag	glagoljica
+name.script.Goth	gotičko pismo
+name.script.Gran	grantha pismo
+name.script.Grek	grčko pismo
+name.script.Gujr	gudžaratsko pismo
+name.script.Guru	gurmukhi pismo
+name.script.Hanb	hanb pismo
+name.script.Hang	hangul pismo
+name.script.Hani	hansko pismo
+name.script.Hano	hanunoo pismo
+name.script.Hans	pojednostavljeno pismo
+name.script.Hant	tradicionalno pismo
+name.script.Hebr	hebrejsko pismo
+name.script.Hira	hiragana pismo
+name.script.Hluw	anatolijski hijeroglifi
+name.script.Hmng	pahawh hmong pismo
+name.script.Hrkt	japansko slogovno pismo
+name.script.Hung	staro mađarsko pismo
+name.script.Inds	indijsko pismo
+name.script.Ital	staro talijansko pismo
+name.script.Jamo	jamo pismo
+name.script.Java	javansko pismo
+name.script.Jpan	japansko pismo
+name.script.Jurc	jurchen pismo
+name.script.Kali	kayah li pismo
+name.script.Kana	katakana pismo
+name.script.Khar	kharoshthi pismo
+name.script.Khmr	kmersko pismo
+name.script.Khoj	khojki pismo
+name.script.Knda	kannada pismo
+name.script.Kore	korejsko pismo
+name.script.Kpel	kpelle pismo
+name.script.Kthi	kaithi pismo
+name.script.Lana	lanna pismo
+name.script.Laoo	laosko pismo
+name.script.Latf	fraktur latinica
+name.script.Latg	keltska latinica
+name.script.Latn	latinica
+name.script.Lepc	lepcha pismo
+name.script.Limb	limbu pismo
+name.script.Lina	linear A pismo
+name.script.Linb	linear B pismo
+name.script.Lisu	fraser pismo
+name.script.Loma	loma pismo
+name.script.Lyci	likijsko pismo
+name.script.Lydi	lidijsko pismo
+name.script.Mand	mandai pismo
+name.script.Mani	manihejsko pismo
+name.script.Maya	majanski hijeroglifi
+name.script.Mend	mende pismo
+name.script.Merc	meroitski kurziv
+name.script.Mero	meroitic pismo
+name.script.Mlym	malajalamsko pismo
+name.script.Mong	mongolsko pismo
+name.script.Moon	moon pismo
+name.script.Mroo	mro pismo
+name.script.Mtei	meitei mayek pismo
+name.script.Mymr	mjanmarsko pismo
+name.script.Narb	staro sjevernoarapsko pismo
+name.script.Nbat	nabatejsko pismo
+name.script.Nkgb	naxi geba pismo
+name.script.Nkoo	n’ko pismo
+name.script.Nshu	nushu pismo
+name.script.Ogam	ogham pismo
+name.script.Olck	ol chiki pismo
+name.script.Orkh	orkhon pismo
+name.script.Orya	orijsko pismo
+name.script.Osma	osmanya pismo
+name.script.Palm	palmyrene pismo
+name.script.Perm	staro permic pismo
+name.script.Phag	phags-pa pismo
+name.script.Phli	pisani pahlavi
+name.script.Phlp	psalter pahlavi
+name.script.Phlv	pahlavi pismo
+name.script.Phnx	feničko pismo
+name.script.Plrd	pollard fonetsko pismo
+name.script.Prti	pisani parthian
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang pismo
+name.script.Rohg	hanifi pismo
+name.script.Roro	rongorongo pismo
+name.script.Runr	runsko pismo
+name.script.Samr	samaritansko pismo
+name.script.Sara	sarati pismo
+name.script.Sarb	staro južnoarapsko pismo
+name.script.Saur	saurashtra pismo
+name.script.Sgnw	znakovno pismo
+name.script.Shaw	shavian pismo
+name.script.Shrd	sharada pismo
+name.script.Sind	khudawadi pismo
+name.script.Sinh	sinhaleško pismo
+name.script.Sora	sora sompeng pismo
+name.script.Sund	sundansko pismo
+name.script.Sylo	syloti nagri pismo
+name.script.Syrc	sirijsko pismo
+name.script.Syre	sirijsko estrangelo pismo
+name.script.Syrj	pismo zapadne Sirije
+name.script.Syrn	pismo istočne Sirije
+name.script.Tagb	tagbanwa pismo
+name.script.Takr	takri pismo
+name.script.Tale	tai le pismo
+name.script.Talu	novo tai lue pismo
+name.script.Taml	tamilsko pismo
+name.script.Tang	tangut pismo
+name.script.Tavt	tai viet pismo
+name.script.Telu	teluško pismo
+name.script.Teng	tengwar pismo
+name.script.Tfng	tifinagh pismo
+name.script.Tglg	tagalog pismo
+name.script.Thaa	thaana pismo
+name.script.Thai	tajsko pismo
+name.script.Tibt	tibetansko pismo
+name.script.Tirh	tirhuta pismo
+name.script.Ugar	ugaritsko pismo
+name.script.Vaii	vai pismo
+name.script.Visp	Visible Speech
+name.script.Wara	varang kshiti pismo
+name.script.Wole	woleai pismo
+name.script.Xpeo	staro perzijsko pismo
+name.script.Xsux	sumersko-akadsko cuneiform pismo
+name.script.Yiii	yi pismo
+name.script.Zinh	nasljedno pismo
+name.script.Zmth	matematičko znakovlje
+name.script.Zsye	emotikoni
+name.script.Zsym	simboli
+name.script.Zxxx	jezik bez pismenosti
+name.script.Zyyy	zajedničko pismo
+name.script.Zzzz	nepoznato pismo
+name.short.field.day	d.
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	era
+name.short.field.hour	h
+name.short.field.minute	min
+name.short.field.month	mj.
+name.short.field.quarter	kv.
+name.short.field.second	s
+name.short.field.timeZoneName	zona
+name.short.field.weekOfYear	tj.
+name.short.field.weekday	dan u tjed.
+name.short.field.year	g.
+name.short.language.az	azerski
+name.short.language.en-GB	engleski (UK)
+name.short.language.en-US	engleski (SAD)
+name.short.region.GB	UK
+name.short.region.HK	Hong Kong
+name.short.region.MO	Makao
+name.short.region.PS	Palestina
+name.short.region.UN	UN
+name.short.region.US	SAD
+name.variant.1606NICT	kasni srednjofrancuski do 1606.
+name.variant.1694ACAD	rani moderni francuski
+name.variant.1901	tradicionalan njemački pravopis
+name.variant.1959ACAD	akademski
+name.variant.1994	standardizirani resian pravopis
+name.variant.1996	njemačka ortografija iz 1996.
+name.variant.ALUKU	aluku dijalekt
+name.variant.AREVELA	istočno-armenijski
+name.variant.AREVMDA	zapadno-armenijski
+name.variant.BAKU1926	unificirana turska abeceda
+name.variant.BISKE	san giorgio/bila dijalekt
+name.variant.BOONT	boontling
+name.variant.EMODENG	rani moderni engleski
+name.variant.FONIPA	IPA fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.KKCOR	Uobičajeni pravopis
+name.variant.KSCOR	standardna ortografija
+name.variant.LIPAW	lipovački dijalekt resian jezika
+name.variant.METELKO	metelčica
+name.variant.MONOTON	monotono
+name.variant.NEDIS	natisone dijalekt
+name.variant.NJIVA	Gniva/Njiva dijalekt
+name.variant.NULIK	moderni volapuk
+name.variant.OSOJS	oseacco/osojane dijalekt
+name.variant.PAMAKA	pamaka dijalekt
+name.variant.PINYIN	Pinyin romanizacija
+name.variant.POLYTON	politono
+name.variant.POSIX	Računalo
+name.variant.REVISED	izmijenjen pravopis
+name.variant.ROZAJ	resian
+name.variant.SAAHO	saho
+name.variant.SCOTLAND	škotski standardni engleski
+name.variant.SCOUSE	scouse
+name.variant.SOLBA	stolvizza/solbica dijalekt
+name.variant.TARASK	taraskievica pravopis
+name.variant.UCCOR	ujednačena ortografija
+name.variant.UCRCOR	ujednačena revidirana ortografija
+name.variant.VALENCIA	valencijski
+name.variant.WADEGILE	Wade-Giles romanizacija
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0} – {1}
+relative.long.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.long.day.future	za {0} dana|one=za {0} dan
+relative.long.day.past	prije {0} dana|one=prije {0} dan
+relative.long.hour.auto	0=ovaj sat
+relative.long.hour.future	za {0} sati|one=za {0} sat|few=za {0} sata
+relative.long.hour.past	prije {0} sati|one=prije {0} sat|few=prije {0} sata
+relative.long.minute.auto	0=ova minuta
+relative.long.minute.future	za {0} minuta|one=za {0} minutu|few=za {0} minute
+relative.long.minute.past	prije {0} minuta|one=prije {0} minutu|few=prije {0} minute
+relative.long.month.auto	-1=prošli mjesec|0=ovaj mjesec|1=sljedeći mjesec
+relative.long.month.future	za {0} mjeseci|one=za {0} mjesec|few=za {0} mjeseca
+relative.long.month.past	prije {0} mjeseci|one=prije {0} mjesec|few=prije {0} mjeseca
+relative.long.quarter.auto	-1=prošli kvartal|0=ovaj kvartal|1=sljedeći kvartal
+relative.long.quarter.future	za {0} kvartala|one=za {0} kvartal
+relative.long.quarter.past	prije {0} kvartala|one=prije {0} kvartal
+relative.long.second.auto	0=sad
+relative.long.second.future	za {0} sekundi|one=za {0} sekundu|few=za {0} sekunde
+relative.long.second.past	prije {0} sekundi|one=prije {0} sekundu|few=prije {0} sekunde
+relative.long.week.auto	-1=prošli tjedan|0=ovaj tjedan|1=sljedeći tjedan
+relative.long.week.future	za {0} tjedana|one=za {0} tjedan|few=za {0} tjedna
+relative.long.week.past	prije {0} tjedana|one=prije {0} tjedan|few=prije {0} tjedna
+relative.long.year.auto	-1=prošle godine|0=ove godine|1=sljedeće godine
+relative.long.year.future	za {0} godina|one=za {0} godinu|few=za {0} godine
+relative.long.year.past	prije {0} godina|one=prije {0} godinu|few=prije {0} godine
+relative.narrow.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.narrow.day.future	za {0} d
+relative.narrow.day.past	prije {0} d
+relative.narrow.hour.auto	0=ovaj sat
+relative.narrow.hour.future	za {0} h
+relative.narrow.hour.past	prije {0} h
+relative.narrow.minute.auto	0=ova minuta
+relative.narrow.minute.future	za {0} min
+relative.narrow.minute.past	prije {0} min
+relative.narrow.month.auto	-1=prošli mj.|0=ovaj mj.|1=sljedeći mj.
+relative.narrow.month.future	za {0} mj.
+relative.narrow.month.past	prije {0} mj.
+relative.narrow.quarter.auto	-1=prošli kv.|0=ovaj kv.|1=sljedeći kv.
+relative.narrow.quarter.future	za {0} kv.
+relative.narrow.quarter.past	prije {0} kv.
+relative.narrow.second.auto	0=sad
+relative.narrow.second.future	za {0} s
+relative.narrow.second.past	prije {0} s
+relative.narrow.week.auto	-1=prošli tj.|0=ovaj tj.|1=sljedeći tj.
+relative.narrow.week.future	za {0} tj.
+relative.narrow.week.past	prije {0} tj.
+relative.narrow.year.auto	-1=prošle g.|0=ove g.|1=sljedeće g.
+relative.narrow.year.future	za {0} g.
+relative.narrow.year.past	prije {0} g.
+relative.short.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.short.day.future	za {0} dana|one=za {0} dan
+relative.short.day.past	prije {0} dana|one=prije {0} dan
+relative.short.hour.auto	0=ovaj sat
+relative.short.hour.future	za {0} h
+relative.short.hour.past	prije {0} h
+relative.short.minute.auto	0=ova minuta
+relative.short.minute.future	za {0} min
+relative.short.minute.past	prije {0} min
+relative.short.month.auto	-1=prošli mj.|0=ovaj mj.|1=sljedeći mj.
+relative.short.month.future	za {0} mj.
+relative.short.month.past	prije {0} mj.
+relative.short.quarter.auto	-1=prošli kv.|0=ovaj kv.|1=sljedeći kv.
+relative.short.quarter.future	za {0} kv.
+relative.short.quarter.past	prije {0} kv.
+relative.short.second.auto	0=sad
+relative.short.second.future	za {0} s
+relative.short.second.past	prije {0} s
+relative.short.week.auto	-1=prošli tj.|0=ovaj tj.|1=sljedeći tj.
+relative.short.week.future	za {0} tj.
+relative.short.week.past	prije {0} tj.
+relative.short.year.auto	-1=prošle god.|0=ove god.|1=sljedeće god.
+relative.short.year.future	za {0} g.
+relative.short.year.past	prije {0} g.
+symbols.latn	,|.|%|+|−|~|E|∞|NaN|:||
+unit.long.acre	katastarska jutra||{0} katastarskih jutara|one={0} katastarsko jutro|few={0} katastarska jutra
+unit.long.bit	bitovi||{0} bitova|one={0} bit|few={0} bita
+unit.long.byte	bajtovi||{0} bajtova|one={0} bajt|few={0} bajta
+unit.long.celsius	Celzijevi stupnjevi||{0} Celzijevih stupnjeva|one={0} Celzijev stupanj|few={0} Celzijeva stupnja
+unit.long.centimeter	centimetri|{0}/cm|{0} centimetara|one={0} centimetar|few={0} centimetra
+unit.long.day	dani|{0} dnevno|{0} dana|one={0} dan
+unit.long.degree	stupnjevi||{0} stupnjeva|one={0} stupanj|few={0} stupnja
+unit.long.fahrenheit	Fahrenheitovi stupnjevi||{0} Fahrenheitovih stupnjeva|one={0} Fahrenheitov stupanj|few={0} Fahrenheitova stupnja
+unit.long.fluid-ounce	tekuće unce||{0} tekućih unci|one={0} tekuća unca|few={0} tekuće unce
+unit.long.foot	stope|{0}/ft|{0} stopa|few={0} stope
+unit.long.gallon	galoni|{0}/gal|{0} galona|one={0} galon
+unit.long.gigabit	gigabiti||{0} gigabita|one={0} gigabit
+unit.long.gigabyte	gigabajti||{0} gigabajta|one={0} gigabajt
+unit.long.gram	grami|{0}/g|{0} grama|one={0} gram
+unit.long.hectare	hektari||{0} hektara|one={0} hektar|few={0} hektra
+unit.long.hour	sati|{0}/h|{0} sati|one={0} sat|few={0} sata
+unit.long.inch	inči|{0}/in|{0} inča|one={0} inč
+unit.long.kilobit	kilobiti||{0} kilobita|one={0} kilobit
+unit.long.kilobyte	kilobajti||{0} kilobajta|one={0} kilobajt
+unit.long.kilogram	kilogrami|{0}/kg|{0} kilograma|one={0} kilogram
+unit.long.kilometer	kilometri|{0}/km|{0} kilometara|one={0} kilometar|few={0} kilometra
+unit.long.kilometer-per-hour	kilometri na sat||{0} kilometara na sat|one={0} kilometar na sat|few={0} kilometra na sat
+unit.long.liter	litre|{0}/l|{0} litara|one={0} litra|few={0} litre
+unit.long.liter-per-kilometer	litre po kilometru||{0} litara po kilometru|one={0} litra po kilometru|few={0} litre po kilometru
+unit.long.megabit	megabiti||{0} megabita|one={0} megabit
+unit.long.megabyte	megabajti||{0} megabajta|one={0} megabajt
+unit.long.meter	metri|{0}/m|{0} metara|one={0} metar|few={0} metra
+unit.long.meter-per-second	metri u sekundi||{0} metara u sekundi|one={0} metar u sekundi|few={0} metra u sekundi
+unit.long.microsecond	mikrosekunde||{0} mikrosekundi|one={0} mikrosekunda|few={0} mikrosekunde
+unit.long.mile	milje||{0} milja|few={0} milje
+unit.long.mile-per-gallon	milje po galonu||{0} milja po galonu|few={0} milje po galonu
+unit.long.mile-per-hour	milje na sat||{0} milja na sat|few={0} milje na sat
+unit.long.mile-scandinavian	skandinavska milja||{0} skandinavskih milja|one={0} skandinavska milja|few={0} skandinavske milje
+unit.long.milliliter	mililitri||{0} mililitara|one={0} mililitar|few={0} mililitra
+unit.long.millimeter	milimetri||{0} milimetara|one={0} milimetar|few={0} milimetra
+unit.long.millisecond	milisekunde||{0} milisekundi|one={0} milisekunda|few={0} milisekunde
+unit.long.minute	minute|{0}/min|{0} minuta|few={0} minute
+unit.long.month	mjeseci|{0} mjesečno|{0} mjeseci|one={0} mjesec|few={0} mjeseca
+unit.long.nanosecond	nanosekunde||{0} nanosekundi|one={0} nanosekunda|few={0} nanosekunde
+unit.long.ounce	unce|{0}/oz|{0} unci|one={0} unca|few={0} unce
+unit.long.per	{0}/{1}
+unit.long.percent	postotak||{0} posto
+unit.long.petabyte	petabajti||{0} petabajta|one={0} petabajt
+unit.long.pound	funte|{0}/lb|{0} funti|one={0} funta|few={0} funte
+unit.long.second	sekunde|{0}/s|{0} sekundi|one={0} sekunda|few={0} sekunde
+unit.long.stone	kameni||{0} kamena|one={0} kamen
+unit.long.terabit	terabiti||{0} terabita|one={0} terabit
+unit.long.terabyte	terabajti||{0} terabajta|one={0} terabajt
+unit.long.week	tjedni|{0} tjedno|{0} tjedana|one={0} tjedan|few={0} tjedna
+unit.long.yard	jardi||{0} jardi|one={0} jard|few={0} jarda
+unit.long.year	godine|{0} godišnje|{0} godina|few={0} godine
+unit.narrow.acre	kj||{0} kj
+unit.narrow.bit	bit||{0} bitova|one={0} bit|few={0} bita
+unit.narrow.byte	bajt||{0} bajtova|one={0} bajt|few={0} bajta
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	d.|{0}/d.|{0} d.
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	h|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} m
+unit.narrow.month	mj.|{0}/mj.|{0} mj.
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	tj.|{0}/tj.|{0} tj.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	g.|{0}/g.|{0} g.
+unit.short.acre	kj||{0} kj
+unit.short.bit	bit||{0} bitova|one={0} bit|few={0} bita
+unit.short.byte	bajt||{0} bajtova|one={0} bajt|few={0} bajta
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dani|{0}/d.|{0} dana|one={0} dan
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	stope|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	h|{0}/h|{0} h
+unit.short.inch	inči|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mj.|{0}/mj.|{0} mj.
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0} %
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	s|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	tj.|{0}/tj.|{0} tj.
+unit.short.yard	jardi||{0} yd
+unit.short.year	g.|{0}/g.|{0} g.
+zone	GMT{0}|+HH:mm; -HH:mm|{0}|{1} ({0})
+zone.meta.Acre	Acre vrijeme|Acre standardno vrijeme|Acre ljetno vrijeme|||
+zone.meta.Afghanistan	|afganistansko vrijeme||||
+zone.meta.Africa_Central	|srednjoafričko vrijeme||||
+zone.meta.Africa_Eastern	|istočnoafričko vrijeme||||
+zone.meta.Africa_Southern	|južnoafričko vrijeme||||
+zone.meta.Africa_Western	|zapadnoafričko vrijeme||||
+zone.meta.Alaska	aljaško vrijeme|aljaško standardno vrijeme|aljaško ljetno vrijeme|||
+zone.meta.Almaty	altmajsko vrijeme|altmajsko standardno vrijeme|altmajsko ljetno vrijeme|||
+zone.meta.Amazon	amazonsko vrijeme|amazonsko standardno vrijeme|amazonsko ljetno vrijeme|||
+zone.meta.America_Central	središnje vrijeme|središnje standardno vrijeme|središnje ljetno vrijeme|||
+zone.meta.America_Eastern	istočno vrijeme|istočno standardno vrijeme|istočno ljetno vrijeme|||
+zone.meta.America_Mountain	planinsko vrijeme|planinsko standardno vrijeme|planinsko ljetno vrijeme|||
+zone.meta.America_Pacific	pacifičko vrijeme|pacifičko standardno vrijeme|pacifičko ljetno vrijeme|||
+zone.meta.Anadyr	anadirsko vrijeme|anadirsko standardno vrijeme|anadirsko ljetno vrijeme|||
+zone.meta.Apia	vrijeme Apije|standardno vrijeme Apije|ljetno vrijeme Apije|||
+zone.meta.Aqtau	vrijeme grada Aktau|standardno vrijeme grada Aktau|ljetno vrijeme grada Aktau|||
+zone.meta.Aqtobe	vrijeme grada Aktobe|standardno vrijeme grada Aktobe|ljetno vrijeme grada Aktobe|||
+zone.meta.Arabian	arapsko vrijeme|arapsko standardno vrijeme|arapsko ljetno vrijeme|||
+zone.meta.Argentina	argentinsko vrijeme|argentinsko standardno vrijeme|argentinsko ljetno vrijeme|||
+zone.meta.Argentina_Western	zapadnoargentinsko vrijeme|zapadnoargentinsko standardno vrijeme|zapadnoargentinsko ljetno vrijeme|||
+zone.meta.Armenia	armensko vrijeme|armensko standardno vrijeme|armensko ljetno vrijeme|||
+zone.meta.Atlantic	atlantsko vrijeme|atlantsko standardno vrijeme|atlantsko ljetno vrijeme|||
+zone.meta.Australia_Central	srednjoaustralsko vrijeme|srednjoaustralsko standardno vrijeme|srednjoaustralsko ljetno vrijeme|||
+zone.meta.Australia_CentralWestern	australsko središnje zapadno vrijeme|australsko središnje zapadno standardno vrijeme|australsko središnje zapadno ljetno vrijeme|||
+zone.meta.Australia_Eastern	istočnoaustralsko vrijeme|istočnoaustralsko standardno vrijeme|istočnoaustralsko ljetno vrijeme|||
+zone.meta.Australia_Western	zapadnoaustralsko vrijeme|zapadnoaustralsko standardno vrijeme|zapadnoaustralsko ljetno vrijeme|||
+zone.meta.Azerbaijan	azerbajdžansko vrijeme|azerbajdžansko standardno vrijeme|azerbajdžansko ljetno vrijeme|||
+zone.meta.Azores	azorsko vrijeme|azorsko standardno vrijeme|azorsko ljetno vrijeme|||
+zone.meta.Bangladesh	bangladeško vrijeme|bangladeško standardno vrijeme|bangladeško ljetno vrijeme|||
+zone.meta.Bhutan	|butansko vrijeme||||
+zone.meta.Bolivia	|bolivijsko vrijeme||||
+zone.meta.Brasilia	brazilsko vrijeme|brazilsko standardno vrijeme|brazilsko ljetno vrijeme|||
+zone.meta.Brunei	|vrijeme za Brunej Darussalam||||
+zone.meta.Cape_Verde	vrijeme Zelenortskog otočja|standardno vrijeme Zelenortskog otočja|ljetno vrijeme Zelenortskog otočja|||
+zone.meta.Casey	|vrijeme Caseyja||||
+zone.meta.Chamorro	|standardno vrijeme Chamorra||||
+zone.meta.Chatham	vrijeme Chathama|standardno vrijeme Chathama|ljetno vrijeme Chathama|||
+zone.meta.Chile	čileansko vrijeme|čileansko standardno vrijeme|čileansko ljetno vrijeme|||
+zone.meta.China	kinesko vrijeme|kinesko standardno vrijeme|kinesko ljetno vrijeme|||
+zone.meta.Christmas	|vrijeme Božićnog Otoka||||
+zone.meta.Cocos	|vrijeme Kokosovih Otoka||||
+zone.meta.Colombia	kolumbijsko vrijeme|kolumbijsko standardno vrijeme|kolumbijsko ljetno vrijeme|||
+zone.meta.Cook	vrijeme Cookovih Otoka|standardno vrijeme Cookovih Otoka|Cookovi Otoci, polusatni pomak, ljetno vrijeme|||
+zone.meta.Cuba	kubansko vrijeme|kubansko standardno vrijeme|kubansko ljetno vrijeme|||
+zone.meta.Davis	|vrijeme Davisa||||
+zone.meta.DumontDUrville	|vrijeme Dumont-d’Urvillea||||
+zone.meta.East_Timor	|istočnotimorsko vrijeme||||
+zone.meta.Easter	vrijeme Uskršnjeg otoka|standardno vrijeme Uskršnjeg otoka|ljetno vrijeme Uskršnjeg otoka|||
+zone.meta.Ecuador	|ekvadorsko vrijeme||||
+zone.meta.Europe_Central	srednjoeuropsko vrijeme|srednjoeuropsko standardno vrijeme|srednjoeuropsko ljetno vrijeme|CET|CET|CEST
+zone.meta.Europe_Eastern	istočnoeuropsko vrijeme|istočnoeuropsko standardno vrijeme|istočnoeuropsko ljetno vrijeme|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|dalekoistočno europsko vrijeme||||
+zone.meta.Europe_Western	zapadnoeuropsko vrijeme|zapadnoeuropsko standardno vrijeme|zapadnoeuropsko ljetno vrijeme|WET|WET|WEST
+zone.meta.Falkland	falklandsko vrijeme|falklandsko standardno vrijeme|falklandsko ljetno vrijeme|||
+zone.meta.Fiji	vrijeme Fidžija|standardno vrijeme Fidžija|ljetno vrijeme Fidžija|||
+zone.meta.French_Guiana	|vrijeme Francuske Gijane||||
+zone.meta.French_Southern	|vrijeme Francuskih Južnih Teritorija||||
+zone.meta.GMT	|univerzalno vrijeme|||GMT|
+zone.meta.Galapagos	|vrijeme Galapagosa||||
+zone.meta.Gambier	|vrijeme Gambiera||||
+zone.meta.Georgia	gruzijsko vrijeme|gruzijsko standardno vrijeme|gruzijsko ljetno vrijeme|||
+zone.meta.Gilbert_Islands	|vrijeme Gilbertovih otoka||||
+zone.meta.Greenland_Eastern	istočnogrenlandsko vrijeme|istočnogrenlandsko standardno vrijeme|istočnogrenlandsko ljetno vrijeme|||
+zone.meta.Greenland_Western	zapadnogrenlandsko vrijeme|zapadnogrenlandsko standardno vrijeme|zapadnogrenlandsko ljetno vrijeme|||
+zone.meta.Guam	|guamsko standardno vrijeme||||
+zone.meta.Gulf	|zaljevsko standardno vrijeme||||
+zone.meta.Guyana	|gvajansko vrijeme||||
+zone.meta.Hawaii	|havajsko-aleutsko standardno vrijeme||||
+zone.meta.Hawaii_Aleutian	havajsko-aleutsko vrijeme|havajsko-aleutsko standardno vrijeme|havajsko-aleutsko ljetno vrijeme|||
+zone.meta.Hong_Kong	hongkonško vrijeme|hongkonško standardno vrijeme|hongkonško ljetno vrijeme|||
+zone.meta.Hovd	hovdsko vrijeme|hovdsko standardno vrijeme|hovdsko ljetno vrijeme|||
+zone.meta.India	|indijsko vrijeme||||
+zone.meta.Indian_Ocean	|vrijeme Indijskog oceana||||
+zone.meta.Indochina	|indokinesko vrijeme||||
+zone.meta.Indonesia_Central	|srednjoindonezijsko vrijeme||||
+zone.meta.Indonesia_Eastern	|istočnoindonezijsko vrijeme||||
+zone.meta.Indonesia_Western	|zapadnoindonezijsko vrijeme||||
+zone.meta.Iran	iransko vrijeme|iransko standardno vrijeme|iransko ljetno vrijeme|||
+zone.meta.Irkutsk	irkutsko vrijeme|irkutsko standardno vrijeme|irkutsko ljetno vrijeme|||
+zone.meta.Israel	izraelsko vrijeme|izraelsko standardno vrijeme|izraelsko ljetno vrijeme|||
+zone.meta.Japan	japansko vrijeme|japansko standardno vrijeme|japansko ljetno vrijeme|||
+zone.meta.Kamchatka	Petropavlovsk-kamčatsko vrijeme|Petropavlovsk-kamčatsko standardno vrijeme|Petropavlovsk-kamčatsko ljetno vrijeme|||
+zone.meta.Kazakhstan	|kazahstansko vrijeme||||
+zone.meta.Kazakhstan_Eastern	|istočnokazahstansko vrijeme||||
+zone.meta.Kazakhstan_Western	|zapadnokazahstansko vrijeme||||
+zone.meta.Korea	korejsko vrijeme|korejsko standardno vrijeme|korejsko ljetno vrijeme|||
+zone.meta.Kosrae	|vrijeme Kosrae||||
+zone.meta.Krasnoyarsk	krasnojarsko vrijeme|krasnojarsko standardno vrijeme|krasnojarsko ljetno vrijeme|||
+zone.meta.Kyrgystan	|kirgistansko vrijeme||||
+zone.meta.Lanka	|lankansko vrijeme||||
+zone.meta.Line_Islands	|vrijeme Ekvatorskih otoka||||
+zone.meta.Lord_Howe	vrijeme otoka Lord Howe|standardno vrijeme otoka Lord Howe|ljetno vrijeme otoka Lord Howe|||
+zone.meta.Macau	makaosko vrijeme|standardno makaosko vrijeme|ljetno makaosko vrijeme|||
+zone.meta.Magadan	magadansko vrijeme|magadansko standardno vrijeme|magadansko ljetno vrijeme|||
+zone.meta.Malaysia	|malezijsko vrijeme||||
+zone.meta.Maldives	|maldivsko vrijeme||||
+zone.meta.Marquesas	|markižansko vrijeme||||
+zone.meta.Marshall_Islands	|vrijeme Maršalovih Otoka||||
+zone.meta.Mauritius	vrijeme Mauricijusa|standardno vrijeme Mauricijusa|ljetno vrijeme Mauricijusa|||
+zone.meta.Mawson	|mawsonsko vrijeme||||
+zone.meta.Mexico_Pacific	meksičko pacifičko vrijeme|meksičko pacifičko standardno vrijeme|meksičko pacifičko ljetno vrijeme|||
+zone.meta.Mongolia	ulanbatorsko vrijeme|ulanbatorsko standardno vrijeme|ulanbatorsko ljetno vrijeme|||
+zone.meta.Moscow	moskovsko vrijeme|moskovsko standardno vrijeme|moskovsko ljetno vrijeme|||
+zone.meta.Myanmar	|mjanmarsko vrijeme||||
+zone.meta.Nauru	|vrijeme Naurua||||
+zone.meta.Nepal	|nepalsko vrijeme||||
+zone.meta.New_Caledonia	vrijeme Nove Kaledonije|standardno vrijeme Nove Kaledonije|ljetno vrijeme Nove Kaledonije|||
+zone.meta.New_Zealand	novozelandsko vrijeme|novozelandsko standardno vrijeme|novozelandsko ljetno vrijeme|||
+zone.meta.Newfoundland	newfoundlandsko vrijeme|newfoundlandsko standardno vrijeme|newfoundlandsko ljetno vrijeme|||
+zone.meta.Niue	|vrijeme Niuea||||
+zone.meta.Norfolk	vrijeme Otoka Norfolk|standardno vrijeme Otoka Norfolk|ljetno vrijeme Otoka Norfolk|||
+zone.meta.Noronha	vrijeme grada Fernando de Noronha|standardno vrijeme grada Fernando de Noronha|ljetno vrijeme grada Fernando de Noronha|||
+zone.meta.North_Mariana	|vrijeme Sjevernomarijanskih Otoka||||
+zone.meta.Novosibirsk	novosibirsko vrijeme|novosibirsko standardno vrijeme|novosibirsko ljetno vrijeme|||
+zone.meta.Omsk	omsko vrijeme|omsko standardno vrijeme|omsko ljetno vrijeme|||
+zone.meta.Pakistan	pakistansko vrijeme|pakistansko standardno vrijeme|pakistansko ljetno vrijeme|||
+zone.meta.Palau	|vrijeme Palaua||||
+zone.meta.Papua_New_Guinea	|vrijeme Papue Nove Gvineje||||
+zone.meta.Paraguay	paragvajsko vrijeme|paragvajsko standardno vrijeme|paragvajsko ljetno vrijeme|||
+zone.meta.Peru	peruansko vrijeme|peruansko standardno vrijeme|peruansko ljetno vrijeme|||
+zone.meta.Philippines	filipinsko vrijeme|filipinsko standardno vrijeme|filipinsko ljetno vrijeme|||
+zone.meta.Phoenix_Islands	|vrijeme Otoka Phoenix||||
+zone.meta.Pierre_Miquelon	vrijeme za Sveti Petar i Mikelon|standardno vrijeme za Sveti Petar i Mikelon|ljetno vrijeme za Sveti Petar i Mikelon|||
+zone.meta.Pitcairn	|pitcairnsko vrijeme||||
+zone.meta.Ponape	|ponapejsko vrijeme||||
+zone.meta.Pyongyang	|pjongjanško vrijeme||||
+zone.meta.Qyzylorda	vrijeme grada Kizilorde|standardno vrijeme grada Kizilorde|ljetno vrijeme grada Kizilorde|||
+zone.meta.Reunion	|vrijeme Reuniona||||
+zone.meta.Rothera	|vrijeme Rothere||||
+zone.meta.Sakhalin	sahalinsko vrijeme|sahalinsko standardno vrijeme|sahalinsko ljetno vrijeme|||
+zone.meta.Samara	samarsko vrijeme|samarsko standardno vrijeme|samarsko ljetno vrijeme|||
+zone.meta.Samoa	samoansko vrijeme|samoansko standardno vrijeme|samoansko ljetno vrijeme|||
+zone.meta.Seychelles	|sejšelsko vrijeme||||
+zone.meta.Singapore	|singapursko vrijeme||||
+zone.meta.Solomon	|vrijeme Salomonovih Otoka||||
+zone.meta.South_Georgia	|vrijeme Južne Georgije||||
+zone.meta.Suriname	|surinamsko vrijeme||||
+zone.meta.Syowa	|vrijeme Syowe||||
+zone.meta.Tahiti	|vrijeme Tahitija||||
+zone.meta.Taipei	tajpeško vrijeme|tajpeško standardno vrijeme|tajpeško ljetno vrijeme|||
+zone.meta.Tajikistan	|tadžikistansko vrijeme||||
+zone.meta.Tokelau	|vrijeme Tokelaua||||
+zone.meta.Tonga	vrijeme Tonge|standardno vrijeme Tonge|ljetno vrijeme Tonge|||
+zone.meta.Truk	|vrijeme Chuuka||||
+zone.meta.Turkey	tursko vrijeme|tursko standardno vrijeme|tursko ljetno vrijeme|||
+zone.meta.Turkmenistan	turkmenistansko vrijeme|turkmenistansko standardno vrijeme|turkmenistansko ljetno vrijeme|||
+zone.meta.Tuvalu	|vrijeme Tuvalua||||
+zone.meta.Uruguay	urugvajsko vrijeme|urugvajsko standardno vrijeme|urugvajsko ljetno vrijeme|||
+zone.meta.Uzbekistan	uzbekistansko vrijeme|uzbekistansko standardno vrijeme|uzbekistansko ljetno vrijeme|||
+zone.meta.Vanuatu	vrijeme Vanuatua|standardno vrijeme Vanuatua|ljetno vrijeme Vanuatua|||
+zone.meta.Venezuela	|venezuelsko vrijeme||||
+zone.meta.Vladivostok	vladivostočko vrijeme|vladivostočko standardno vrijeme|vladivostočko ljetno vrijeme|||
+zone.meta.Volgograd	volgogradsko vrijeme|volgogradsko standardno vrijeme|volgogradsko ljetno vrijeme|||
+zone.meta.Vostok	|vostočko vrijeme||||
+zone.meta.Wake	|vrijeme Otoka Wake||||
+zone.meta.Wallis	|vrijeme Otoka Wallis i Futuna||||
+zone.meta.Yakutsk	jakutsko vrijeme|jakutsko standardno vrijeme|jakutsko ljetno vrijeme|||
+zone.meta.Yekaterinburg	jekaterinburško vrijeme|jekaterinburško standardno vrijeme|jekaterinburško ljetno vrijeme|||
+zone.meta.Yukon	|jukonško vrijeme||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Alžir||||||
+zone.name.Africa/Cairo	Kairo||||||
+zone.name.Africa/Djibouti	Džibuti||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Anguilla	Angvila||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Costa_Rica	Kostarika||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/El_Salvador	Salvador||||||
+zone.name.America/Guadeloupe	Guadalupe||||||
+zone.name.America/Guatemala	Gvatemala||||||
+zone.name.America/Guyana	Gvajana||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Jamaica	Jamajka||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Sjeverna Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Sjeverna Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Sjeverna Dakota||||||
+zone.name.America/Puerto_Rico	Portoriko||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Alma Ata||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktobe||||||
+zone.name.Asia/Ashgabat	Ašgabat||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bahrain	Bahrein||||||
+zone.name.Asia/Bishkek	Biškek||||||
+zone.name.Asia/Brunei	Brunej||||||
+zone.name.Asia/Chita	Čita||||||
+zone.name.Asia/Damascus	Damask||||||
+zone.name.Asia/Dushanbe	Dušanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Ši Min||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Jakarta	Džakarta||||||
+zone.name.Asia/Jerusalem	Jeruzalem||||||
+zone.name.Asia/Kamchatka	Kamčatka||||||
+zone.name.Asia/Karachi	Karači||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Handiga||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Kuwait	Kuvajt||||||
+zone.name.Asia/Macau	Makao||||||
+zone.name.Asia/Nicosia	Nikozija||||||
+zone.name.Asia/Novokuznetsk	Novokuznjeck||||||
+zone.name.Asia/Pyongyang	Pjongjang||||||
+zone.name.Asia/Qatar	Katar||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Qyzylorda	Kizilorda||||||
+zone.name.Asia/Riyadh	Rijad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Shanghai	Šangaj||||||
+zone.name.Asia/Singapore	Singapur||||||
+zone.name.Asia/Srednekolymsk	Srednekolimsk||||||
+zone.name.Asia/Tashkent	Taškent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Tokyo	Tokio||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Urumči||||||
+zone.name.Asia/Yakutsk	Jakutsk||||||
+zone.name.Asia/Yangon	Rangun||||||
+zone.name.Asia/Yekaterinburg	Jekaterinburg||||||
+zone.name.Asia/Yerevan	Erevan||||||
+zone.name.Atlantic/Azores	Azori||||||
+zone.name.Atlantic/Bermuda	Bermudi||||||
+zone.name.Atlantic/Canary	Kanari||||||
+zone.name.Atlantic/Faroe	Ferojski otoci||||||
+zone.name.Atlantic/South_Georgia	Južna Georgija||||||
+zone.name.Atlantic/St_Helena	Sveta Helena||||||
+zone.name.Europe/Andorra	Andora||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Atena||||||
+zone.name.Europe/Belgrade	Beograd||||||
+zone.name.Europe/Brussels	Bruxelles||||||
+zone.name.Europe/Bucharest	Bukurešt||||||
+zone.name.Europe/Budapest	Budimpešta||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Kišinjev||||||
+zone.name.Europe/Copenhagen	Kopenhagen||||||
+zone.name.Europe/Dublin	|||irsko standardno vrijeme|||
+zone.name.Europe/Isle_of_Man	Otok Man||||||
+zone.name.Europe/Kaliningrad	Kalinjingrad||||||
+zone.name.Europe/Kyiv	Kijev||||||
+zone.name.Europe/Lisbon	Lisabon||||||
+zone.name.Europe/London	|||britansko ljetno vrijeme|||
+zone.name.Europe/Luxembourg	Luksemburg||||||
+zone.name.Europe/Monaco	Monako||||||
+zone.name.Europe/Moscow	Moskva||||||
+zone.name.Europe/Paris	Pariz||||||
+zone.name.Europe/Prague	Prag||||||
+zone.name.Europe/Rome	Rim||||||
+zone.name.Europe/Simferopol	Simferopolj||||||
+zone.name.Europe/Skopje	Skoplje||||||
+zone.name.Europe/Sofia	Sofija||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovsk||||||
+zone.name.Europe/Vatican	Vatikan||||||
+zone.name.Europe/Vienna	Beč||||||
+zone.name.Europe/Warsaw	Varšava||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldivi||||||
+zone.name.Indian/Mauritius	Mauricijus||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Fiji	Fidži||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton||||||
+zone.name.Pacific/Marquesas	Markižansko otočje||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||koordinirano svjetsko vrijeme|||UTC|
+=hr-BA
+currency.BAM	konvertibilna marka|KM||konvertibilnih maraka|one=konvertibilna marka|few=konvertibilne marke
+date.buddhist.day.sn	
+date.chinese.day.sn	
+date.coptic.day.sn	
+date.dangi.day.sn	
+date.ethiopic.day.sn	
+date.generic.day.sn	
+date.gregorian.day.sn	
+date.gregorian.styles	EEEE, d. MMMM y.|d. MMMM y.|d. MMM y.|d. M. yy.
+date.hebrew.day.sn	
+date.indian.day.sn	
+date.islamic.day.sn	
+date.japanese.day.sn	
+date.persian.day.sn	
+date.roc.day.sn	

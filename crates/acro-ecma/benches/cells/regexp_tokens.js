@@ -1,0 +1,1 @@
+function run(){const src='let x = 42 + foo(bar, "baz"); '.repeat(100);const re=/\s*(?:(\d+)|([A-Za-z_]\w*)|("[^"]*")|(.))/gy;let s=0,m;for(let k=0;k<4;k++){re.lastIndex=0;while((m=re.exec(src))&&m[0])s+=m[0].length;}return s;}run()

@@ -1,0 +1,2549 @@
+=ja
+compact.currency.latn.03	0
+compact.currency.latn.04	¤0万
+compact.currency.latn.05	¤00万
+compact.currency.latn.06	¤000万
+compact.currency.latn.07	¤0000万
+compact.currency.latn.08	¤0億
+compact.currency.latn.09	¤00億
+compact.currency.latn.10	¤000億
+compact.currency.latn.11	¤0000億
+compact.currency.latn.12	¤0兆
+compact.currency.latn.13	¤00兆
+compact.currency.latn.14	¤000兆
+compact.currency.latn.15	¤0000兆
+compact.currency.latn.16	¤0京
+compact.currency.latn.17	¤00京
+compact.currency.latn.18	¤000京
+compact.currency.latn.19	¤0000京
+compact.long.latn.03	0
+compact.long.latn.04	0万
+compact.long.latn.05	00万
+compact.long.latn.06	000万
+compact.long.latn.07	0000万
+compact.long.latn.08	0億
+compact.long.latn.09	00億
+compact.long.latn.10	000億
+compact.long.latn.11	0000億
+compact.long.latn.12	0兆
+compact.long.latn.13	00兆
+compact.long.latn.14	000兆
+compact.long.latn.15	0000兆
+compact.long.latn.16	0京
+compact.long.latn.17	00京
+compact.long.latn.18	000京
+compact.long.latn.19	0000京
+compact.short.latn.03	0
+compact.short.latn.04	0万
+compact.short.latn.05	00万
+compact.short.latn.06	000万
+compact.short.latn.07	0000万
+compact.short.latn.08	0億
+compact.short.latn.09	00億
+compact.short.latn.10	000億
+compact.short.latn.11	0000億
+compact.short.latn.12	0兆
+compact.short.latn.13	00兆
+compact.short.latn.14	000兆
+compact.short.latn.15	0000兆
+compact.short.latn.16	0京
+compact.short.latn.17	00京
+compact.short.latn.18	000京
+compact.short.latn.19	0000京
+currency-name.latn	{0}{1}
+currency.AED	アラブ首長国連邦ディルハム|||UAE ディルハム
+currency.AFN	アフガニスタン アフガニー||؋
+currency.ALL	アルバニア レク||
+currency.AMD	アルメニア ドラム||֏
+currency.AOA	アンゴラ クワンザ||Kz
+currency.ARS	アルゼンチン ペソ||$
+currency.AUD	オーストラリア ドル|A$|$
+currency.AWG	アルバ フロリン||
+currency.AZN	アゼルバイジャン マナト||₼
+currency.BAM	ボスニア・ヘルツェゴビナ 兌換マルク (BAM)||KM
+currency.BBD	バルバドス ドル||$
+currency.BDT	バングラデシュ タカ||৳
+currency.BHD	バーレーン ディナール||
+currency.BIF	ブルンジ フラン||
+currency.BMD	バミューダ ドル||$
+currency.BND	ブルネイ ドル||$
+currency.BOB	ボリビア ボリビアーノ||Bs
+currency.BRL	ブラジル レアル|R$|
+currency.BSD	バハマ ドル||$
+currency.BTN	ブータン ニュルタム||
+currency.BWP	ボツワナ プラ||P
+currency.BYN	ベラルーシ ルーブル||р.
+currency.BZD	ベリーズ ドル||$
+currency.CAD	カナダ ドル|CA$|$
+currency.CDF	コンゴ フラン||
+currency.CHF	スイス フラン||
+currency.CLP	チリ ペソ||$
+currency.CNY	中国人民元|元|￥
+currency.COP	コロンビア ペソ||$
+currency.CRC	コスタリカ コロン||₡
+currency.CUP	キューバ ペソ||$
+currency.CVE	カーボベルデ エスクード||
+currency.CZK	チェコ コルナ||Kč
+currency.DJF	ジブチ フラン||
+currency.DKK	デンマーク クローネ||kr
+currency.DOP	ドミニカ ペソ||$
+currency.DZD	アルジェリア ディナール||
+currency.EGP	エジプト ポンド||E£
+currency.ERN	エリトリア ナクファ||
+currency.ETB	エチオピア ブル||
+currency.EUR	ユーロ|€|
+currency.FJD	フィジー ドル||$
+currency.FKP	フォークランド（マルビナス）諸島 ポンド||£
+currency.GBP	英国ポンド|£|
+currency.GEL	ジョージア ラリ||₾
+currency.GHS	ガーナ セディ||GH₵
+currency.GIP	ジブラルタル ポンド||£
+currency.GMD	ガンビア ダラシ||
+currency.GNF	ギニア フラン||FG
+currency.GTQ	グアテマラ ケツァル||Q
+currency.GYD	ガイアナ ドル||$
+currency.HKD	香港ドル|HK$|$
+currency.HNL	ホンジュラス レンピラ||L
+currency.HTG	ハイチ グールド||
+currency.HUF	ハンガリー フォリント||Ft
+currency.IDR	インドネシア ルピア||Rp
+currency.ILS	イスラエル新シェケル|₪|
+currency.INR	インド ルピー|₹|
+currency.IQD	イラク ディナール||
+currency.IRR	イラン リアル||
+currency.ISK	アイスランド クローナ||kr
+currency.JMD	ジャマイカ ドル||$
+currency.JOD	ヨルダン ディナール||
+currency.JPY	日本円|￥||円
+currency.KES	ケニア シリング||
+currency.KGS	キルギス ソム||⃀
+currency.KHR	カンボジア リエル||៛
+currency.KMF	コモロ フラン||CF
+currency.KPW	北朝鮮ウォン||₩
+currency.KRW	韓国ウォン|₩|
+currency.KWD	クウェート ディナール||
+currency.KYD	ケイマン諸島 ドル||$
+currency.KZT	カザフスタン テンゲ||₸
+currency.LAK	ラオス キープ||₭
+currency.LBP	レバノン ポンド||L£
+currency.LKR	スリランカ ルピー||Rs
+currency.LRD	リベリア ドル||$
+currency.LSL	レソト ロティ||
+currency.LYD	リビア ディナール||
+currency.MAD	モロッコ ディルハム||
+currency.MDL	モルドバ レイ||
+currency.MGA	マダガスカル アリアリ||Ar
+currency.MKD	マケドニア デナル||
+currency.MMK	ミャンマー チャット||K
+currency.MNT	モンゴル トグログ||₮
+currency.MOP	マカオ パタカ||
+currency.MRU	モーリタニア ウギア||
+currency.MUR	モーリシャス ルピー||Rs
+currency.MVR	モルディブ ルフィア||
+currency.MWK	マラウィ クワチャ||
+currency.MXN	メキシコ ペソ|MX$|$
+currency.MYR	マレーシア リンギット||RM
+currency.MZN	モザンビーク メティカル||
+currency.NAD	ナミビア ドル||$
+currency.NGN	ナイジェリア ナイラ||₦
+currency.NIO	ニカラグア コルドバ オロ||C$
+currency.NOK	ノルウェー クローネ||kr
+currency.NPR	ネパール ルピー||Rs
+currency.NZD	ニュージーランド ドル|NZ$|$
+currency.OMR	オマーン リアル||
+currency.PAB	パナマ バルボア||
+currency.PEN	ペルー ソル||
+currency.PGK	パプアニューギニア キナ||
+currency.PHP	フィリピン ペソ||₱
+currency.PKR	パキスタン ルピー||Rs
+currency.PLN	ポーランド ズウォティ||zł
+currency.PYG	パラグアイ グアラニ||₲
+currency.QAR	カタール リアル||
+currency.RON	ルーマニア レイ||レイ
+currency.RSD	セルビア ディナール||
+currency.RUB	ロシア ルーブル||₽
+currency.RWF	ルワンダ フラン||RF
+currency.SAR	サウジ リヤル||
+currency.SBD	ソロモン諸島 ドル||$
+currency.SCR	セーシェル ルピー||
+currency.SDG	スーダン ポンド||
+currency.SEK	スウェーデン クローナ||kr
+currency.SGD	シンガポール ドル||$
+currency.SHP	セントヘレナ ポンド||£
+currency.SLE	シエラレオネ レオン||
+currency.SOS	ソマリア シリング||
+currency.SRD	スリナム ドル||$
+currency.SSP	南スーダン ポンド||£
+currency.STN	サントメ・プリンシペ ドブラ||Db
+currency.SYP	シリア ポンド||£
+currency.SZL	スワジランド リランゲニ||
+currency.THB	タイ バーツ||฿
+currency.TJS	タジキスタン ソモニ||
+currency.TMT	トルクメニスタン マナト||
+currency.TND	チュニジア ディナール||
+currency.TOP	トンガ パ・アンガ||T$
+currency.TRY	トルコ リラ||₺
+currency.TTD	トリニダード・トバゴ ドル||$
+currency.TWD	新台湾ドル|NT$|$
+currency.TZS	タンザニア シリング||
+currency.UAH	ウクライナ フリヴニャ||₴
+currency.UGX	ウガンダ シリング||
+currency.USD	米ドル|$|
+currency.UYU	ウルグアイ ペソ||$
+currency.UZS	ウズベキスタン スム||
+currency.VES	ベネズエラ ボリバル||
+currency.VND	ベトナム ドン|₫|
+currency.VUV	バヌアツ バツ||
+currency.WST	サモア タラ||
+currency.XAF	中央アフリカ CFA フラン|FCFA|
+currency.XCD	東カリブ ドル|EC$|$
+currency.XCG	カリブ ギルダー|Cg|
+currency.XOF	西アフリカ CFA フラン|F CFA|
+currency.XPF	CFP フラン|CFPF|
+currency.XXX	不明または無効な通貨||
+currency.YER	イエメン リアル||
+currency.ZAR	南アフリカ ランド||R
+currency.ZMW	ザンビア クワチャ||ZK
+currency.ZWG	ジンバブエ ゴールド||
+date.buddhist.era.a	BE
+date.buddhist.era.w	仏暦
+date.buddhist.format.EEEEd	d日EEEE
+date.buddhist.format.Gy	GGGGy年
+date.buddhist.format.GyMMM	GGGGy年M月
+date.buddhist.format.GyMMMEEEEd	GGGGy年M月d日EEEE
+date.buddhist.format.GyMMMEd	GGGGy年M月d日(E)
+date.buddhist.format.GyMMMd	GGGGy年M月d日
+date.buddhist.format.GyMd	GGGGy年M月d日
+date.buddhist.format.MEEEEd	M/dEEEE
+date.buddhist.format.MMMEEEEd	M月d日EEEE
+date.buddhist.format.y	GGGGy年
+date.buddhist.format.yyyy	GGGGy年
+date.buddhist.format.yyyyM	GGGGy年M月
+date.buddhist.format.yyyyMEEEEd	GGGGy年M/dEEEE
+date.buddhist.format.yyyyMEd	GGGGy年M/d(E)
+date.buddhist.format.yyyyMM	Gy/MM
+date.buddhist.format.yyyyMMM	GGGGy年M月
+date.buddhist.format.yyyyMMMEEEEd	GGGGy年M月d日EEEE
+date.buddhist.format.yyyyMMMEd	GGGGy年M月d日(E)
+date.buddhist.format.yyyyMMMM	GGGGy年M月
+date.buddhist.format.yyyyMMMd	GGGGy年M月d日
+date.buddhist.format.yyyyMd	Gy/M/d
+date.buddhist.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.buddhist.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.buddhist.styles	GGGGy年M月d日EEEE|GGGGy年M月d日|Gy/MM/dd|Gy/MM/dd
+date.chinese.cycle.a	甲子|乙丑|丙寅|丁卯|戊辰|己巳|庚午|辛未|壬申|癸酉|甲戌|乙亥|丙子|丁丑|戊寅|己卯|庚辰|辛巳|壬午|癸未|甲申|乙酉|丙戌|丁亥|戊子|己丑|庚寅|辛卯|壬辰|癸巳|甲午|乙未|丙申|丁酉|戊戌|己亥|庚子|辛丑|壬寅|癸卯|甲辰|乙巳|丙午|丁未|戊申|己酉|庚戌|辛亥|壬子|癸丑|甲寅|乙卯|丙辰|丁巳|戊午|己未|庚申|辛酉|壬戌|癸亥
+date.chinese.format.EEEEd	d日EEEE
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U年
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	U年MMM
+date.chinese.format.GyMMMEEEEd	U年MMMd日EEEE
+date.chinese.format.GyMMMEd	U年MMMd日(E)
+date.chinese.format.GyMMMM	r(U)年MMMM
+date.chinese.format.GyMMMMEd	r(U)年MMMMd日(E)
+date.chinese.format.GyMMMMd	r(U)年MMMMd日
+date.chinese.format.GyMMMd	U年MMMd日
+date.chinese.format.GyMd	U-M-d
+date.chinese.format.M	MMM
+date.chinese.format.MEEEEd	M/dEEEE
+date.chinese.format.MMM	LLL
+date.chinese.format.MMMEEEEd	MMMd日EEEE
+date.chinese.format.MMMEd	MMMd日(E)
+date.chinese.format.MMMMd	MMMMd日
+date.chinese.format.MMMd	MMMd日
+date.chinese.format.UM	U年M月
+date.chinese.format.UMMM	U年MMM
+date.chinese.format.UMMMd	U年MMMd日
+date.chinese.format.UMd	U年M月d日
+date.chinese.format.y	U年
+date.chinese.format.yMd	U-M-d
+date.chinese.format.yyyy	U年
+date.chinese.format.yyyyM	U年M月
+date.chinese.format.yyyyMEEEEd	U年M月d日EEEE
+date.chinese.format.yyyyMEd	U年M月d日(E)
+date.chinese.format.yyyyMMM	U年MMM
+date.chinese.format.yyyyMMMEEEEd	U年MMMd日EEEE
+date.chinese.format.yyyyMMMEd	U年MMMd日(E)
+date.chinese.format.yyyyMMMM	U年MMMM
+date.chinese.format.yyyyMMMMEd	r(U)年MMMMd日(E)
+date.chinese.format.yyyyMMMMd	r(U)年MMMMd日
+date.chinese.format.yyyyMMMd	U年MMMd日
+date.chinese.format.yyyyMd	U年M月d日
+date.chinese.leap.number	閏{0}
+date.chinese.month.fa	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.chinese.month.fn	正|二|三|四|五|六|七|八|九|十|十一|十二
+date.chinese.month.fw	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.GGGGGyM	-
+date.chinese.range.GGGGGyMEd	-
+date.chinese.range.GGGGGyMd	-
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.MMM	M=MMM～MMM
+date.chinese.range.MMMEd	d=MMMd日(E)～d日(E)|M=MMMd日(E)～MMMd日(E)
+date.chinese.range.MMMM	M=MMMM～MMMM
+date.chinese.range.MMMd	d=MMMd日～d日|M=MMMd日～MMMd日
+date.chinese.range.y	y=U年～U年
+date.chinese.range.yM	M=U/MM～U/MM|y=U/MM～U/MM
+date.chinese.range.yMEd	d=U/MM/dd(E)～U/MM/dd(E)|M=U/MM/dd(E)～U/MM/dd(E)|y=U/MM/dd(E)～U/MM/dd(E)
+date.chinese.range.yMMM	M=U年MMM～MMM|y=U年MMM～U年MMM
+date.chinese.range.yMMMEd	d=U年MMMd日(E)～d日(E)|M=U年MMMd日(E)～MMMd日(E)|y=U年MMMd日(E)～U年MMMd日(E)
+date.chinese.range.yMMMM	M=U年MMM～MMM|y=U年MMM～U年MMM
+date.chinese.range.yMMMd	d=U年MMMd日～d日|M=U年MMMd日～MMMd日|y=U年MMMd日～U年MMMd日
+date.chinese.range.yMd	d=U/MM/dd～U/MM/dd|M=U/MM/dd～U/MM/dd|y=U/MM/dd～U/MM/dd
+date.chinese.styles	hanidec~U年MMMd日EEEE|hanidec~U年MMMd日|hanidec~U年MMMd日|U-M-d
+date.coptic.era.a	AM
+date.coptic.month.fa	トウト|ババ|ハトール|キアック|トーバ|アムシール|バラムハート|バラモウダ|バシャンス|パオーナ|エペープ|メスラ|ナシエ
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	トウト|ババ|ハトール|キアック|トーバ|アムシール|バラムハート|バラモウダ|バシャンス|パオーナ|エペープ|メスラ|ナシエ
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	メスケレム|テケムト|ヘダル|ターサス|テル|イェカティト|メガビト|ミアジア|ゲンボト|セネ|ハムレ|ネハッセ|パグメン
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	メスケレム|テケムト|ヘダル|ターサス|テル|イェカティト|メガビト|ミアジア|ゲンボト|セネ|ハムレ|ネハッセ|パグメン
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EEEEd	d日(EEEE)
+date.generic.format.GyM	GGGGGy/M
+date.generic.format.GyMEd	GGGGGy/M/d(E)
+date.generic.format.GyMMMEEEEd	Gy年M月d日(EEEE)
+date.generic.format.GyMd	GGGGGy/M/d
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEEEEd	M/d(EEEE)
+date.generic.format.MMMEEEEd	M月d日(EEEE)
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	Gy年
+date.generic.format.yM	-
+date.generic.format.yMEEEEd	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	Gy年
+date.generic.format.yyyyM	GGGGGy/M
+date.generic.format.yyyyMEEEEd	GGGGGy/M/d(EEEE)
+date.generic.format.yyyyMEd	GGGGGy/M/d(E)
+date.generic.format.yyyyMMM	Gy年M月
+date.generic.format.yyyyMMMEEEEd	Gy年M月d日(EEEE)
+date.generic.format.yyyyMMMEd	Gy年M月d日(E)
+date.generic.format.yyyyMMMM	Gy年M月
+date.generic.format.yyyyMMMd	Gy年M月d日
+date.generic.format.yyyyMd	GGGGGy/M/d
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.GGGGGyM	G=GGGGGy/MM～GGGGGy/MM|M=GGGGGy/MM～y/MM|y=GGGGGy/MM～y/MM
+date.generic.range.GGGGGyMEd	d=GGGGGy/MM/dd(E)～y/MM/dd(E)|G=GGGGGy/MM/dd(E)～GGGGGy/MM/dd(E)|M=GGGGGy/MM/dd(E)～y/MM/dd(E)|y=GGGGGy/MM/dd(E)～y/MM/dd(E)
+date.generic.range.GGGGGyMd	d=GGGGGy/MM/dd～y/MM/dd|G=GGGGGy/MM/dd～GGGGGy/MM/dd|M=GGGGGy/MM/dd～y/MM/dd|y=GGGGGy/MM/dd～y/MM/dd
+date.generic.range.GyM	G=GGGGGy/MM～GGGGGy/MM|M=GGGGGy/MM～y/MM|y=GGGGGy/MM～y/MM
+date.generic.range.GyMEd	d=GGGGGy/MM/dd(E)～y/MM/dd(E)|G=GGGGGy/MM/dd(E)～GGGGGy/MM/dd(E)|M=GGGGGy/MM/dd(E)～y/MM/dd(E)|y=GGGGGy/MM/dd(E)～y/MM/dd(E)
+date.generic.range.GyMd	d=GGGGGy/MM/dd～y/MM/dd|G=GGGGGy/MM/dd～GGGGGy/MM/dd|M=GGGGGy/MM/dd～y/MM/dd|y=GGGGGy/MM/dd～y/MM/dd
+date.generic.range.y	y=Gy年～y年
+date.generic.range.yM	M=GGGGGy/MM～y/MM|y=GGGGGy/MM～y/MM
+date.generic.range.yMEd	d=GGGGGy/MM/dd(E)～y/MM/dd(E)|M=GGGGGy/MM/dd(E)～y/MM/dd(E)|y=GGGGGy/MM/dd(E)～y/MM/dd(E)
+date.generic.range.yMMM	M=Gy年M月～M月|y=Gy年M月～y年M月
+date.generic.range.yMMMEd	d=Gy年M月d日(E)～d日(E)|M=Gy年M月d日(E)～M月d日(E)|y=Gy年M月d日(E)～y年M月d日(E)
+date.generic.range.yMMMM	M=Gy年M月～M月|y=Gy年M月～y年M月
+date.generic.range.yMMMd	d=Gy年M月d日～d日|M=Gy年M月d日～M月d日|y=Gy年M月d日～y年M月d日
+date.generic.range.yMd	d=GGGGGy/MM/dd～y/MM/dd|M=GGGGGy/MM/dd～y/MM/dd|y=GGGGGy/MM/dd～y/MM/dd
+date.generic.styles	Gy年M月d日(EEEE)|Gy年M月d日|GGGGGy/MM/dd|GGGGGy/M/d
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0}～{1}
+date.gregorian.day.fa	日|月|火|水|木|金|土
+date.gregorian.day.fn	日|月|火|水|木|金|土
+date.gregorian.day.fw	日曜日|月曜日|火曜日|水曜日|木曜日|金曜日|土曜日
+date.gregorian.era.a	紀元前|西暦
+date.gregorian.era.n	BC|AD
+date.gregorian.format.Bh	BK時
+date.gregorian.format.Bhm	BK:mm
+date.gregorian.format.Bhms	BK:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	BK時 (E)
+date.gregorian.format.EBhm	BK:mm (E)
+date.gregorian.format.EBhms	BK:mm:ss (E)
+date.gregorian.format.EEEEd	d日EEEE
+date.gregorian.format.EHm	H:mm (E)
+date.gregorian.format.EHms	H:mm:ss (E)
+date.gregorian.format.Ed	d日(E)
+date.gregorian.format.Eh	aK時 (E)
+date.gregorian.format.Ehm	aK:mm (E)
+date.gregorian.format.Ehms	aK:mm:ss (E)
+date.gregorian.format.Gy	Gy年
+date.gregorian.format.GyM	Gy/M
+date.gregorian.format.GyMEd	Gy/M/d(E)
+date.gregorian.format.GyMMM	Gy年M月
+date.gregorian.format.GyMMMEEEEd	Gy年M月d日EEEE
+date.gregorian.format.GyMMMEd	Gy年M月d日(E)
+date.gregorian.format.GyMMMd	Gy年M月d日
+date.gregorian.format.GyMd	Gy/M/d
+date.gregorian.format.H	H時
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.format.Hmsv	H:mm:ss v
+date.gregorian.format.Hmv	H:mm v
+date.gregorian.format.Hv	H時 v
+date.gregorian.format.M	M月
+date.gregorian.format.MEEEEd	M/dEEEE
+date.gregorian.format.MEd	M/d(E)
+date.gregorian.format.MMM	M月
+date.gregorian.format.MMMEEEEd	M月d日EEEE
+date.gregorian.format.MMMEd	M月d日(E)
+date.gregorian.format.MMMMd	M月d日
+date.gregorian.format.MMMd	M月d日
+date.gregorian.format.Md	M/d
+date.gregorian.format.d	d日
+date.gregorian.format.h	aK時
+date.gregorian.format.hm	aK:mm
+date.gregorian.format.hms	aK:mm:ss
+date.gregorian.format.hmsv	aK:mm:ss v
+date.gregorian.format.hmv	aK:mm v
+date.gregorian.format.hv	aK時 v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y年
+date.gregorian.format.yM	y/M
+date.gregorian.format.yMEEEEd	y/M/dEEEE
+date.gregorian.format.yMEd	y/M/d(E)
+date.gregorian.format.yMM	y/MM
+date.gregorian.format.yMMM	y年M月
+date.gregorian.format.yMMMEEEEd	y年M月d日EEEE
+date.gregorian.format.yMMMEd	y年M月d日(E)
+date.gregorian.format.yMMMM	y年M月
+date.gregorian.format.yMMMd	y年M月d日
+date.gregorian.format.yMd	y/M/d
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.gregorian.period.fa	midnight=真夜中|am=午前|noon=正午|pm=午後|morning1=朝|afternoon1=昼|evening1=夕方|night1=夜|night2=夜中
+date.gregorian.period.fn	midnight=真夜中|am=午前|noon=正午|pm=午後|morning1=朝|afternoon1=昼|evening1=夕方|night1=夜|night2=夜中
+date.gregorian.period.fw	midnight=真夜中|am=午前|noon=正午|pm=午後|morning1=朝|afternoon1=昼|evening1=夕方|night1=夜|night2=夜中
+date.gregorian.range.Bh	B=BK時～BK時|h=BK時～K時
+date.gregorian.range.Bhm	B=BK:mm～BK:mm|h=BK:mm～K:mm|m=BK:mm～K:mm
+date.gregorian.range.Gy	G=Gy年～Gy年|y=Gy年～y年
+date.gregorian.range.GyM	G=Gy/MM～Gy/MM|M=Gy/MM～y/MM|y=Gy/MM～y/MM
+date.gregorian.range.GyMEd	d=Gy/MM/dd(E)～y/MM/dd(E)|G=Gy/MM/dd(E)～Gy/MM/dd(E)|M=Gy/MM/dd(E)～y/MM/dd(E)|y=Gy/MM/dd(E)～y/MM/dd(E)
+date.gregorian.range.GyMMM	G=Gy年M月～Gy年M月|M=Gy年M月～M月|y=Gy年M月～y年M月
+date.gregorian.range.GyMMMEd	d=Gy年M月d日(E)～d日(E)|G=Gy年M月d日(E)～Gy年M月d日(E)|M=Gy年M月d日(E)～M月d日(E)|y=Gy年M月d日(E)～y年M月d日(E)
+date.gregorian.range.GyMMMd	d=Gy年M月d日～d日|G=Gy年M月d日～Gy年M月d日|M=Gy年M月d日～M月d日|y=Gy年M月d日～y年M月d日
+date.gregorian.range.GyMd	d=Gy/MM/dd～y/MM/dd|G=Gy/MM/dd～Gy/MM/dd|M=Gy/MM/dd～y/MM/dd|y=Gy/MM/dd～y/MM/dd
+date.gregorian.range.H	H=H時～H時
+date.gregorian.range.Hm	H=H時mm分～H時mm分|m=H時mm分～H時mm分
+date.gregorian.range.Hmv	H=H時mm分～H時mm分(v)|m=H時mm分～H時mm分(v)
+date.gregorian.range.Hv	H=H時～H時(v)
+date.gregorian.range.M	M=M月～M月
+date.gregorian.range.MEd	d=MM/dd(E)～MM/dd(E)|M=MM/dd(E)～MM/dd(E)
+date.gregorian.range.MMM	M=M月～M月
+date.gregorian.range.MMMEd	d=M月d日(E)～d日(E)|M=M月d日(E)～M月d日(E)
+date.gregorian.range.MMMM	M=M月～M月
+date.gregorian.range.MMMd	d=M月d日～d日|M=M月d日～M月d日
+date.gregorian.range.Md	d=MM/dd～MM/dd|M=MM/dd～MM/dd
+date.gregorian.range.d	d=d日～d日
+date.gregorian.range.h	a=aK時～aK時|h=aK時～K時
+date.gregorian.range.hm	a=aK時mm分～aK時mm分|h=aK時mm分～K時mm分|m=aK時mm分～K時mm分
+date.gregorian.range.hmv	a=aK時mm分～aK時mm分(v)|h=aK時mm分～K時mm分(v)|m=aK時mm分～K時mm分(v)
+date.gregorian.range.hv	a=aK時～aK時(v)|h=aK時～K時(v)
+date.gregorian.range.y	y=y年～y年
+date.gregorian.range.yM	M=y/MM～y/MM|y=y/MM～y/MM
+date.gregorian.range.yMEd	d=y/MM/dd(E)～y/MM/dd(E)|M=y/MM/dd(E)～y/MM/dd(E)|y=y/MM/dd(E)～y/MM/dd(E)
+date.gregorian.range.yMMM	M=y年M月～M月|y=y年M月～y年M月
+date.gregorian.range.yMMMEd	d=y年M月d日(E)～d日(E)|M=y年M月d日(E)～M月d日(E)|y=y年M月d日(E)～y年M月d日(E)
+date.gregorian.range.yMMMM	M=y年M月～M月|y=y年M月～y年M月
+date.gregorian.range.yMMMd	d=y年M月d日～d日|M=y年M月d日～M月d日|y=y年M月d日～y年M月d日
+date.gregorian.range.yMd	d=y/MM/dd～y/MM/dd|M=y/MM/dd～y/MM/dd|y=y/MM/dd～y/MM/dd
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y/MM/dd|y/MM/dd
+date.gregorian.times	H時mm分ss秒 zzzz|H:mm:ss z|H:mm:ss|H:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	ティスレ|へシボン|キスレブ|テベット|シバット|アダル I|アダル|アダル II|ニサン|イヤル|シバン|タムズ|アヴ|エルル
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	ティスレ|へシボン|キスレブ|テベット|シバット|アダル I|アダル|アダル II|ニサン|イヤル|シバン|タムズ|アヴ|エルル
+date.hebrew.styles	Gy年M月d日EEEE|Gy年M月d日|Gy/MM/dd|Gy/MM/dd
+date.indian.era.a	サカ
+date.indian.month.fa	カイトラ|ヴァイサカ|ジャイスタ|アーサダ|スラバナ|バードラ|アスビナ|カルディカ|アヴラハヤナ|パウサ|マーガ|パルグナ
+date.indian.month.fw	カイトラ|ヴァイサカ|ジャイスタ|アーサダ|スラバナ|バードラ|アスビナ|カルディカ|アヴラハヤナ|パウサ|マーガ|パルグナ
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	ムハッラム|サフアル|ラビー・ウル・アウワル|ラビー・ウッ・サーニー|ジュマーダル・アウワル|ジュマーダッサーニー|ラジャブ|シャアバーン|ラマダーン|シャウワール|ズル・カイダ|ズル・ヒッジャ
+date.islamic.month.fw	ムハッラム|サフアル|ラビー・ウル・アウワル|ラビー・ウッ・サーニー|ジュマーダル・アウワル|ジュマーダッサーニー|ラジャブ|シャアバーン|ラマダーン|シャウワール|ズル・カイダ|ズル・ヒッジャ
+date.islamic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy/MM/dd|Gy/MM/dd
+date.japanese.era.a	明治|大正|昭和|平成|令和
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.EEEEd	d日EEEE
+date.japanese.format.GyMMMEEEEd	Gy年M月d日EEEE
+date.japanese.format.MEEEEd	M/dEEEE
+date.japanese.format.MMMEEEEd	M月d日EEEE
+date.japanese.format.yyyyMEEEEd	GGGGGy/M/dEEEE
+date.japanese.format.yyyyMM	GGGGGy/MM
+date.japanese.format.yyyyMMMEEEEd	Gy年M月d日EEEE
+date.japanese.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.japanese.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.japanese.styles	y=jpanyear~Gy年M月d日EEEE|y=jpanyear~Gy年M月d日|y=jpanyear~Gy年M月d日|GGGGGy/M/d
+date.persian.era.a	AP
+date.persian.month.fa	ファルヴァルディーン|オルディーベヘシュト|ホルダード|ティール|モルダード|シャハリーヴァル|メフル|アーバーン|アーザル|デイ|バフマン|エスファンド
+date.persian.month.fw	ファルヴァルディーン|オルディーベヘシュト|ホルダード|ティール|モルダード|シャハリーヴァル|メフル|アーバーン|アーザル|デイ|バフマン|エスファンド
+date.roc.era.a	民国前|民国
+date.roc.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.styles	Gy年M月d日EEEE|Gy年M月d日|Gy/MM/dd|Gy/MM/dd
+grouping	1
+list.conjunction.long	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.conjunction.short	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.disjunction.long	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.disjunction.narrow	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.disjunction.short	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0}{1}|{0}{1}|{0}{1}|{0}{1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+name.calendar.buddhist	仏暦
+name.calendar.chinese	中国暦
+name.calendar.coptic	コプト暦
+name.calendar.dangi	ダンギ暦
+name.calendar.ethioaa	エチオピア創世紀元暦
+name.calendar.ethiopic	エチオピア暦
+name.calendar.gregory	西暦(グレゴリオ暦)
+name.calendar.hebrew	ユダヤ暦
+name.calendar.indian	インド国定暦
+name.calendar.islamic	イスラム暦
+name.calendar.islamic-civil	イスラム暦(定周期、公民紀元)
+name.calendar.islamic-umalqura	イスラム暦(ウンム・アルクラー)
+name.calendar.iso8601	ISO-8601
+name.calendar.japanese	和暦
+name.calendar.persian	ペルシア暦
+name.calendar.roc	中華民国暦
+name.language.aa	アファル語
+name.language.ab	アブハズ語
+name.language.ace	アチェ語
+name.language.ach	アチョリ語
+name.language.ada	アダングメ語
+name.language.ady	アディゲ語
+name.language.ae	アヴェスタ語
+name.language.aeb	チュニジア・アラビア語
+name.language.af	アフリカーンス語
+name.language.afh	アフリヒリ語
+name.language.agq	アゲム語
+name.language.ain	アイヌ語
+name.language.ak	アカン語
+name.language.akk	アッカド語
+name.language.akz	アラバマ語
+name.language.ale	アレウト語
+name.language.aln	ゲグ・アルバニア語
+name.language.am	アムハラ語
+name.language.an	アラゴン語
+name.language.ang	古英語
+name.language.ann	オボロ語
+name.language.anp	アンギカ語
+name.language.ar	アラビア語
+name.language.ar-001	現代標準アラビア語
+name.language.arc	アラム語
+name.language.arn	マプチェ語
+name.language.aro	アラオナ語
+name.language.arp	アラパホー語
+name.language.arq	アルジェリア・アラビア語
+name.language.ars	ナジュド地方・アラビア語
+name.language.arw	アラワク語
+name.language.ary	モロッコ・アラビア語
+name.language.arz	エジプト・アラビア語
+name.language.as	アッサム語
+name.language.asa	アス語
+name.language.ase	アメリカ手話
+name.language.ast	アストゥリアス語
+name.language.atj	アティカメク語
+name.language.av	アヴァル語
+name.language.avk	コタヴァ
+name.language.awa	アワディー語
+name.language.ay	アイマラ語
+name.language.az	アゼルバイジャン語
+name.language.ba	バシキール語
+name.language.bal	バルーチー語
+name.language.ban	バリ語
+name.language.bar	バイエルン・オーストリア語
+name.language.bas	バサ語
+name.language.bax	バムン語
+name.language.bbc	トバ・バタク語
+name.language.bbj	ゴーマラ語
+name.language.be	ベラルーシ語
+name.language.bej	ベジャ語
+name.language.bem	ベンバ語
+name.language.bew	ベタウィ語
+name.language.bez	ベナ語
+name.language.bfd	バフット語
+name.language.bfq	バダガ語
+name.language.bg	ブルガリア語
+name.language.bgc	ハリヤーンウィー語
+name.language.bgn	西バローチー語
+name.language.bho	ボージュプリー語
+name.language.bi	ビスラマ語
+name.language.bik	ビコル語
+name.language.bin	ビニ語
+name.language.bjn	バンジャル語
+name.language.bkm	コム語
+name.language.bla	シクシカ語
+name.language.blo	アニ語 (ベナン)
+name.language.bm	バンバラ語
+name.language.bn	ベンガル語
+name.language.bo	チベット語
+name.language.bpy	ビシュヌプリヤ・マニプリ語
+name.language.bqi	バフティヤーリー語
+name.language.br	ブルトン語
+name.language.bra	ブラジ語
+name.language.brh	ブラフイ語
+name.language.brx	ボド語
+name.language.bs	ボスニア語
+name.language.bss	アコース語
+name.language.bua	ブリヤート語
+name.language.bug	ブギ語
+name.language.bum	ブル語
+name.language.byn	ビリン語
+name.language.byv	メドゥンバ語
+name.language.ca	カタロニア語
+name.language.cad	カドー語
+name.language.car	カリブ語
+name.language.cay	カユーガ語
+name.language.cch	チャワイ語
+name.language.ccp	チャクマ語
+name.language.ce	チェチェン語
+name.language.ceb	セブアノ語
+name.language.cgg	チガ語
+name.language.ch	チャモロ語
+name.language.chb	チブチャ語
+name.language.chg	チャガタイ語
+name.language.chk	チューク語
+name.language.chm	マリ語
+name.language.chn	チヌーク混成語
+name.language.cho	チョクトー語
+name.language.chp	チペワイアン語
+name.language.chr	チェロキー語
+name.language.chy	シャイアン語
+name.language.ckb	中央クルド語
+name.language.clc	チルコーティン語
+name.language.co	コルシカ語
+name.language.cop	コプト語
+name.language.cps	カピス語
+name.language.cr	クリー語
+name.language.crg	ミチフ語
+name.language.crh	クリミア・タタール語
+name.language.crj	東部クリー語(南部)
+name.language.crk	平原クリー語
+name.language.crl	東部クリー語(北部)
+name.language.crm	ムースクリー語
+name.language.crr	カロライナ・アルゴンキン語
+name.language.crs	セーシェル・クレオール語
+name.language.cs	チェコ語
+name.language.csb	カシューブ語
+name.language.csw	湿原クリー語
+name.language.cu	教会スラブ語
+name.language.cv	チュヴァシ語
+name.language.cy	ウェールズ語
+name.language.da	デンマーク語
+name.language.dak	ダコタ語
+name.language.dar	ダルグワ語
+name.language.dav	タイタ語
+name.language.de	ドイツ語
+name.language.de-CH	標準ドイツ語 (スイス)
+name.language.del	デラウェア語
+name.language.den	スレイビー語
+name.language.dgr	ドグリブ語
+name.language.din	ディンカ語
+name.language.dje	ザルマ語
+name.language.doi	ドーグリー語
+name.language.dsb	低地ソルブ語
+name.language.dtp	中央ドゥスン語
+name.language.dua	ドゥアラ語
+name.language.dum	中世オランダ語
+name.language.dv	ディベヒ語
+name.language.dyo	ジョラ＝フォニィ語
+name.language.dyu	ジュラ語
+name.language.dz	ゾンカ語
+name.language.dzg	ダザガ語
+name.language.ebu	エンブ語
+name.language.ee	エウェ語
+name.language.efi	エフィク語
+name.language.egl	エミリア語
+name.language.egy	古代エジプト語
+name.language.eka	エカジュク語
+name.language.el	ギリシャ語
+name.language.elx	エラム語
+name.language.en	英語
+name.language.en-AU	オーストラリア英語
+name.language.en-CA	カナダ英語
+name.language.en-GB	イギリス英語
+name.language.en-US	アメリカ英語
+name.language.enm	中英語
+name.language.eo	エスペラント語
+name.language.es	スペイン語
+name.language.es-ES	スペイン語 (イベリア半島)
+name.language.esu	中央アラスカ・ユピック語
+name.language.et	エストニア語
+name.language.eu	バスク語
+name.language.ewo	エウォンド語
+name.language.ext	エストレマドゥーラ語
+name.language.fa	ペルシア語
+name.language.fa-AF	ダリー語
+name.language.fan	ファング語
+name.language.fat	ファンティー語
+name.language.ff	フラ語
+name.language.fi	フィンランド語
+name.language.fil	フィリピノ語
+name.language.fit	トルネダール・フィンランド語
+name.language.fj	フィジー語
+name.language.fo	フェロー語
+name.language.fon	フォン語
+name.language.fr	フランス語
+name.language.frc	ケイジャン・フランス語
+name.language.frm	中期フランス語
+name.language.fro	古フランス語
+name.language.frp	アルピタン語
+name.language.frr	北フリジア語
+name.language.frs	東フリジア語
+name.language.fur	フリウリ語
+name.language.fy	西フリジア語
+name.language.ga	アイルランド語
+name.language.gaa	ガ語
+name.language.gag	ガガウズ語
+name.language.gan	贛語
+name.language.gay	ガヨ語
+name.language.gba	バヤ語
+name.language.gbz	ダリー語(ゾロアスター教)
+name.language.gd	スコットランド・ゲール語
+name.language.gez	ゲエズ語
+name.language.gil	キリバス語
+name.language.gl	ガリシア語
+name.language.glk	ギラキ語
+name.language.gmh	中高ドイツ語
+name.language.gn	グアラニー語
+name.language.goh	古高ドイツ語
+name.language.gon	ゴーンディー語
+name.language.gor	ゴロンタロ語
+name.language.got	ゴート語
+name.language.grb	グレボ語
+name.language.grc	古代ギリシャ語
+name.language.gsw	スイスドイツ語
+name.language.gu	グジャラート語
+name.language.guc	ワユ語
+name.language.gur	フラフラ語
+name.language.guz	グシイ語
+name.language.gv	マン島語
+name.language.gwi	グウィッチン語
+name.language.ha	ハウサ語
+name.language.hai	ハイダ語
+name.language.hak	客家語
+name.language.haw	ハワイ語
+name.language.hax	南部ハイダ語
+name.language.he	ヘブライ語
+name.language.hi	ヒンディー語
+name.language.hif	フィジー・ヒンディー語
+name.language.hil	ヒリガイノン語
+name.language.hit	ヒッタイト語
+name.language.hmn	フモン語
+name.language.ho	ヒリモツ語
+name.language.hr	クロアチア語
+name.language.hsb	高地ソルブ語
+name.language.hsn	湘語
+name.language.ht	ハイチ・クレオール語
+name.language.hu	ハンガリー語
+name.language.hup	フパ語
+name.language.hur	ハルコメレム語
+name.language.hy	アルメニア語
+name.language.hz	ヘレロ語
+name.language.ia	インターリングア
+name.language.iba	イバン語
+name.language.ibb	イビビオ語
+name.language.id	インドネシア語
+name.language.ie	インターリング
+name.language.ig	イボ語
+name.language.ii	四川イ語
+name.language.ik	イヌピアック語
+name.language.ikt	イヌイナクトゥン語
+name.language.ilo	イロカノ語
+name.language.inh	イングーシ語
+name.language.io	イド語
+name.language.is	アイスランド語
+name.language.it	イタリア語
+name.language.iu	イヌクティトット語
+name.language.izh	イングリア語
+name.language.ja	日本語
+name.language.jam	ジャマイカ・クレオール語
+name.language.jbo	ロジバン語
+name.language.jgo	ンゴンバ語
+name.language.jmc	マチャメ語
+name.language.jpr	ユダヤ・ペルシア語
+name.language.jrb	ユダヤ・アラビア語
+name.language.jut	ユトランド語
+name.language.jv	ジャワ語
+name.language.ka	ジョージア語
+name.language.kaa	カラカルパク語
+name.language.kab	カビル語
+name.language.kac	カチン語
+name.language.kaj	カジェ語
+name.language.kam	カンバ語
+name.language.kaw	カウィ語
+name.language.kbd	カバルド語
+name.language.kbl	カネンブ語
+name.language.kcg	カタブ語
+name.language.kde	マコンデ語
+name.language.kea	カーボベルデ・クレオール語
+name.language.ken	ニャン語
+name.language.kfo	コロ語
+name.language.kg	コンゴ語
+name.language.kgp	カインガング語
+name.language.kha	カシ語
+name.language.kho	コータン語
+name.language.khq	コイラ・チーニ語
+name.language.khw	コワール語
+name.language.ki	キクユ語
+name.language.kiu	キルマンジュキ語
+name.language.kj	クワニャマ語
+name.language.kk	カザフ語
+name.language.kkj	カコ語
+name.language.kl	グリーンランド語
+name.language.kln	カレンジン語
+name.language.km	クメール語
+name.language.kmb	キンブンド語
+name.language.kn	カンナダ語
+name.language.ko	韓国語
+name.language.koi	コミ・ペルミャク語
+name.language.kok	コンカニ語
+name.language.kos	コスラエ語
+name.language.kpe	クペレ語
+name.language.kr	カヌリ語
+name.language.krc	カラチャイ・バルカル語
+name.language.kri	クリオ語
+name.language.krj	キナライア語
+name.language.krl	カレリア語
+name.language.kru	クルク語
+name.language.ks	カシミール語
+name.language.ksb	サンバー語
+name.language.ksf	バフィア語
+name.language.ksh	ケルン語
+name.language.ku	クルド語
+name.language.kum	クムク語
+name.language.kut	クテナイ語
+name.language.kv	コミ語
+name.language.kw	コーンウォール語
+name.language.kwk	クヮキゥワラ語
+name.language.kxv	クーヴィンガ語
+name.language.ky	キルギス語
+name.language.la	ラテン語
+name.language.lad	ラディノ語
+name.language.lag	ランギ語
+name.language.lah	ラフンダー語
+name.language.lam	ランバ語
+name.language.lb	ルクセンブルク語
+name.language.lez	レズギ語
+name.language.lfn	リングア・フランカ・ノバ
+name.language.lg	ガンダ語
+name.language.li	リンブルフ語
+name.language.lij	リグリア語
+name.language.lil	リルエット語
+name.language.liv	リヴォニア語
+name.language.lkt	ラコタ語
+name.language.lmo	ロンバルド語
+name.language.ln	リンガラ語
+name.language.lo	ラオ語
+name.language.lol	モンゴ語
+name.language.lou	ルイジアナ・クレオール語
+name.language.loz	ロジ語
+name.language.lrc	北ロル語
+name.language.lsm	サーミア語
+name.language.lt	リトアニア語
+name.language.ltg	ラトガリア語
+name.language.lu	ルバ・カタンガ語
+name.language.lua	ルバ・ルルア語
+name.language.lui	ルイセーニョ語
+name.language.lun	ルンダ語
+name.language.luo	ルオ語
+name.language.lus	ミゾ語
+name.language.luy	ルヒヤ語
+name.language.lv	ラトビア語
+name.language.lzh	漢文
+name.language.lzz	ラズ語
+name.language.mad	マドゥラ語
+name.language.maf	マファ語
+name.language.mag	マガヒー語
+name.language.mai	マイティリー語
+name.language.mak	マカッサル語
+name.language.man	マンディンゴ語
+name.language.mas	マサイ語
+name.language.mde	マバ語
+name.language.mdf	モクシャ語
+name.language.mdr	マンダル語
+name.language.men	メンデ語
+name.language.mer	メル語
+name.language.mfe	モーリシャス・クレオール語
+name.language.mg	マダガスカル語
+name.language.mga	中期アイルランド語
+name.language.mgh	マクア・ミート語
+name.language.mgo	メタ語
+name.language.mh	マーシャル語
+name.language.mi	マオリ語
+name.language.mic	ミクマク語
+name.language.min	ミナンカバウ語
+name.language.mk	マケドニア語
+name.language.ml	マラヤーラム語
+name.language.mn	モンゴル語
+name.language.mnc	満洲語
+name.language.mni	マニプリ語
+name.language.moe	イヌー＝アイムン語
+name.language.moh	モーホーク語
+name.language.mos	モシ語
+name.language.mr	マラーティー語
+name.language.mrj	山地マリ語
+name.language.ms	マレー語
+name.language.mt	マルタ語
+name.language.mua	ムンダン語
+name.language.mul	複数言語
+name.language.mus	クリーク語
+name.language.mwl	ミランダ語
+name.language.mwr	マールワーリー語
+name.language.mwv	メンタワイ語
+name.language.my	ミャンマー語
+name.language.mye	ミエネ語
+name.language.myv	エルジャ語
+name.language.mzn	マーザンダラーン語
+name.language.na	ナウル語
+name.language.nan	閩南語
+name.language.nap	ナポリ語
+name.language.naq	ナマ語
+name.language.nb	ノルウェー語(ブークモール)
+name.language.nd	北ンデベレ語
+name.language.nds	低地ドイツ語
+name.language.ne	ネパール語
+name.language.new	ネワール語
+name.language.ng	ンドンガ語
+name.language.nia	ニアス語
+name.language.niu	ニウーエイ語
+name.language.njo	アオ・ナガ語
+name.language.nl	オランダ語
+name.language.nl-BE	フラマン語
+name.language.nmg	クワシオ語
+name.language.nn	ノルウェー語(ニーノシュク)
+name.language.nnh	ンジエムブーン語
+name.language.no	ノルウェー語
+name.language.nog	ノガイ語
+name.language.non	古ノルド語
+name.language.nov	ノヴィアル
+name.language.nqo	ンコ語
+name.language.nr	南ンデベレ語
+name.language.nso	北部ソト語
+name.language.nus	ヌエル語
+name.language.nv	ナバホ語
+name.language.nwc	古典ネワール語
+name.language.ny	ニャンジャ語
+name.language.nym	ニャムウェジ語
+name.language.nyn	ニャンコレ語
+name.language.nyo	ニョロ語
+name.language.nzi	ンゼマ語
+name.language.oc	オック語
+name.language.oj	オジブウェー語
+name.language.ojb	北西部オジブワ語
+name.language.ojc	中部オジブワ語
+name.language.ojs	セヴァーン・オジブワ語
+name.language.ojw	西部オジブワ語
+name.language.oka	オカナガン語
+name.language.om	オロモ語
+name.language.or	オディア語
+name.language.os	オセット語
+name.language.osa	オセージ語
+name.language.ota	オスマントルコ語
+name.language.pa	パンジャブ語
+name.language.pag	パンガシナン語
+name.language.pal	パフラヴィー語
+name.language.pam	パンパンガ語
+name.language.pap	パピアメント語
+name.language.pau	パラオ語
+name.language.pcd	ピカルディ語
+name.language.pcm	ナイジェリア・ピジン語
+name.language.pdc	ペンシルベニア・ドイツ語
+name.language.pdt	メノナイト低地ドイツ語
+name.language.peo	古代ペルシア語
+name.language.pfl	プファルツ語
+name.language.phn	フェニキア語
+name.language.pi	パーリ語
+name.language.pis	ピジン語
+name.language.pl	ポーランド語
+name.language.pms	ピエモンテ語
+name.language.pnt	ポントス・ギリシャ語
+name.language.pon	ポンペイ語
+name.language.pqm	マリシート＝パサマコディ語
+name.language.prg	プロシア語
+name.language.pro	古期プロバンス語
+name.language.ps	パシュトゥー語
+name.language.pt	ポルトガル語
+name.language.pt-PT	ポルトガル語 (イベリア半島)
+name.language.qu	ケチュア語
+name.language.quc	キチェ語
+name.language.qug	チンボラソ高地ケチュア語
+name.language.raj	ラージャスターン語
+name.language.rap	ラパヌイ語
+name.language.rar	ラロトンガ語
+name.language.rgn	ロマーニャ語
+name.language.rhg	ロヒンギャ語
+name.language.rif	リーフ語
+name.language.rm	ロマンシュ語
+name.language.rn	ルンディ語
+name.language.ro	ルーマニア語
+name.language.ro-MD	モルダビア語
+name.language.rof	ロンボ語
+name.language.rom	ロマーニー語
+name.language.rtm	ロツマ語
+name.language.ru	ロシア語
+name.language.rue	ルシン語
+name.language.rug	ロヴィアナ語
+name.language.rup	アルーマニア語
+name.language.rw	キニアルワンダ語
+name.language.rwk	ルワ語
+name.language.sa	サンスクリット語
+name.language.sad	サンダウェ語
+name.language.sah	サハ語
+name.language.sam	サマリア・アラム語
+name.language.saq	サンブル語
+name.language.sas	ササク語
+name.language.sat	サンターリー語
+name.language.saz	サウラーシュトラ語
+name.language.sba	ンガムバイ語
+name.language.sbp	サング語
+name.language.sc	サルデーニャ語
+name.language.scn	シチリア語
+name.language.sco	スコットランド語
+name.language.sd	シンド語
+name.language.sdc	サッサリ・サルデーニャ語
+name.language.sdh	南部クルド語
+name.language.se	北サーミ語
+name.language.see	セネカ語
+name.language.seh	セナ語
+name.language.sei	セリ語
+name.language.sel	セリクプ語
+name.language.ses	コイラボロ・センニ語
+name.language.sg	サンゴ語
+name.language.sga	古アイルランド語
+name.language.sgs	サモギティア語
+name.language.sh	セルボ・クロアチア語
+name.language.shi	タシルハイト語
+name.language.shn	シャン語
+name.language.shu	チャド・アラビア語
+name.language.si	シンハラ語
+name.language.sid	シダモ語
+name.language.sk	スロバキア語
+name.language.sl	スロベニア語
+name.language.slh	南部ルシュツィード語
+name.language.sli	低シレジア語
+name.language.sly	スラヤール語
+name.language.sm	サモア語
+name.language.sma	南サーミ語
+name.language.smj	ルレ・サーミ語
+name.language.smn	イナリ・サーミ語
+name.language.sms	スコルト・サーミ語
+name.language.sn	ショナ語
+name.language.snk	ソニンケ語
+name.language.so	ソマリ語
+name.language.sog	ソグド語
+name.language.sq	アルバニア語
+name.language.sr	セルビア語
+name.language.srn	スリナム語
+name.language.srr	セレル語
+name.language.ss	スワジ語
+name.language.ssy	サホ語
+name.language.st	南部ソト語
+name.language.stq	ザーターフリジア語
+name.language.str	ストレイツセイリッシュ語
+name.language.su	スンダ語
+name.language.suk	スクマ語
+name.language.sus	スス語
+name.language.sux	シュメール語
+name.language.sv	スウェーデン語
+name.language.sw	スワヒリ語
+name.language.sw-CD	コンゴ・スワヒリ語
+name.language.swb	コモロ語
+name.language.syc	古典シリア語
+name.language.syr	シリア語
+name.language.szl	シレジア語
+name.language.ta	タミル語
+name.language.tce	南部トゥショーニ語
+name.language.tcy	トゥル語
+name.language.te	テルグ語
+name.language.tem	テムネ語
+name.language.teo	テソ語
+name.language.ter	テレーノ語
+name.language.tet	テトゥン語
+name.language.tg	タジク語
+name.language.tgx	タギシュ語
+name.language.th	タイ語
+name.language.tht	タールタン語
+name.language.ti	ティグリニア語
+name.language.tig	ティグレ語
+name.language.tiv	ティブ語
+name.language.tk	トルクメン語
+name.language.tkl	トケラウ語
+name.language.tkr	ツァフル語
+name.language.tl	タガログ語
+name.language.tlh	クリンゴン語
+name.language.tli	トリンギット語
+name.language.tly	タリシュ語
+name.language.tmh	タマシェク語
+name.language.tn	ツワナ語
+name.language.to	トンガ語
+name.language.tog	トンガ語(ニアサ)
+name.language.tok	トキポナ語
+name.language.tpi	トク・ピシン語
+name.language.tr	トルコ語
+name.language.tru	トゥロヨ語
+name.language.trv	タロコ語
+name.language.ts	ツォンガ語
+name.language.tsd	ツァコン語
+name.language.tsi	チムシュ語
+name.language.tt	タタール語
+name.language.ttm	北部トゥショーニ語
+name.language.ttt	ムスリム・タタール語
+name.language.tum	トゥンブカ語
+name.language.tvl	ツバル語
+name.language.tw	トウィ語
+name.language.twq	タサワク語
+name.language.ty	タヒチ語
+name.language.tyv	トゥヴァ語
+name.language.tzm	中央アトラス・タマジクト語
+name.language.udm	ウドムルト語
+name.language.ug	ウイグル語
+name.language.uga	ウガリト語
+name.language.uk	ウクライナ語
+name.language.umb	ムブンドゥ語
+name.language.und	言語不明
+name.language.ur	ウルドゥー語
+name.language.uz	ウズベク語
+name.language.vai	ヴァイ語
+name.language.ve	ベンダ語
+name.language.vec	ヴェネト語
+name.language.vep	ヴェプス語
+name.language.vi	ベトナム語
+name.language.vls	西フラマン語
+name.language.vmf	マインフランク語
+name.language.vmw	マクア語
+name.language.vo	ヴォラピュク語
+name.language.vot	ヴォート語
+name.language.vro	ヴォロ語
+name.language.vun	ヴンジョ語
+name.language.wa	ワロン語
+name.language.wae	ヴァリス語
+name.language.wal	ウォライタ語
+name.language.war	ワライ語
+name.language.was	ワショ語
+name.language.wbp	ワルピリ語
+name.language.wo	ウォロフ語
+name.language.wuu	呉語
+name.language.xal	カルムイク語
+name.language.xh	コサ語
+name.language.xmf	メグレル語
+name.language.xnr	カーングリー語
+name.language.xog	ソガ語
+name.language.yao	ヤオ語
+name.language.yap	ヤップ語
+name.language.yav	ヤンベン語
+name.language.ybb	イエンバ語
+name.language.yi	イディッシュ語
+name.language.yo	ヨルバ語
+name.language.yrl	ニェエンガトゥ語
+name.language.yue	広東語
+name.language.za	チワン語
+name.language.zap	サポテカ語
+name.language.zbl	ブリスシンボル
+name.language.zea	ゼーラント語
+name.language.zen	ゼナガ語
+name.language.zgh	標準モロッコ タマジクト語
+name.language.zh	中国語
+name.language.zh-Hans	簡体中国語
+name.language.zh-Hant	繁体中国語
+name.language.zu	ズールー語
+name.language.zun	ズニ語
+name.language.zxx	言語的内容なし
+name.language.zza	ザザ語
+name.long.field.day	日
+name.long.field.dayPeriod	午前/午後
+name.long.field.era	時代
+name.long.field.hour	時
+name.long.field.minute	分
+name.long.field.month	月
+name.long.field.quarter	四半期
+name.long.field.second	秒
+name.long.field.timeZoneName	タイムゾーン
+name.long.field.weekOfYear	週
+name.long.field.weekday	曜日
+name.long.field.year	年
+name.narrow.field.day	日
+name.narrow.field.dayPeriod	午前/午後
+name.narrow.field.era	時代
+name.narrow.field.hour	時
+name.narrow.field.minute	分
+name.narrow.field.month	月
+name.narrow.field.quarter	四半期
+name.narrow.field.second	秒
+name.narrow.field.timeZoneName	タイムゾーン
+name.narrow.field.weekOfYear	週
+name.narrow.field.weekday	曜日
+name.narrow.field.year	年
+name.pattern	{0} ({1})|{0}、{1}
+name.region.001	世界
+name.region.002	アフリカ
+name.region.003	北アメリカ大陸
+name.region.005	南アメリカ
+name.region.009	オセアニア
+name.region.011	西アフリカ
+name.region.013	中央アメリカ
+name.region.014	東アフリカ
+name.region.015	北アフリカ
+name.region.017	中部アフリカ
+name.region.018	南部アフリカ
+name.region.019	アメリカ大陸
+name.region.021	北アメリカ
+name.region.029	カリブ
+name.region.030	東アジア
+name.region.034	南アジア
+name.region.035	東南アジア
+name.region.039	南ヨーロッパ
+name.region.053	オーストララシア
+name.region.054	メラネシア
+name.region.057	ミクロネシア
+name.region.061	ポリネシア
+name.region.142	アジア
+name.region.143	中央アジア
+name.region.145	西アジア
+name.region.150	ヨーロッパ
+name.region.151	東ヨーロッパ
+name.region.154	北ヨーロッパ
+name.region.155	西ヨーロッパ
+name.region.202	サブサハラアフリカ
+name.region.419	ラテンアメリカ
+name.region.AC	アセンション島
+name.region.AD	アンドラ
+name.region.AE	アラブ首長国連邦
+name.region.AF	アフガニスタン
+name.region.AG	アンティグア・バーブーダ
+name.region.AI	アンギラ
+name.region.AL	アルバニア
+name.region.AM	アルメニア
+name.region.AO	アンゴラ
+name.region.AQ	南極
+name.region.AR	アルゼンチン
+name.region.AS	米領サモア
+name.region.AT	オーストリア
+name.region.AU	オーストラリア
+name.region.AW	アルバ
+name.region.AX	オーランド諸島
+name.region.AZ	アゼルバイジャン
+name.region.BA	ボスニア・ヘルツェゴビナ
+name.region.BB	バルバドス
+name.region.BD	バングラデシュ
+name.region.BE	ベルギー
+name.region.BF	ブルキナファソ
+name.region.BG	ブルガリア
+name.region.BH	バーレーン
+name.region.BI	ブルンジ
+name.region.BJ	ベナン
+name.region.BL	サン・バルテルミー
+name.region.BM	バミューダ
+name.region.BN	ブルネイ
+name.region.BO	ボリビア
+name.region.BQ	オランダ領カリブ
+name.region.BR	ブラジル
+name.region.BS	バハマ
+name.region.BT	ブータン
+name.region.BV	ブーベ島
+name.region.BW	ボツワナ
+name.region.BY	ベラルーシ
+name.region.BZ	ベリーズ
+name.region.CA	カナダ
+name.region.CC	ココス(キーリング)諸島
+name.region.CD	コンゴ民主共和国(キンシャサ)
+name.region.CF	中央アフリカ共和国
+name.region.CG	コンゴ共和国(ブラザビル)
+name.region.CH	スイス
+name.region.CI	コートジボワール
+name.region.CK	クック諸島
+name.region.CL	チリ
+name.region.CM	カメルーン
+name.region.CN	中国
+name.region.CO	コロンビア
+name.region.CP	クリッパートン島
+name.region.CQ	サーク島
+name.region.CR	コスタリカ
+name.region.CU	キューバ
+name.region.CV	カーボベルデ
+name.region.CW	キュラソー
+name.region.CX	クリスマス島
+name.region.CY	キプロス
+name.region.CZ	チェコ
+name.region.DE	ドイツ
+name.region.DG	ディエゴガルシア島
+name.region.DJ	ジブチ
+name.region.DK	デンマーク
+name.region.DM	ドミニカ国
+name.region.DO	ドミニカ共和国
+name.region.DZ	アルジェリア
+name.region.EA	セウタ・メリリャ
+name.region.EC	エクアドル
+name.region.EE	エストニア
+name.region.EG	エジプト
+name.region.EH	西サハラ
+name.region.ER	エリトリア
+name.region.ES	スペイン
+name.region.ET	エチオピア
+name.region.EU	欧州連合
+name.region.EZ	ユーロ圏
+name.region.FI	フィンランド
+name.region.FJ	フィジー
+name.region.FK	フォークランド諸島
+name.region.FM	ミクロネシア連邦
+name.region.FO	フェロー諸島
+name.region.FR	フランス
+name.region.GA	ガボン
+name.region.GB	イギリス
+name.region.GD	グレナダ
+name.region.GE	ジョージア
+name.region.GF	仏領ギアナ
+name.region.GG	ガーンジー
+name.region.GH	ガーナ
+name.region.GI	ジブラルタル
+name.region.GL	グリーンランド
+name.region.GM	ガンビア
+name.region.GN	ギニア
+name.region.GP	グアドループ
+name.region.GQ	赤道ギニア
+name.region.GR	ギリシャ
+name.region.GS	サウスジョージア・サウスサンドウィッチ諸島
+name.region.GT	グアテマラ
+name.region.GU	グアム
+name.region.GW	ギニアビサウ
+name.region.GY	ガイアナ
+name.region.HK	中華人民共和国香港特別行政区
+name.region.HM	ハード島・マクドナルド諸島
+name.region.HN	ホンジュラス
+name.region.HR	クロアチア
+name.region.HT	ハイチ
+name.region.HU	ハンガリー
+name.region.IC	カナリア諸島
+name.region.ID	インドネシア
+name.region.IE	アイルランド
+name.region.IL	イスラエル
+name.region.IM	マン島
+name.region.IN	インド
+name.region.IO	英領インド洋地域
+name.region.IQ	イラク
+name.region.IR	イラン
+name.region.IS	アイスランド
+name.region.IT	イタリア
+name.region.JE	ジャージー
+name.region.JM	ジャマイカ
+name.region.JO	ヨルダン
+name.region.JP	日本
+name.region.KE	ケニア
+name.region.KG	キルギス
+name.region.KH	カンボジア
+name.region.KI	キリバス
+name.region.KM	コモロ
+name.region.KN	セントクリストファー・ネーヴィス
+name.region.KP	北朝鮮
+name.region.KR	韓国
+name.region.KW	クウェート
+name.region.KY	ケイマン諸島
+name.region.KZ	カザフスタン
+name.region.LA	ラオス
+name.region.LB	レバノン
+name.region.LC	セントルシア
+name.region.LI	リヒテンシュタイン
+name.region.LK	スリランカ
+name.region.LR	リベリア
+name.region.LS	レソト
+name.region.LT	リトアニア
+name.region.LU	ルクセンブルク
+name.region.LV	ラトビア
+name.region.LY	リビア
+name.region.MA	モロッコ
+name.region.MC	モナコ
+name.region.MD	モルドバ
+name.region.ME	モンテネグロ
+name.region.MF	サン・マルタン
+name.region.MG	マダガスカル
+name.region.MH	マーシャル諸島
+name.region.MK	北マケドニア
+name.region.ML	マリ
+name.region.MM	ミャンマー (ビルマ)
+name.region.MN	モンゴル
+name.region.MO	中華人民共和国マカオ特別行政区
+name.region.MP	北マリアナ諸島
+name.region.MQ	マルティニーク
+name.region.MR	モーリタニア
+name.region.MS	モントセラト
+name.region.MT	マルタ
+name.region.MU	モーリシャス
+name.region.MV	モルディブ
+name.region.MW	マラウイ
+name.region.MX	メキシコ
+name.region.MY	マレーシア
+name.region.MZ	モザンビーク
+name.region.NA	ナミビア
+name.region.NC	ニューカレドニア
+name.region.NE	ニジェール
+name.region.NF	ノーフォーク島
+name.region.NG	ナイジェリア
+name.region.NI	ニカラグア
+name.region.NL	オランダ
+name.region.NO	ノルウェー
+name.region.NP	ネパール
+name.region.NR	ナウル
+name.region.NU	ニウエ
+name.region.NZ	ニュージーランド
+name.region.OM	オマーン
+name.region.PA	パナマ
+name.region.PE	ペルー
+name.region.PF	仏領ポリネシア
+name.region.PG	パプアニューギニア
+name.region.PH	フィリピン
+name.region.PK	パキスタン
+name.region.PL	ポーランド
+name.region.PM	サンピエール島・ミクロン島
+name.region.PN	ピトケアン諸島
+name.region.PR	プエルトリコ
+name.region.PS	パレスチナ自治区
+name.region.PT	ポルトガル
+name.region.PW	パラオ
+name.region.PY	パラグアイ
+name.region.QA	カタール
+name.region.QO	オセアニア周辺地域
+name.region.RE	レユニオン
+name.region.RO	ルーマニア
+name.region.RS	セルビア
+name.region.RU	ロシア
+name.region.RW	ルワンダ
+name.region.SA	サウジアラビア
+name.region.SB	ソロモン諸島
+name.region.SC	セーシェル
+name.region.SD	スーダン
+name.region.SE	スウェーデン
+name.region.SG	シンガポール
+name.region.SH	セントヘレナ
+name.region.SI	スロベニア
+name.region.SJ	スバールバル諸島・ヤンマイエン島
+name.region.SK	スロバキア
+name.region.SL	シエラレオネ
+name.region.SM	サンマリノ
+name.region.SN	セネガル
+name.region.SO	ソマリア
+name.region.SR	スリナム
+name.region.SS	南スーダン
+name.region.ST	サントメ・プリンシペ
+name.region.SV	エルサルバドル
+name.region.SX	シント・マールテン
+name.region.SY	シリア
+name.region.SZ	エスワティニ
+name.region.TA	トリスタン・ダ・クーニャ
+name.region.TC	タークス・カイコス諸島
+name.region.TD	チャド
+name.region.TF	仏領極南諸島
+name.region.TG	トーゴ
+name.region.TH	タイ
+name.region.TJ	タジキスタン
+name.region.TK	トケラウ
+name.region.TL	東ティモール
+name.region.TM	トルクメニスタン
+name.region.TN	チュニジア
+name.region.TO	トンガ
+name.region.TR	トルコ
+name.region.TT	トリニダード・トバゴ
+name.region.TV	ツバル
+name.region.TW	台湾
+name.region.TZ	タンザニア
+name.region.UA	ウクライナ
+name.region.UG	ウガンダ
+name.region.UM	合衆国領有小離島
+name.region.UN	国際連合
+name.region.US	アメリカ合衆国
+name.region.UY	ウルグアイ
+name.region.UZ	ウズベキスタン
+name.region.VA	バチカン市国
+name.region.VC	セントビンセント及びグレナディーン諸島
+name.region.VE	ベネズエラ
+name.region.VG	英領ヴァージン諸島
+name.region.VI	米領ヴァージン諸島
+name.region.VN	ベトナム
+name.region.VU	バヌアツ
+name.region.WF	ウォリス・フツナ
+name.region.WS	サモア
+name.region.XA	疑似アクセント
+name.region.XB	疑似 BIDI
+name.region.XK	コソボ
+name.region.YE	イエメン
+name.region.YT	マヨット
+name.region.ZA	南アフリカ
+name.region.ZM	ザンビア
+name.region.ZW	ジンバブエ
+name.region.ZZ	不明な地域
+name.script.Adlm	アドラム文字
+name.script.Afak	アファカ文字
+name.script.Aghb	カフカス・アルバニア文字
+name.script.Arab	アラビア文字
+name.script.Aran	ナスタアリーク体
+name.script.Armi	帝国アラム文字
+name.script.Armn	アルメニア文字
+name.script.Avst	アヴェスター文字
+name.script.Bali	バリ文字
+name.script.Bamu	バムン文字
+name.script.Bass	バサ文字
+name.script.Batk	バタク文字
+name.script.Beng	ベンガル文字
+name.script.Blis	ブリスシンボル
+name.script.Bopo	注音字母
+name.script.Brah	ブラーフミー文字
+name.script.Brai	ブライユ点字
+name.script.Bugi	ブギス文字
+name.script.Buhd	ブヒッド文字
+name.script.Cakm	チャクマ文字
+name.script.Cans	統合カナダ先住民音節文字
+name.script.Cari	カリア文字
+name.script.Cham	チャム文字
+name.script.Cher	チェロキー文字
+name.script.Cirt	キアス文字
+name.script.Copt	コプト文字
+name.script.Cprt	キプロス文字
+name.script.Cyrl	キリル文字
+name.script.Cyrs	古代教会スラブ語キリル文字
+name.script.Deva	デーバナーガリー文字
+name.script.Dsrt	デセレット文字
+name.script.Dupl	デュプロワエ式速記
+name.script.Egyd	エジプト民衆文字
+name.script.Egyh	エジプト神官文字
+name.script.Egyp	エジプト聖刻文字
+name.script.Elba	エルバサン文字
+name.script.Ethi	エチオピア文字
+name.script.Geok	ジョージア文字(フツリ)
+name.script.Geor	ジョージア文字
+name.script.Glag	グラゴル文字
+name.script.Goth	ゴート文字
+name.script.Gran	グランタ文字
+name.script.Grek	ギリシャ文字
+name.script.Gujr	グジャラート文字
+name.script.Guru	グルムキー文字
+name.script.Hanb	漢語注音字母
+name.script.Hang	ハングル
+name.script.Hani	漢字
+name.script.Hano	ハヌノオ文字
+name.script.Hans	簡体字
+name.script.Hant	繁体字
+name.script.Hebr	ヘブライ文字
+name.script.Hira	ひらがな
+name.script.Hluw	アナトリア象形文字
+name.script.Hmng	パハウ・フモン文字
+name.script.Hrkt	仮名
+name.script.Hung	古代ハンガリー文字
+name.script.Inds	インダス文字
+name.script.Ital	古イタリア文字
+name.script.Jamo	字母
+name.script.Java	ジャワ文字
+name.script.Jpan	日本語の文字
+name.script.Jurc	女真文字
+name.script.Kali	カヤー文字
+name.script.Kana	カタカナ
+name.script.Khar	カローシュティー文字
+name.script.Khmr	クメール文字
+name.script.Khoj	ホジャ文字
+name.script.Knda	カンナダ文字
+name.script.Kore	韓国語の文字
+name.script.Kpel	クペレ文字
+name.script.Kthi	カイティ文字
+name.script.Lana	ラーンナー文字
+name.script.Laoo	ラオ文字
+name.script.Latf	ラテン文字(ドイツ文字)
+name.script.Latg	ラテン文字 (ゲール文字)
+name.script.Latn	ラテン文字
+name.script.Lepc	レプチャ文字
+name.script.Limb	リンブ文字
+name.script.Lina	線文字A
+name.script.Linb	線文字B
+name.script.Lisu	フレイザー文字
+name.script.Loma	ロマ文字
+name.script.Lyci	リキア文字
+name.script.Lydi	リディア文字
+name.script.Mahj	マハージャニー文字
+name.script.Mand	マンダ文字
+name.script.Mani	マニ文字
+name.script.Maya	マヤ象形文字
+name.script.Mend	メンデ文字
+name.script.Merc	メロエ文字草書体
+name.script.Mero	メロエ文字
+name.script.Mlym	マラヤーラム文字
+name.script.Modi	モーディー文字
+name.script.Mong	モンゴル文字
+name.script.Moon	ムーン文字
+name.script.Mroo	ムロ文字
+name.script.Mtei	メイテイ文字
+name.script.Mymr	ミャンマー文字
+name.script.Narb	古代北アラビア文字
+name.script.Nbat	ナバテア文字
+name.script.Nkgb	ナシ族ゲバ文字
+name.script.Nkoo	ンコ文字
+name.script.Nshu	女書
+name.script.Ogam	オガム文字
+name.script.Olck	オルチキ文字
+name.script.Orkh	オルホン文字
+name.script.Orya	オディア文字
+name.script.Osma	オスマニア文字
+name.script.Palm	パルミラ文字
+name.script.Pauc	パウ・チン・ハウ文字
+name.script.Perm	古ぺルム文字
+name.script.Phag	パスパ文字
+name.script.Phli	碑文パフラヴィー文字
+name.script.Phlp	詩編用パフラヴィー文字
+name.script.Phlv	書物用パフラヴィー文字
+name.script.Phnx	フェニキア文字
+name.script.Plrd	ポラード音声記号
+name.script.Prti	碑文パルティア文字
+name.script.Rjng	ルジャン文字
+name.script.Rohg	ロヒンギャ文字
+name.script.Roro	ロンゴロンゴ文字
+name.script.Runr	ルーン文字
+name.script.Samr	サマリア文字
+name.script.Sara	サラティ文字
+name.script.Sarb	古代南アラビア文字
+name.script.Saur	サウラーシュトラ文字
+name.script.Sgnw	手話文字
+name.script.Shaw	ショー文字
+name.script.Shrd	シャーラダー文字
+name.script.Sidd	梵字
+name.script.Sind	クダワディ文字
+name.script.Sinh	シンハラ文字
+name.script.Sora	ソラング・ソンペング文字
+name.script.Sund	スンダ文字
+name.script.Sylo	シロティ・ナグリ文字
+name.script.Syrc	シリア文字
+name.script.Syre	シリア文字(エストランゲロ文字)
+name.script.Syrj	シリア文字(西方シリア文字)
+name.script.Syrn	シリア文字(東方シリア文字)
+name.script.Tagb	タグバンワ文字
+name.script.Takr	タークリー文字
+name.script.Tale	タイ・レ文字
+name.script.Talu	新タイ・ルー文字
+name.script.Taml	タミル文字
+name.script.Tang	西夏文字
+name.script.Tavt	タイ・ヴェト文字
+name.script.Telu	テルグ文字
+name.script.Teng	テングワール文字
+name.script.Tfng	ティフナグ文字
+name.script.Tglg	タガログ文字
+name.script.Thaa	ターナ文字
+name.script.Thai	タイ文字
+name.script.Tibt	チベット文字
+name.script.Tirh	ティルフータ文字
+name.script.Ugar	ウガリット文字
+name.script.Vaii	ヴァイ文字
+name.script.Visp	視話法
+name.script.Wara	バラン・クシティ文字
+name.script.Wole	ウォレアイ文字
+name.script.Xpeo	古代ペルシア文字
+name.script.Xsux	シュメール＝アッカド語楔形文字
+name.script.Yiii	イ文字
+name.script.Zinh	基底文字の種別を継承する結合文字
+name.script.Zmth	数学記号
+name.script.Zsye	絵文字
+name.script.Zsym	記号文字
+name.script.Zxxx	非表記
+name.script.Zyyy	共通文字
+name.script.Zzzz	不明な文字
+name.short.field.day	日
+name.short.field.dayPeriod	午前/午後
+name.short.field.era	時代
+name.short.field.hour	時
+name.short.field.minute	分
+name.short.field.month	月
+name.short.field.quarter	四半期
+name.short.field.second	秒
+name.short.field.timeZoneName	タイムゾーン
+name.short.field.weekOfYear	週
+name.short.field.weekday	曜日
+name.short.field.year	年
+name.short.language.az	アゼリー語
+name.short.language.en-GB	英語(英国)
+name.short.language.en-US	英語(米国)
+name.short.region.GB	英国
+name.short.region.HK	香港
+name.short.region.MO	マカオ
+name.short.region.PS	パレスチナ
+name.short.region.UN	国連
+name.short.region.US	アメリカ
+name.variant.1606NICT	後期中世フランス語(〜1606)
+name.variant.1694ACAD	初期現代フランス語
+name.variant.1901	ドイツ語旧正書法
+name.variant.1959ACAD	標準ベラルーシ語 (1959)
+name.variant.1994	標準レージア方言正書法
+name.variant.1996	ドイツ語正書法(1996)
+name.variant.ALALC97	ALA-LCラテン文字化(1997)
+name.variant.ALUKU	アロコ方言
+name.variant.AREVELA	東アルメニア文語
+name.variant.AREVMDA	西アルメニア文語
+name.variant.BAKU1926	統一トルコラテン文字
+name.variant.BAUDDHA	バウッダ
+name.variant.BISCAYAN	ビスカヤ語
+name.variant.BISKE	サン・ジョルジョ/ビーラ方言
+name.variant.BOHORIC	ボホリッツ・アルファベット
+name.variant.BOONT	ブーントリング
+name.variant.DAJNKO	ダインチッツァ
+name.variant.EMODENG	初期近代英語
+name.variant.FONIPA	国際音声記号
+name.variant.FONUPA	ウラル音声記号
+name.variant.FONXSAMP	フォンクサンプ
+name.variant.HEPBURN	ヘボン式ローマ字
+name.variant.HOGNORSK	ヘグノシュク
+name.variant.ITIHASA	イティハーサ
+name.variant.JAUER	ヤウエル
+name.variant.JYUTPING	略称粤拼
+name.variant.KKCOR	共通コーンウォール語正書法
+name.variant.KSCOR	標準コーンウォール語正書法
+name.variant.LAUKIKA	ラウキカ
+name.variant.LIPAW	レージア方言 リポヴァツ方言
+name.variant.METELKO	メテルチッツァ
+name.variant.MONOTON	モノトニック
+name.variant.NDYUKA	ンジュカ方言
+name.variant.NEDIS	ナティゾーネ方言
+name.variant.NJIVA	ニヴァ方言
+name.variant.NULIK	現代ヴォラピュク語
+name.variant.OSOJS	オゼアッコ/オソヤネ方言
+name.variant.PAMAKA	パマカ方言
+name.variant.PINYIN	ピン音(ローマ字表記法)
+name.variant.POLYTON	ポリトニック
+name.variant.POSIX	コンピュータ
+name.variant.PUTER	プーター
+name.variant.REVISED	改訂版
+name.variant.RIGIK	古典ヴォラピュク語
+name.variant.ROZAJ	レシア方言
+name.variant.SAAHO	サホ語
+name.variant.SCOTLAND	スコットランド標準英語
+name.variant.SCOUSE	リバプール方言
+name.variant.SOLBA	ストルヴィッツァ/ソルビツァ方言
+name.variant.SURMIRAN	スルミラン
+name.variant.SURSILV	スルシルヴァン
+name.variant.SUTSILV	ストシルヴァン
+name.variant.TARASK	タラシケヴィツァ正書法
+name.variant.UCCOR	統一コーンウォール語正書法
+name.variant.UCRCOR	改訂統一コーンウォール語正書法
+name.variant.ULSTER	アルスター
+name.variant.VAIDIKA	ヴァイディカ
+name.variant.VALENCIA	バレンシア方言
+name.variant.VALLADER	ヴァラダー
+name.variant.WADEGILE	ウェード式ローマ字表記法
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}～{1}
+relative.long.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.long.day.future	{0} 日後
+relative.long.day.past	{0} 日前
+relative.long.hour.auto	0=1 時間以内
+relative.long.hour.future	{0} 時間後
+relative.long.hour.past	{0} 時間前
+relative.long.minute.auto	0=1 分以内
+relative.long.minute.future	{0} 分後
+relative.long.minute.past	{0} 分前
+relative.long.month.auto	-1=先月|0=今月|1=来月
+relative.long.month.future	{0} か月後
+relative.long.month.past	{0} か月前
+relative.long.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.long.quarter.future	{0} 四半期後
+relative.long.quarter.past	{0} 四半期前
+relative.long.second.auto	0=今
+relative.long.second.future	{0} 秒後
+relative.long.second.past	{0} 秒前
+relative.long.week.auto	-1=先週|0=今週|1=来週
+relative.long.week.future	{0} 週間後
+relative.long.week.past	{0} 週間前
+relative.long.year.auto	-1=昨年|0=今年|1=来年
+relative.long.year.future	{0} 年後
+relative.long.year.past	{0} 年前
+relative.narrow.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.narrow.day.future	{0}日後
+relative.narrow.day.past	{0}日前
+relative.narrow.hour.auto	0=1 時間以内
+relative.narrow.hour.future	{0}時間後
+relative.narrow.hour.past	{0}時間前
+relative.narrow.minute.auto	0=1 分以内
+relative.narrow.minute.future	{0}分後
+relative.narrow.minute.past	{0}分前
+relative.narrow.month.auto	-1=先月|0=今月|1=来月
+relative.narrow.month.future	{0}か月後
+relative.narrow.month.past	{0}か月前
+relative.narrow.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.narrow.quarter.future	{0}四半期後
+relative.narrow.quarter.past	{0}四半期前
+relative.narrow.second.auto	0=今
+relative.narrow.second.future	{0}秒後
+relative.narrow.second.past	{0}秒前
+relative.narrow.week.auto	-1=先週|0=今週|1=来週
+relative.narrow.week.future	{0}週間後
+relative.narrow.week.past	{0}週間前
+relative.narrow.year.auto	-1=昨年|0=今年|1=来年
+relative.narrow.year.future	{0}年後
+relative.narrow.year.past	{0}年前
+relative.short.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.short.day.future	{0} 日後
+relative.short.day.past	{0} 日前
+relative.short.hour.auto	0=1 時間以内
+relative.short.hour.future	{0} 時間後
+relative.short.hour.past	{0} 時間前
+relative.short.minute.auto	0=1 分以内
+relative.short.minute.future	{0} 分後
+relative.short.minute.past	{0} 分前
+relative.short.month.auto	-1=先月|0=今月|1=来月
+relative.short.month.future	{0} か月後
+relative.short.month.past	{0} か月前
+relative.short.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.short.quarter.future	{0} 四半期後
+relative.short.quarter.past	{0} 四半期前
+relative.short.second.auto	0=今
+relative.short.second.future	{0} 秒後
+relative.short.second.past	{0} 秒前
+relative.short.week.auto	-1=先週|0=今週|1=来週
+relative.short.week.future	{0} 週間後
+relative.short.week.past	{0} 週間前
+relative.short.year.auto	-1=昨年|0=今年|1=来年
+relative.short.year.future	{0} 年後
+relative.short.year.past	{0} 年前
+symbols.latn	.|,|%|+|-|約|E|∞|NaN|:||
+unit.long.acre	エーカー||{0} エーカー
+unit.long.bit	ビット||{0} ビット
+unit.long.byte	バイト||{0} バイト
+unit.long.celsius	摂氏||摂氏 {0} 度
+unit.long.centimeter	センチメートル|{0}/センチメートル|{0} センチメートル
+unit.long.day	日|{0}/日|{0} 日
+unit.long.degree	度||{0} 度
+unit.long.fahrenheit	華氏||華氏 {0} 度
+unit.long.fluid-ounce	液量オンス||{0} 液量オンス
+unit.long.foot	フィート|{0}/フィート|{0} フィート
+unit.long.gallon	ガロン|{0}/ガロン|{0} ガロン
+unit.long.gigabit	ギガビット||{0} ギガビット
+unit.long.gigabyte	ギガバイト||{0} ギガバイト
+unit.long.gram	グラム|{0}/グラム|{0} グラム
+unit.long.hectare	ヘクタール||{0} ヘクタール
+unit.long.hour	時間|{0}/時間|{0} 時間
+unit.long.inch	インチ|{0}/インチ|{0} インチ
+unit.long.kilobit	キロビット||{0} キロビット
+unit.long.kilobyte	キロバイト||{0} キロバイト
+unit.long.kilogram	キログラム|{0}/キログラム|{0} キログラム
+unit.long.kilometer	キロメートル|{0}/キロメートル|{0} キロメートル
+unit.long.kilometer-per-hour	キロメートル毎時||時速 {0} キロメートル
+unit.long.liter	リットル|{0}/リットル|{0} リットル
+unit.long.liter-per-kilometer	リットル毎キロメートル||{0} リットル毎キロメートル
+unit.long.megabit	メガビット||{0} メガビット
+unit.long.megabyte	メガバイト||{0} メガバイト
+unit.long.meter	メートル|{0}/メートル|{0} メートル
+unit.long.meter-per-second	メートル毎秒||秒速 {0} メートル
+unit.long.microsecond	マイクロ秒||{0} マイクロ秒
+unit.long.mile	マイル||{0} マイル
+unit.long.mile-per-gallon	マイル毎ガロン||{0} マイル毎ガロン
+unit.long.mile-per-hour	マイル毎時||時速 {0} マイル
+unit.long.mile-scandinavian	スカンジナビアマイル||{0} スカンジナビアマイル
+unit.long.milliliter	ミリリットル||{0} ミリリットル
+unit.long.millimeter	ミリメートル||{0} ミリメートル
+unit.long.millisecond	ミリ秒||{0} ミリ秒
+unit.long.minute	分|{0}/分|{0} 分
+unit.long.month	か月|{0}/月|{0} か月
+unit.long.nanosecond	ナノ秒||{0} ナノ秒
+unit.long.ounce	オンス|{0}/オンス|{0} オンス
+unit.long.per	{0}毎{1}
+unit.long.percent	パーセント||{0} パーセント
+unit.long.petabyte	ペタバイト||{0} ペタバイト
+unit.long.pound	ポンド|{0}/ポンド|{0} ポンド
+unit.long.second	秒|{0}/秒|{0} 秒
+unit.long.stone	ストーン||{0} ストーン
+unit.long.terabit	テラビット||{0} テラビット
+unit.long.terabyte	テラバイト||{0} テラバイト
+unit.long.week	週間|{0}/週|{0} 週間
+unit.long.yard	ヤード||{0} ヤード
+unit.long.year	年|{0}/年|{0} 年
+unit.narrow.acre	エーカー||{0}ac
+unit.narrow.bit	ビット||{0}b
+unit.narrow.byte	B||{0}B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	日|{0}/日|{0}d
+unit.narrow.degree	度||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	フィート|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0}gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	g|{0}/g|{0}g
+unit.narrow.hectare	ヘクタール||{0}ha
+unit.narrow.hour	時間|{0}/時間|{0}h
+unit.narrow.inch	インチ|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	KB||{0}KB
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	L|{0}/L|{0}L
+unit.narrow.liter-per-kilometer	L/km||{0}L/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	マイル||{0}mi
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	マイル毎時||{0}mi/h
+unit.narrow.mile-scandinavian	スカンジナビアマイル||{0}smi
+unit.narrow.milliliter	mL||{0}ml
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	ms||{0}ms
+unit.narrow.minute	分|{0}/分|{0}m
+unit.narrow.month	か月|{0}/月|{0}m
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	オンス|{0}/oz|{0}oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	ポンド|{0}/lb|{0}lb
+unit.narrow.second	秒|{0}/秒|{0}s
+unit.narrow.stone	ストーン||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	週間|{0}/週|{0}w
+unit.narrow.yard	ヤード||{0}yd
+unit.narrow.year	年|{0}/年|{0}y
+unit.short.acre	エーカー||{0} ac
+unit.short.bit	ビット||{0} bit
+unit.short.byte	バイト||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	日|{0}/日|{0} 日
+unit.short.degree	度||{0} 度
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	液量オンス||{0} fl oz
+unit.short.foot	フィート|{0}/ft|{0} ft
+unit.short.gallon	ガロン|{0}/gal|{0} gal
+unit.short.gigabit	ギガビット||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	グラム|{0}/g|{0} g
+unit.short.hectare	ヘクタール||{0} ha
+unit.short.hour	時間|{0}/時間|{0} 時間
+unit.short.inch	インチ|{0}/in|{0} in
+unit.short.kilobit	キロビット||{0} kb
+unit.short.kilobyte	KB||{0} KB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	リットル|{0}/L|{0} L
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	メガビット||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	マイクロ秒||{0} μs
+unit.short.mile	マイル||{0} mi
+unit.short.mile-per-gallon	マイル/ガロン||{0} mpg
+unit.short.mile-per-hour	マイル毎時||{0} mph
+unit.short.mile-scandinavian	スカンジナビアマイル||{0} smi
+unit.short.milliliter	ミリリットル||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ミリ秒||{0} ms
+unit.short.minute	分|{0}/分|{0} 分
+unit.short.month	か月|{0}/月|{0} か月
+unit.short.nanosecond	ナノ秒||{0} ns
+unit.short.ounce	オンス|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	パーセント||{0}%
+unit.short.petabyte	ペタバイト||{0} PB
+unit.short.pound	ポンド|{0}/lb|{0} lb
+unit.short.second	秒|{0}/秒|{0} 秒
+unit.short.stone	ストーン||{0} st
+unit.short.terabit	テラビット||{0} Tb
+unit.short.terabyte	テラバイト||{0} TB
+unit.short.week	週間|{0}/週|{0} 週間
+unit.short.yard	ヤード||{0} yd
+unit.short.year	年|{0}/年|{0} 年
+zone	GMT{0}|+HH:mm;-HH:mm|{0}時間|{1}（{0}）
+zone.meta.Acre	アクレ時間|アクレ標準時|アクレ夏時間|||
+zone.meta.Afghanistan	|アフガニスタン時間||||
+zone.meta.Africa_Central	|中央アフリカ時間||||
+zone.meta.Africa_Eastern	|東アフリカ時間||||
+zone.meta.Africa_Southern	|南アフリカ標準時||||
+zone.meta.Africa_Western	|西アフリカ時間||||
+zone.meta.Alaska	アラスカ時間|アラスカ標準時|アラスカ夏時間|||
+zone.meta.Almaty	アルトマイ時間|アルトマイ標準時|アルマトイ夏時間|||
+zone.meta.Amazon	アマゾン時間|アマゾン標準時|アマゾン夏時間|||
+zone.meta.America_Central	米国中部時間|米国中部標準時|米国中部夏時間|||
+zone.meta.America_Eastern	米国東部時間|米国東部標準時|米国東部夏時間|||
+zone.meta.America_Mountain	米国山岳部時間|米国山岳標準時|米国山岳夏時間|||
+zone.meta.America_Pacific	米国太平洋時間|米国太平洋標準時|米国太平洋夏時間|||
+zone.meta.Anadyr	アナディリ時間|アナディリ標準時|アナディリ夏時間|||
+zone.meta.Apia	サモア時間|サモア標準時|サモア夏時間|||
+zone.meta.Aqtau	アクタウ時間|アクタウ標準時|アクタウ夏時間|||
+zone.meta.Aqtobe	アクトベ時間|アクトベ標準時|アクトベ夏時間|||
+zone.meta.Arabian	アラビア時間|アラビア標準時|アラビア夏時間|||
+zone.meta.Argentina	アルゼンチン時間|アルゼンチン標準時|アルゼンチン夏時間|||
+zone.meta.Argentina_Western	西部アルゼンチン時間|西部アルゼンチン標準時|西部アルゼンチン夏時間|||
+zone.meta.Armenia	アルメニア時間|アルメニア標準時|アルメニア夏時間|||
+zone.meta.Atlantic	大西洋時間|大西洋標準時|大西洋夏時間|||
+zone.meta.Australia_Central	オーストラリア中部時間|オーストラリア中部標準時|オーストラリア中部夏時間|||
+zone.meta.Australia_CentralWestern	オーストラリア中西部時間|オーストラリア中西部標準時|オーストラリア中西部夏時間|||
+zone.meta.Australia_Eastern	オーストラリア東部時間|オーストラリア東部標準時|オーストラリア東部夏時間|||
+zone.meta.Australia_Western	オーストラリア西部時間|オーストラリア西部標準時|オーストラリア西部夏時間|||
+zone.meta.Azerbaijan	アゼルバイジャン時間|アゼルバイジャン標準時|アゼルバイジャン夏時間|||
+zone.meta.Azores	アゾレス時間|アゾレス標準時|アゾレス夏時間|||
+zone.meta.Bangladesh	バングラデシュ時間|バングラデシュ標準時|バングラデシュ夏時間|||
+zone.meta.Bhutan	|ブータン時間||||
+zone.meta.Bolivia	|ボリビア時間||||
+zone.meta.Brasilia	ブラジリア時間|ブラジリア標準時|ブラジリア夏時間|||
+zone.meta.Brunei	|ブルネイ時間||||
+zone.meta.Cape_Verde	カーボベルデ時間|カーボベルデ標準時|カーボベルデ夏時間|||
+zone.meta.Casey	|ケイシー基地時間||||
+zone.meta.Chamorro	|チャモロ時間||||
+zone.meta.Chatham	チャタム時間|チャタム標準時|チャタム夏時間|||
+zone.meta.Chile	チリ時間|チリ標準時|チリ夏時間|||
+zone.meta.China	中国時間|中国標準時|中国夏時間|||
+zone.meta.Christmas	|クリスマス島時間||||
+zone.meta.Cocos	|ココス諸島時間||||
+zone.meta.Colombia	コロンビア時間|コロンビア標準時|コロンビア夏時間|||
+zone.meta.Cook	クック諸島時間|クック諸島標準時|クック諸島夏時間|||
+zone.meta.Cuba	キューバ時間|キューバ標準時|キューバ夏時間|||
+zone.meta.Davis	|デービス基地時間||||
+zone.meta.DumontDUrville	|デュモン・デュルヴィル基地時間||||
+zone.meta.East_Timor	|東ティモール時間||||
+zone.meta.Easter	イースター島時間|イースター島標準時|イースター島夏時間|||
+zone.meta.Ecuador	|エクアドル時間||||
+zone.meta.Europe_Central	中央ヨーロッパ時間|中央ヨーロッパ標準時|中央ヨーロッパ夏時間|||
+zone.meta.Europe_Eastern	東ヨーロッパ時間|東ヨーロッパ標準時|東ヨーロッパ夏時間|||
+zone.meta.Europe_Further_Eastern	|極東ヨーロッパ時間||||
+zone.meta.Europe_Western	西ヨーロッパ時間|西ヨーロッパ標準時|西ヨーロッパ夏時間|||
+zone.meta.Falkland	フォークランド諸島時間|フォークランド諸島標準時|フォークランド諸島夏時間|||
+zone.meta.Fiji	フィジー時間|フィジー標準時|フィジー夏時間|||
+zone.meta.French_Guiana	|仏領ギアナ時間||||
+zone.meta.French_Southern	|仏領南方南極時間||||
+zone.meta.GMT	|グリニッジ標準時||||
+zone.meta.Galapagos	|ガラパゴス時間||||
+zone.meta.Gambier	|ガンビエ諸島時間||||
+zone.meta.Georgia	ジョージア時間|ジョージア標準時|ジョージア夏時間|||
+zone.meta.Gilbert_Islands	|ギルバート諸島時間||||
+zone.meta.Greenland_Eastern	グリーンランド東部時間|グリーンランド東部標準時|グリーンランド東部夏時間|||
+zone.meta.Greenland_Western	グリーンランド西部時間|グリーンランド西部標準時|グリーンランド西部夏時間|||
+zone.meta.Guam	|グアム時間||||
+zone.meta.Gulf	|湾岸標準時||||
+zone.meta.Guyana	|ガイアナ時間||||
+zone.meta.Hawaii	|ハワイ・アリューシャン標準時||||
+zone.meta.Hawaii_Aleutian	ハワイ・アリューシャン時間|ハワイ・アリューシャン標準時|ハワイ・アリューシャン夏時間|||
+zone.meta.Hong_Kong	香港時間|香港標準時|香港夏時間|||
+zone.meta.Hovd	ホブド時間|ホブド標準時|ホブド夏時間|||
+zone.meta.India	|インド標準時||||
+zone.meta.Indian_Ocean	|インド洋時間||||
+zone.meta.Indochina	|インドシナ時間||||
+zone.meta.Indonesia_Central	|インドネシア中部時間||||
+zone.meta.Indonesia_Eastern	|インドネシア東部時間||||
+zone.meta.Indonesia_Western	|インドネシア西部時間||||
+zone.meta.Iran	イラン時間|イラン標準時|イラン夏時間|||
+zone.meta.Irkutsk	イルクーツク時間|イルクーツク標準時|イルクーツク夏時間|||
+zone.meta.Israel	イスラエル時間|イスラエル標準時|イスラエル夏時間|||
+zone.meta.Japan	日本時間|日本標準時|日本夏時間||JST|JDT
+zone.meta.Kamchatka	ペトロパブロフスク・カムチャツキー時間|ペトロパブロフスク・カムチャツキー標準時|ペトロパブロフスク・カムチャツキー夏時間|||
+zone.meta.Kazakhstan	|カザフスタン時間||||
+zone.meta.Kazakhstan_Eastern	|東カザフスタン時間||||
+zone.meta.Kazakhstan_Western	|西カザフスタン時間||||
+zone.meta.Korea	韓国時間|韓国標準時|韓国夏時間|||
+zone.meta.Kosrae	|コスラエ時間||||
+zone.meta.Krasnoyarsk	クラスノヤルスク時間|クラスノヤルスク標準時|クラスノヤルスク夏時間|||
+zone.meta.Kyrgystan	|キルギス時間||||
+zone.meta.Lanka	|ランカ時間||||
+zone.meta.Line_Islands	|ライン諸島時間||||
+zone.meta.Lord_Howe	ロードハウ時間|ロードハウ標準時|ロードハウ夏時間|||
+zone.meta.Macau	マカオ時間|マカオ標準時|マカオ夏時間|||
+zone.meta.Magadan	マガダン時間|マガダン標準時|マガダン夏時間|||
+zone.meta.Malaysia	|マレーシア時間||||
+zone.meta.Maldives	|モルディブ時間||||
+zone.meta.Marquesas	|マルキーズ時間||||
+zone.meta.Marshall_Islands	|マーシャル諸島時間||||
+zone.meta.Mauritius	モーリシャス時間|モーリシャス標準時|モーリシャス夏時間|||
+zone.meta.Mawson	|モーソン基地時間||||
+zone.meta.Mexico_Pacific	メキシコ太平洋時間|メキシコ太平洋標準時|メキシコ太平洋夏時間|||
+zone.meta.Mongolia	ウランバートル時間|ウランバートル標準時|ウランバートル夏時間|||
+zone.meta.Moscow	モスクワ時間|モスクワ標準時|モスクワ夏時間|||
+zone.meta.Myanmar	|ミャンマー時間||||
+zone.meta.Nauru	|ナウル時間||||
+zone.meta.Nepal	|ネパール時間||||
+zone.meta.New_Caledonia	ニューカレドニア時間|ニューカレドニア標準時|ニューカレドニア夏時間|||
+zone.meta.New_Zealand	ニュージーランド時間|ニュージーランド標準時|ニュージーランド夏時間|||
+zone.meta.Newfoundland	ニューファンドランド時間|ニューファンドランド標準時|ニューファンドランド夏時間|||
+zone.meta.Niue	|ニウエ時間||||
+zone.meta.Norfolk	ノーフォーク島時間|ノーフォーク島標準時|ノーフォーク島夏時間|||
+zone.meta.Noronha	フェルナンド・デ・ノローニャ時間|フェルナンド・デ・ノローニャ標準時|フェルナンド・デ・ノローニャ夏時間|||
+zone.meta.North_Mariana	|北マリアナ諸島時間||||
+zone.meta.Novosibirsk	ノヴォシビルスク時間|ノヴォシビルスク標準時|ノヴォシビルスク夏時間|||
+zone.meta.Omsk	オムスク時間|オムスク標準時|オムスク夏時間|||
+zone.meta.Pakistan	パキスタン時間|パキスタン標準時|パキスタン夏時間|||
+zone.meta.Palau	|パラオ時間||||
+zone.meta.Papua_New_Guinea	|パプアニューギニア時間||||
+zone.meta.Paraguay	パラグアイ時間|パラグアイ標準時|パラグアイ夏時間|||
+zone.meta.Peru	ペルー時間|ペルー標準時|ペルー夏時間|||
+zone.meta.Philippines	フィリピン時間|フィリピン標準時|フィリピン夏時間|||
+zone.meta.Phoenix_Islands	|フェニックス諸島時間||||
+zone.meta.Pierre_Miquelon	サンピエール島・ミクロン島時間|サンピエール島・ミクロン島標準時|サンピエール島・ミクロン島夏時間|||
+zone.meta.Pitcairn	|ピトケアン時間||||
+zone.meta.Ponape	|ポンペイ時間||||
+zone.meta.Pyongyang	|北朝鮮時間||||
+zone.meta.Qyzylorda	クズロルダ時間|クズロルダ標準時|クズロルダ夏時間|||
+zone.meta.Reunion	|レユニオン時間||||
+zone.meta.Rothera	|ロゼラ基地時間||||
+zone.meta.Sakhalin	サハリン時間|サハリン標準時|サハリン夏時間|||
+zone.meta.Samara	サマラ時間|サマラ標準時|サマラ夏時間|||
+zone.meta.Samoa	米領サモア時間|米領サモア標準時|米領サモア夏時間|||
+zone.meta.Seychelles	|セーシェル時間||||
+zone.meta.Singapore	|シンガポール標準時||||
+zone.meta.Solomon	|ソロモン諸島時間||||
+zone.meta.South_Georgia	|サウスジョージア時間||||
+zone.meta.Suriname	|スリナム時間||||
+zone.meta.Syowa	|昭和基地時間||||
+zone.meta.Tahiti	|タヒチ時間||||
+zone.meta.Taipei	台湾時間|台湾標準時|台湾夏時間|||
+zone.meta.Tajikistan	|タジキスタン時間||||
+zone.meta.Tokelau	|トケラウ時間||||
+zone.meta.Tonga	トンガ時間|トンガ標準時|トンガ夏時間|||
+zone.meta.Truk	|チューク時間||||
+zone.meta.Turkey	トルコ時間|トルコ標準時|トルコ夏時間|||
+zone.meta.Turkmenistan	トルクメニスタン時間|トルクメニスタン標準時|トルクメニスタン夏時間|||
+zone.meta.Tuvalu	|ツバル時間||||
+zone.meta.Uruguay	ウルグアイ時間|ウルグアイ標準時|ウルグアイ夏時間|||
+zone.meta.Uzbekistan	ウズベキスタン時間|ウズベキスタン標準時|ウズベキスタン夏時間|||
+zone.meta.Vanuatu	バヌアツ時間|バヌアツ標準時|バヌアツ夏時間|||
+zone.meta.Venezuela	|ベネズエラ時間||||
+zone.meta.Vladivostok	ウラジオストク時間|ウラジオストク標準時|ウラジオストク夏時間|||
+zone.meta.Volgograd	ボルゴグラード時間|ボルゴグラード標準時|ボルゴグラード夏時間|||
+zone.meta.Vostok	|ボストーク基地時間||||
+zone.meta.Wake	|ウェーク島時間||||
+zone.meta.Wallis	|ウォリス・フツナ時間||||
+zone.meta.Yakutsk	ヤクーツク時間|ヤクーツク標準時|ヤクーツク夏時間|||
+zone.meta.Yekaterinburg	エカテリンブルグ時間|エカテリンブルグ標準時|エカテリンブルグ夏時間|||
+zone.meta.Yukon	|ユーコン時間||||
+zone.name.Africa/Abidjan	アビジャン||||||
+zone.name.Africa/Accra	アクラ||||||
+zone.name.Africa/Addis_Ababa	アジスアベバ||||||
+zone.name.Africa/Algiers	アルジェ||||||
+zone.name.Africa/Asmara	アスマラ||||||
+zone.name.Africa/Bamako	バマコ||||||
+zone.name.Africa/Bangui	バンギ||||||
+zone.name.Africa/Banjul	バンジュール||||||
+zone.name.Africa/Bissau	ビサウ||||||
+zone.name.Africa/Blantyre	ブランタイヤ||||||
+zone.name.Africa/Brazzaville	ブラザビル||||||
+zone.name.Africa/Bujumbura	ブジュンブラ||||||
+zone.name.Africa/Cairo	カイロ||||||
+zone.name.Africa/Casablanca	カサブランカ||||||
+zone.name.Africa/Ceuta	セウタ||||||
+zone.name.Africa/Conakry	コナクリ||||||
+zone.name.Africa/Dakar	ダカール||||||
+zone.name.Africa/Dar_es_Salaam	ダルエスサラーム||||||
+zone.name.Africa/Djibouti	ジブチ||||||
+zone.name.Africa/Douala	ドゥアラ||||||
+zone.name.Africa/El_Aaiun	アイウン||||||
+zone.name.Africa/Freetown	フリータウン||||||
+zone.name.Africa/Gaborone	ハボローネ||||||
+zone.name.Africa/Harare	ハラレ||||||
+zone.name.Africa/Johannesburg	ヨハネスブルグ||||||
+zone.name.Africa/Juba	ジュバ||||||
+zone.name.Africa/Kampala	カンパラ||||||
+zone.name.Africa/Khartoum	ハルツーム||||||
+zone.name.Africa/Kigali	キガリ||||||
+zone.name.Africa/Kinshasa	キンシャサ||||||
+zone.name.Africa/Lagos	ラゴス||||||
+zone.name.Africa/Libreville	リーブルヴィル||||||
+zone.name.Africa/Lome	ロメ||||||
+zone.name.Africa/Luanda	ルアンダ||||||
+zone.name.Africa/Lubumbashi	ルブンバシ||||||
+zone.name.Africa/Lusaka	ルサカ||||||
+zone.name.Africa/Malabo	マラボ||||||
+zone.name.Africa/Maputo	マプト||||||
+zone.name.Africa/Maseru	マセル||||||
+zone.name.Africa/Mbabane	ムババーネ||||||
+zone.name.Africa/Mogadishu	モガディシオ||||||
+zone.name.Africa/Monrovia	モンロビア||||||
+zone.name.Africa/Nairobi	ナイロビ||||||
+zone.name.Africa/Ndjamena	ンジャメナ||||||
+zone.name.Africa/Niamey	ニアメ||||||
+zone.name.Africa/Nouakchott	ヌアクショット||||||
+zone.name.Africa/Ouagadougou	ワガドゥグー||||||
+zone.name.Africa/Porto-Novo	ポルトノボ||||||
+zone.name.Africa/Sao_Tome	サントメ||||||
+zone.name.Africa/Tripoli	トリポリ||||||
+zone.name.Africa/Tunis	チュニス||||||
+zone.name.Africa/Windhoek	ウィントフック||||||
+zone.name.America/Adak	アダック||||||
+zone.name.America/Anchorage	アンカレッジ||||||
+zone.name.America/Anguilla	アンギラ||||||
+zone.name.America/Antigua	アンティグア||||||
+zone.name.America/Araguaina	アラグァイナ||||||
+zone.name.America/Argentina/Buenos_Aires	ブエノスアイレス||||||
+zone.name.America/Argentina/Catamarca	カタマルカ||||||
+zone.name.America/Argentina/Cordoba	コルドバ||||||
+zone.name.America/Argentina/Jujuy	フフイ||||||
+zone.name.America/Argentina/La_Rioja	ラリオハ||||||
+zone.name.America/Argentina/Mendoza	メンドーサ||||||
+zone.name.America/Argentina/Rio_Gallegos	リオガジェゴス||||||
+zone.name.America/Argentina/Salta	サルタ||||||
+zone.name.America/Argentina/San_Juan	サンファン||||||
+zone.name.America/Argentina/San_Luis	サンルイス||||||
+zone.name.America/Argentina/Tucuman	トゥクマン||||||
+zone.name.America/Argentina/Ushuaia	ウシュアイア||||||
+zone.name.America/Aruba	アルバ||||||
+zone.name.America/Asuncion	アスンシオン||||||
+zone.name.America/Atikokan	アティコカン||||||
+zone.name.America/Bahia	バイーア||||||
+zone.name.America/Bahia_Banderas	バイアバンデラ||||||
+zone.name.America/Barbados	バルバドス||||||
+zone.name.America/Belem	ベレン||||||
+zone.name.America/Belize	ベリーズ||||||
+zone.name.America/Blanc-Sablon	ブラン・サブロン||||||
+zone.name.America/Boa_Vista	ボアビスタ||||||
+zone.name.America/Bogota	ボゴタ||||||
+zone.name.America/Boise	ボイシ||||||
+zone.name.America/Cambridge_Bay	ケンブリッジベイ||||||
+zone.name.America/Campo_Grande	カンポグランデ||||||
+zone.name.America/Cancun	カンクン||||||
+zone.name.America/Caracas	カラカス||||||
+zone.name.America/Cayenne	カイエンヌ||||||
+zone.name.America/Cayman	ケイマン||||||
+zone.name.America/Chicago	シカゴ||||||
+zone.name.America/Chihuahua	チワワ||||||
+zone.name.America/Ciudad_Juarez	シウダー・フアレス||||||
+zone.name.America/Costa_Rica	コスタリカ||||||
+zone.name.America/Coyhaique	コジャイケ||||||
+zone.name.America/Creston	クレストン||||||
+zone.name.America/Cuiaba	クイアバ||||||
+zone.name.America/Curacao	キュラソー||||||
+zone.name.America/Danmarkshavn	デンマークシャウン||||||
+zone.name.America/Dawson	ドーソン||||||
+zone.name.America/Dawson_Creek	ドーソンクリーク||||||
+zone.name.America/Denver	デンバー||||||
+zone.name.America/Detroit	デトロイト||||||
+zone.name.America/Dominica	ドミニカ||||||
+zone.name.America/Edmonton	エドモントン||||||
+zone.name.America/Eirunepe	エイルネペ||||||
+zone.name.America/El_Salvador	エルサルバドル||||||
+zone.name.America/Fort_Nelson	フォートネルソン||||||
+zone.name.America/Fortaleza	フォルタレザ||||||
+zone.name.America/Glace_Bay	グレースベイ||||||
+zone.name.America/Goose_Bay	グースベイ||||||
+zone.name.America/Grand_Turk	グランドターク||||||
+zone.name.America/Grenada	グレナダ||||||
+zone.name.America/Guadeloupe	グアドループ||||||
+zone.name.America/Guatemala	グアテマラ||||||
+zone.name.America/Guayaquil	グアヤキル||||||
+zone.name.America/Guyana	ガイアナ||||||
+zone.name.America/Halifax	ハリファクス||||||
+zone.name.America/Havana	ハバナ||||||
+zone.name.America/Hermosillo	エルモシヨ||||||
+zone.name.America/Indiana/Indianapolis	インディアナポリス||||||
+zone.name.America/Indiana/Knox	インディアナ州ノックス||||||
+zone.name.America/Indiana/Marengo	インディアナ州マレンゴ||||||
+zone.name.America/Indiana/Petersburg	インディアナ州ピーターズバーグ||||||
+zone.name.America/Indiana/Tell_City	インディアナ州テルシティ||||||
+zone.name.America/Indiana/Vevay	インディアナ州ビベー||||||
+zone.name.America/Indiana/Vincennes	インディアナ州ビンセンス||||||
+zone.name.America/Indiana/Winamac	インディアナ州ウィナマック||||||
+zone.name.America/Inuvik	イヌヴィク||||||
+zone.name.America/Iqaluit	イカルイット||||||
+zone.name.America/Jamaica	ジャマイカ||||||
+zone.name.America/Juneau	ジュノー||||||
+zone.name.America/Kentucky/Louisville	ルイビル||||||
+zone.name.America/Kentucky/Monticello	ケンタッキー州モンティチェロ||||||
+zone.name.America/Kralendijk	クラレンダイク||||||
+zone.name.America/La_Paz	ラパス||||||
+zone.name.America/Lima	リマ||||||
+zone.name.America/Los_Angeles	ロサンゼルス||||||
+zone.name.America/Lower_Princes	ローワー・プリンセズ・クウォーター||||||
+zone.name.America/Maceio	マセイオ||||||
+zone.name.America/Managua	マナグア||||||
+zone.name.America/Manaus	マナウス||||||
+zone.name.America/Marigot	マリゴ||||||
+zone.name.America/Martinique	マルティニーク||||||
+zone.name.America/Matamoros	マタモロス||||||
+zone.name.America/Mazatlan	マサトラン||||||
+zone.name.America/Menominee	メノミニー||||||
+zone.name.America/Merida	メリダ||||||
+zone.name.America/Metlakatla	メトラカトラ||||||
+zone.name.America/Mexico_City	メキシコシティー||||||
+zone.name.America/Miquelon	ミクロン島||||||
+zone.name.America/Moncton	モンクトン||||||
+zone.name.America/Monterrey	モンテレイ||||||
+zone.name.America/Montevideo	モンテビデオ||||||
+zone.name.America/Montserrat	モントセラト||||||
+zone.name.America/Nassau	ナッソー||||||
+zone.name.America/New_York	ニューヨーク||||||
+zone.name.America/Nome	ノーム||||||
+zone.name.America/Noronha	ノローニャ||||||
+zone.name.America/North_Dakota/Beulah	ノースダコタ州ビューラー||||||
+zone.name.America/North_Dakota/Center	ノースダコタ州センター||||||
+zone.name.America/North_Dakota/New_Salem	ノースダコタ州ニューセーラム||||||
+zone.name.America/Nuuk	ヌーク||||||
+zone.name.America/Ojinaga	オヒナガ||||||
+zone.name.America/Panama	パナマ||||||
+zone.name.America/Paramaribo	パラマリボ||||||
+zone.name.America/Phoenix	フェニックス||||||
+zone.name.America/Port-au-Prince	ポルトープランス||||||
+zone.name.America/Port_of_Spain	ポートオブスペイン||||||
+zone.name.America/Porto_Velho	ポルトベーリョ||||||
+zone.name.America/Puerto_Rico	プエルトリコ||||||
+zone.name.America/Punta_Arenas	プンタアレナス||||||
+zone.name.America/Rankin_Inlet	ランキンインレット||||||
+zone.name.America/Recife	レシフェ||||||
+zone.name.America/Regina	レジャイナ||||||
+zone.name.America/Resolute	レゾリュート||||||
+zone.name.America/Rio_Branco	リオブランコ||||||
+zone.name.America/Santarem	サンタレム||||||
+zone.name.America/Santiago	サンチアゴ||||||
+zone.name.America/Santo_Domingo	サントドミンゴ||||||
+zone.name.America/Sao_Paulo	サンパウロ||||||
+zone.name.America/Scoresbysund	イトコルトルミット||||||
+zone.name.America/Sitka	シトカ||||||
+zone.name.America/St_Barthelemy	サン・バルテルミー||||||
+zone.name.America/St_Johns	セントジョンズ||||||
+zone.name.America/St_Kitts	セントクリストファー||||||
+zone.name.America/St_Lucia	セントルシア||||||
+zone.name.America/St_Thomas	セントトーマス||||||
+zone.name.America/St_Vincent	セントビンセント||||||
+zone.name.America/Swift_Current	スウィフトカレント||||||
+zone.name.America/Tegucigalpa	テグシガルパ||||||
+zone.name.America/Thule	チューレ||||||
+zone.name.America/Tijuana	ティフアナ||||||
+zone.name.America/Toronto	トロント||||||
+zone.name.America/Tortola	トルトーラ||||||
+zone.name.America/Vancouver	バンクーバー||||||
+zone.name.America/Whitehorse	ホワイトホース||||||
+zone.name.America/Winnipeg	ウィニペグ||||||
+zone.name.America/Yakutat	ヤクタット||||||
+zone.name.Antarctica/Casey	ケーシー基地||||||
+zone.name.Antarctica/Davis	デービス基地||||||
+zone.name.Antarctica/DumontDUrville	デュモン・デュルヴィル基地||||||
+zone.name.Antarctica/Macquarie	マッコリー||||||
+zone.name.Antarctica/Mawson	モーソン基地||||||
+zone.name.Antarctica/McMurdo	マクマード基地||||||
+zone.name.Antarctica/Palmer	パーマー基地||||||
+zone.name.Antarctica/Rothera	ロゼラ基地||||||
+zone.name.Antarctica/Syowa	昭和基地||||||
+zone.name.Antarctica/Troll	トロル基地||||||
+zone.name.Antarctica/Vostok	ボストーク基地||||||
+zone.name.Arctic/Longyearbyen	ロングイェールビーン||||||
+zone.name.Asia/Aden	アデン||||||
+zone.name.Asia/Almaty	アルマトイ||||||
+zone.name.Asia/Amman	アンマン||||||
+zone.name.Asia/Anadyr	アナディリ||||||
+zone.name.Asia/Aqtau	アクタウ||||||
+zone.name.Asia/Aqtobe	アクトベ||||||
+zone.name.Asia/Ashgabat	アシガバード||||||
+zone.name.Asia/Atyrau	アティラウ||||||
+zone.name.Asia/Baghdad	バグダッド||||||
+zone.name.Asia/Bahrain	バーレーン||||||
+zone.name.Asia/Baku	バクー||||||
+zone.name.Asia/Bangkok	バンコク||||||
+zone.name.Asia/Barnaul	バルナウル||||||
+zone.name.Asia/Beirut	ベイルート||||||
+zone.name.Asia/Bishkek	ビシュケク||||||
+zone.name.Asia/Brunei	ブルネイ||||||
+zone.name.Asia/Chita	チタ||||||
+zone.name.Asia/Colombo	コロンボ||||||
+zone.name.Asia/Damascus	ダマスカス||||||
+zone.name.Asia/Dhaka	ダッカ||||||
+zone.name.Asia/Dili	ディリ||||||
+zone.name.Asia/Dubai	ドバイ||||||
+zone.name.Asia/Dushanbe	ドゥシャンベ||||||
+zone.name.Asia/Famagusta	ファマグスタ||||||
+zone.name.Asia/Gaza	ガザ||||||
+zone.name.Asia/Hebron	ヘブロン||||||
+zone.name.Asia/Ho_Chi_Minh	ホーチミン||||||
+zone.name.Asia/Hong_Kong	香港||||||
+zone.name.Asia/Hovd	ホブド||||||
+zone.name.Asia/Irkutsk	イルクーツク||||||
+zone.name.Asia/Jakarta	ジャカルタ||||||
+zone.name.Asia/Jayapura	ジャヤプラ||||||
+zone.name.Asia/Jerusalem	エルサレム||||||
+zone.name.Asia/Kabul	カブール||||||
+zone.name.Asia/Kamchatka	カムチャッカ||||||
+zone.name.Asia/Karachi	カラチ||||||
+zone.name.Asia/Kathmandu	カトマンズ||||||
+zone.name.Asia/Khandyga	ハンドゥイガ||||||
+zone.name.Asia/Kolkata	コルカタ||||||
+zone.name.Asia/Krasnoyarsk	クラスノヤルスク||||||
+zone.name.Asia/Kuala_Lumpur	クアラルンプール||||||
+zone.name.Asia/Kuching	クチン||||||
+zone.name.Asia/Kuwait	クウェート||||||
+zone.name.Asia/Macau	マカオ||||||
+zone.name.Asia/Magadan	マガダン||||||
+zone.name.Asia/Makassar	マカッサル||||||
+zone.name.Asia/Manila	マニラ||||||
+zone.name.Asia/Muscat	マスカット||||||
+zone.name.Asia/Nicosia	ニコシア||||||
+zone.name.Asia/Novokuznetsk	ノヴォクズネツク||||||
+zone.name.Asia/Novosibirsk	ノヴォシビルスク||||||
+zone.name.Asia/Omsk	オムスク||||||
+zone.name.Asia/Oral	オラル||||||
+zone.name.Asia/Phnom_Penh	プノンペン||||||
+zone.name.Asia/Pontianak	ポンティアナック||||||
+zone.name.Asia/Pyongyang	平壌||||||
+zone.name.Asia/Qatar	カタール||||||
+zone.name.Asia/Qostanay	コスタナイ||||||
+zone.name.Asia/Qyzylorda	クズロルダ||||||
+zone.name.Asia/Riyadh	リヤド||||||
+zone.name.Asia/Sakhalin	サハリン||||||
+zone.name.Asia/Samarkand	サマルカンド||||||
+zone.name.Asia/Seoul	ソウル||||||
+zone.name.Asia/Shanghai	上海||||||
+zone.name.Asia/Singapore	シンガポール||||||
+zone.name.Asia/Srednekolymsk	スレドネコリムスク||||||
+zone.name.Asia/Taipei	台北||||||
+zone.name.Asia/Tashkent	タシケント||||||
+zone.name.Asia/Tbilisi	トビリシ||||||
+zone.name.Asia/Tehran	テヘラン||||||
+zone.name.Asia/Thimphu	ティンプー||||||
+zone.name.Asia/Tokyo	東京||||||
+zone.name.Asia/Tomsk	トムスク||||||
+zone.name.Asia/Ulaanbaatar	ウランバートル||||||
+zone.name.Asia/Urumqi	ウルムチ||||||
+zone.name.Asia/Ust-Nera	ウスチネラ||||||
+zone.name.Asia/Vientiane	ビエンチャン||||||
+zone.name.Asia/Vladivostok	ウラジオストク||||||
+zone.name.Asia/Yakutsk	ヤクーツク||||||
+zone.name.Asia/Yangon	ヤンゴン||||||
+zone.name.Asia/Yekaterinburg	エカテリンブルグ||||||
+zone.name.Asia/Yerevan	エレバン||||||
+zone.name.Atlantic/Azores	アゾレス||||||
+zone.name.Atlantic/Bermuda	バミューダ||||||
+zone.name.Atlantic/Canary	カナリア||||||
+zone.name.Atlantic/Cape_Verde	カーボベルデ||||||
+zone.name.Atlantic/Faroe	フェロー||||||
+zone.name.Atlantic/Madeira	マデイラ||||||
+zone.name.Atlantic/Reykjavik	レイキャビク||||||
+zone.name.Atlantic/South_Georgia	サウスジョージア||||||
+zone.name.Atlantic/St_Helena	セントヘレナ||||||
+zone.name.Atlantic/Stanley	スタンレー||||||
+zone.name.Australia/Adelaide	アデレード||||||
+zone.name.Australia/Brisbane	ブリスベン||||||
+zone.name.Australia/Broken_Hill	ブロークンヒル||||||
+zone.name.Australia/Darwin	ダーウィン||||||
+zone.name.Australia/Eucla	ユークラ||||||
+zone.name.Australia/Hobart	ホバート||||||
+zone.name.Australia/Lindeman	リンデマン||||||
+zone.name.Australia/Lord_Howe	ロードハウ||||||
+zone.name.Australia/Melbourne	メルボルン||||||
+zone.name.Australia/Perth	パース||||||
+zone.name.Australia/Sydney	シドニー||||||
+zone.name.Europe/Amsterdam	アムステルダム||||||
+zone.name.Europe/Andorra	アンドラ||||||
+zone.name.Europe/Astrakhan	アストラハン||||||
+zone.name.Europe/Athens	アテネ||||||
+zone.name.Europe/Belgrade	ベオグラード||||||
+zone.name.Europe/Berlin	ベルリン||||||
+zone.name.Europe/Bratislava	ブラチスラバ||||||
+zone.name.Europe/Brussels	ブリュッセル||||||
+zone.name.Europe/Bucharest	ブカレスト||||||
+zone.name.Europe/Budapest	ブダペスト||||||
+zone.name.Europe/Busingen	ビュージンゲン||||||
+zone.name.Europe/Chisinau	キシナウ||||||
+zone.name.Europe/Copenhagen	コペンハーゲン||||||
+zone.name.Europe/Dublin	ダブリン|||アイルランド標準時|||
+zone.name.Europe/Gibraltar	ジブラルタル||||||
+zone.name.Europe/Guernsey	ガーンジー||||||
+zone.name.Europe/Helsinki	ヘルシンキ||||||
+zone.name.Europe/Isle_of_Man	マン島||||||
+zone.name.Europe/Istanbul	イスタンブール||||||
+zone.name.Europe/Jersey	ジャージー||||||
+zone.name.Europe/Kaliningrad	カリーニングラード||||||
+zone.name.Europe/Kirov	キーロフ||||||
+zone.name.Europe/Kyiv	キーウ||||||
+zone.name.Europe/Lisbon	リスボン||||||
+zone.name.Europe/Ljubljana	リュブリャナ||||||
+zone.name.Europe/London	ロンドン|||英国夏時間|||
+zone.name.Europe/Luxembourg	ルクセンブルク||||||
+zone.name.Europe/Madrid	マドリード||||||
+zone.name.Europe/Malta	マルタ||||||
+zone.name.Europe/Mariehamn	マリエハムン||||||
+zone.name.Europe/Minsk	ミンスク||||||
+zone.name.Europe/Monaco	モナコ||||||
+zone.name.Europe/Moscow	モスクワ||||||
+zone.name.Europe/Oslo	オスロ||||||
+zone.name.Europe/Paris	パリ||||||
+zone.name.Europe/Podgorica	ポドゴリツァ||||||
+zone.name.Europe/Prague	プラハ||||||
+zone.name.Europe/Riga	リガ||||||
+zone.name.Europe/Rome	ローマ||||||
+zone.name.Europe/Samara	サマラ||||||
+zone.name.Europe/San_Marino	サンマリノ||||||
+zone.name.Europe/Sarajevo	サラエボ||||||
+zone.name.Europe/Saratov	サラトフ||||||
+zone.name.Europe/Simferopol	シンフェロポリ||||||
+zone.name.Europe/Skopje	スコピエ||||||
+zone.name.Europe/Sofia	ソフィア||||||
+zone.name.Europe/Stockholm	ストックホルム||||||
+zone.name.Europe/Tallinn	タリン||||||
+zone.name.Europe/Tirane	ティラナ||||||
+zone.name.Europe/Ulyanovsk	ウリヤノフスク||||||
+zone.name.Europe/Vaduz	ファドゥーツ||||||
+zone.name.Europe/Vatican	バチカン||||||
+zone.name.Europe/Vienna	ウィーン||||||
+zone.name.Europe/Vilnius	ヴィリニュス||||||
+zone.name.Europe/Volgograd	ボルゴグラード||||||
+zone.name.Europe/Warsaw	ワルシャワ||||||
+zone.name.Europe/Zagreb	ザグレブ||||||
+zone.name.Europe/Zurich	チューリッヒ||||||
+zone.name.Indian/Antananarivo	アンタナナリボ||||||
+zone.name.Indian/Chagos	チャゴス||||||
+zone.name.Indian/Christmas	クリスマス島||||||
+zone.name.Indian/Cocos	ココス諸島||||||
+zone.name.Indian/Comoro	コモロ||||||
+zone.name.Indian/Kerguelen	ケルゲレン諸島||||||
+zone.name.Indian/Mahe	マヘ||||||
+zone.name.Indian/Maldives	モルディブ||||||
+zone.name.Indian/Mauritius	モーリシャス||||||
+zone.name.Indian/Mayotte	マヨット||||||
+zone.name.Indian/Reunion	レユニオン||||||
+zone.name.Pacific/Apia	アピア||||||
+zone.name.Pacific/Auckland	オークランド||||||
+zone.name.Pacific/Bougainville	ブーゲンビル||||||
+zone.name.Pacific/Chatham	チャタム||||||
+zone.name.Pacific/Chuuk	チューク||||||
+zone.name.Pacific/Easter	イースター島||||||
+zone.name.Pacific/Efate	エフェテ島||||||
+zone.name.Pacific/Fakaofo	ファカオフォ||||||
+zone.name.Pacific/Fiji	フィジー||||||
+zone.name.Pacific/Funafuti	フナフティ||||||
+zone.name.Pacific/Galapagos	ガラパゴス||||||
+zone.name.Pacific/Gambier	ガンビエ諸島||||||
+zone.name.Pacific/Guadalcanal	ガダルカナル||||||
+zone.name.Pacific/Guam	グアム||||||
+zone.name.Pacific/Honolulu	ホノルル||||||
+zone.name.Pacific/Kanton	カントン島||||||
+zone.name.Pacific/Kiritimati	キリスィマスィ島||||||
+zone.name.Pacific/Kosrae	コスラエ||||||
+zone.name.Pacific/Kwajalein	クェゼリン||||||
+zone.name.Pacific/Majuro	マジュロ||||||
+zone.name.Pacific/Marquesas	マルキーズ||||||
+zone.name.Pacific/Midway	ミッドウェー島||||||
+zone.name.Pacific/Nauru	ナウル||||||
+zone.name.Pacific/Niue	ニウエ||||||
+zone.name.Pacific/Norfolk	ノーフォーク島||||||
+zone.name.Pacific/Noumea	ヌメア||||||
+zone.name.Pacific/Pago_Pago	パゴパゴ||||||
+zone.name.Pacific/Palau	パラオ||||||
+zone.name.Pacific/Pitcairn	ピトケアン諸島||||||
+zone.name.Pacific/Pohnpei	ポンペイ島||||||
+zone.name.Pacific/Port_Moresby	ポートモレスビー||||||
+zone.name.Pacific/Rarotonga	ラロトンガ||||||
+zone.name.Pacific/Saipan	サイパン||||||
+zone.name.Pacific/Tahiti	タヒチ||||||
+zone.name.Pacific/Tarawa	タラワ||||||
+zone.name.Pacific/Tongatapu	トンガタプ||||||
+zone.name.Pacific/Wake	ウェーク島||||||
+zone.name.Pacific/Wallis	ウォリス諸島||||||
+zone.name.UTC	||協定世界時|||UTC|

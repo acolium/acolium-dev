@@ -432,8 +432,8 @@ fn lock_state(shared: &SharedLoader) -> MutexGuard<'_, LoaderState> {
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_ACTIVE_STYLESHEET_REQUESTS, WAIT_POLL_INTERVAL, StylesheetLoadRequest,
-        StylesheetLoader, response_wait_interval,
+        MAX_ACTIVE_STYLESHEET_REQUESTS, StylesheetLoadRequest, StylesheetLoader,
+        WAIT_POLL_INTERVAL, response_wait_interval,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, mpsc};
@@ -451,7 +451,10 @@ mod tests {
     fn response_wait_interval_stays_positive_after_the_batch_deadline() {
         let now = std::time::Instant::now();
         let deadline = now + Duration::from_secs(1);
-        assert_eq!(response_wait_interval(deadline, deadline), WAIT_POLL_INTERVAL);
+        assert_eq!(
+            response_wait_interval(deadline, deadline),
+            WAIT_POLL_INTERVAL
+        );
         assert_eq!(
             response_wait_interval(deadline, deadline + Duration::from_secs(1)),
             WAIT_POLL_INTERVAL

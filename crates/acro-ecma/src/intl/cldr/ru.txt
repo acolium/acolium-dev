@@ -1,0 +1,2485 @@
+=ru
+compact.currency.latn.03	0 тыс. ¤
+compact.currency.latn.04	00 тыс. ¤
+compact.currency.latn.05	000 тыс. ¤
+compact.currency.latn.06	0 млн ¤
+compact.currency.latn.07	00 млн ¤
+compact.currency.latn.08	000 млн ¤
+compact.currency.latn.09	0 млрд ¤
+compact.currency.latn.10	00 млрд ¤
+compact.currency.latn.11	000 млрд ¤
+compact.currency.latn.12	0 трлн ¤
+compact.currency.latn.13	00 трлн ¤
+compact.currency.latn.14	000 трлн ¤
+compact.long.latn.03	0 тысячи|one=0 тысяча|many=0 тысяч
+compact.long.latn.04	00 тысячи|one=00 тысяча|many=00 тысяч
+compact.long.latn.05	000 тысячи|one=000 тысяча|many=000 тысяч
+compact.long.latn.06	0 миллиона|one=0 миллион|many=0 миллионов
+compact.long.latn.07	00 миллиона|one=00 миллион|many=00 миллионов
+compact.long.latn.08	000 миллиона|one=000 миллион|many=000 миллионов
+compact.long.latn.09	0 миллиарда|one=0 миллиард|many=0 миллиардов
+compact.long.latn.10	00 миллиарда|one=00 миллиард|many=00 миллиардов
+compact.long.latn.11	000 миллиарда|one=000 миллиард|many=000 миллиардов
+compact.long.latn.12	0 триллиона|one=0 триллион|many=0 триллионов
+compact.long.latn.13	00 триллиона|one=00 триллион|many=00 триллионов
+compact.long.latn.14	000 триллиона|one=000 триллион|many=000 триллионов
+compact.short.latn.03	0 тыс.
+compact.short.latn.04	00 тыс.
+compact.short.latn.05	000 тыс.
+compact.short.latn.06	0 млн
+compact.short.latn.07	00 млн
+compact.short.latn.08	000 млн
+compact.short.latn.09	0 млрд
+compact.short.latn.10	00 млрд
+compact.short.latn.11	000 млрд
+compact.short.latn.12	0 трлн
+compact.short.latn.13	00 трлн
+compact.short.latn.14	000 трлн
+currency-name.latn	{0} {1}
+currency.AED	дирхам ОАЭ|||дирхама ОАЭ|one=дирхам ОАЭ|many=дирхамов ОАЭ
+currency.AFN	афгани||؋
+currency.ALL	албанский лек|||албанского лека|one=албанский лек|few=албанских лека|many=албанских леков
+currency.AMD	армянский драм||֏|армянского драма|one=армянский драм|few=армянских драма|many=армянских драмов
+currency.AOA	ангольская кванза||Kz|ангольской кванзы|one=ангольская кванза|few=ангольские кванзы|many=ангольских кванз
+currency.ARS	аргентинский песо||$|аргентинского песо|one=аргентинский песо|few=аргентинских песо|many=аргентинских песо
+currency.AUD	австралийский доллар|A$|$|австралийского доллара|one=австралийский доллар|few=австралийских доллара|many=австралийских долларов
+currency.AWG	арубанский флорин|||арубанского флорина|one=арубанский флорин|few=арубанских флорина|many=арубанских флоринов
+currency.AZN	азербайджанский манат||₼|азербайджанского маната|one=азербайджанский манат|few=азербайджанских маната|many=азербайджанских манатов
+currency.BAM	конвертируемая марка Боснии и Герцеговины||KM|конвертируемой марки Боснии и Герцеговины|one=конвертируемая марка Боснии и Герцеговины|few=конвертируемые марки Боснии и Герцеговины|many=конвертируемых марок Боснии и Герцеговины
+currency.BBD	барбадосский доллар||$|барбадосского доллара|one=барбадосский доллар|few=барбадосских доллара|many=барбадосских долларов
+currency.BDT	бангладешская така||৳|бангладешской таки|one=бангладешская така|few=бангладешские таки|many=бангладешских так
+currency.BHD	бахрейнский динар|||бахрейнского динара|one=бахрейнский динар|few=бахрейнских динара|many=бахрейнских динаров
+currency.BIF	бурундийский франк|||бурундийского франка|one=бурундийский франк|few=бурундийских франка|many=бурундийских франков
+currency.BMD	бермудский доллар||$|бермудского доллара|one=бермудский доллар|few=бермудских доллара|many=бермудских долларов
+currency.BND	брунейский доллар||$|брунейского доллара|one=брунейский доллар|few=брунейских доллара|many=брунейских долларов
+currency.BOB	боливийский боливиано||Bs|боливийского боливиано|one=боливийский боливиано|few=боливийских боливиано|many=боливийских боливиано
+currency.BRL	бразильский реал|R$||бразильского реала|one=бразильский реал|few=бразильских реала|many=бразильских реалов
+currency.BSD	багамский доллар||$|багамского доллара|one=багамский доллар|few=багамских доллара|many=багамских долларов
+currency.BTN	бутанский нгултрум|||бутанского нгултрума|one=бутанский нгултрум|few=бутанских нгултрума|many=бутанских нгултрумов
+currency.BWP	ботсванская пула||P|ботсванской пулы|one=ботсванская пула|few=ботсванские пулы|many=ботсванских пул
+currency.BYN	белорусский рубль||р.|белорусского рубля|one=белорусский рубль|few=белорусских рубля|many=белорусских рублей
+currency.BZD	белизский доллар||$|белизского доллара|one=белизский доллар|few=белизских доллара|many=белизских долларов
+currency.CAD	канадский доллар|CA$|$|канадского доллара|one=канадский доллар|few=канадских доллара|many=канадских долларов
+currency.CDF	конголезский франк|||конголезского франка|one=конголезский франк|few=конголезских франка|many=конголезских франков
+currency.CHF	швейцарский франк|||швейцарского франка|one=швейцарский франк|few=швейцарских франка|many=швейцарских франков
+currency.CLP	чилийский песо||$|чилийского песо|one=чилийский песо|few=чилийских песо|many=чилийских песо
+currency.CNY	китайский юань|CN¥|¥|китайского юаня|one=китайский юань|few=китайских юаня|many=китайских юаней
+currency.COP	колумбийский песо||$|колумбийского песо|one=колумбийский песо|few=колумбийских песо|many=колумбийских песо
+currency.CRC	костариканский колон||₡|костариканского колона|one=костариканский колон|few=костариканских колона|many=костариканских колонов
+currency.CUP	кубинский песо||$|кубинского песо|one=кубинский песо|few=кубинских песо|many=кубинских песо
+currency.CVE	эскудо Кабо-Верде||
+currency.CZK	чешская крона||Kč|чешской кроны|one=чешская крона|few=чешские кроны|many=чешских крон
+currency.DJF	франк Джибути|||франка Джибути|one=франк Джибути|many=франков Джибути
+currency.DKK	датская крона||kr|датской кроны|one=датская крона|few=датские кроны|many=датских крон
+currency.DOP	доминиканский песо||$|доминиканского песо|one=доминиканский песо|few=доминиканских песо|many=доминиканских песо
+currency.DZD	алжирский динар|||алжирского динара|one=алжирский динар|few=алжирских динара|many=алжирских динаров
+currency.EGP	египетский фунт||E£|египетского фунта|one=египетский фунт|few=египетских фунта|many=египетских фунтов
+currency.ERN	эритрейская накфа|||эритрейской накфы|one=эритрейская накфа|few=эритрейские накфы|many=эритрейских накф
+currency.ETB	эфиопский быр|||эфиопского быра|one=эфиопский быр|few=эфиопских быра|many=эфиопских быров
+currency.EUR	евро|€|
+currency.FJD	доллар Фиджи||$|доллара Фиджи|one=доллар Фиджи|many=долларов Фиджи
+currency.FKP	фунт Фолклендских островов||£|фунта Фолклендских островов|one=фунт Фолклендских островов|many=фунтов Фолклендских островов
+currency.GBP	британский фунт стерлингов|£||британского фунта стерлингов|one=британский фунт стерлингов|few=британских фунта стерлингов|many=британских фунтов стерлингов
+currency.GEL	грузинский лари||ლ|грузинского лари|one=грузинский лари|few=грузинских лари|many=грузинских лари
+currency.GHS	ганский седи||GH₵|ганского седи|one=ганский седи|few=ганских седи|many=ганских седи
+currency.GIP	гибралтарский фунт||£|гибралтарского фунта|one=гибралтарский фунт|few=гибралтарских фунта|many=гибралтарских фунтов
+currency.GMD	гамбийский даласи|||гамбийского даласи|one=гамбийский даласи|few=гамбийских даласи|many=гамбийских даласи
+currency.GNF	гвинейский франк||FG|гвинейского франка|one=гвинейский франк|few=гвинейских франка|many=гвинейских франков
+currency.GTQ	гватемальский кетсаль||Q|гватемальского кетсаля|one=гватемальский кетсаль|few=гватемальских кетсаля|many=гватемальских кетсалей
+currency.GYD	гайанский доллар||$|гайанского доллара|one=гайанский доллар|few=гайанских доллара|many=гайанских долларов
+currency.HKD	гонконгский доллар|HK$|$|гонконгского доллара|one=гонконгский доллар|few=гонконгских доллара|many=гонконгских долларов
+currency.HNL	гондурасская лемпира||L|гондурасской лемпиры|one=гондурасская лемпира|few=гондурасские лемпиры|many=гондурасских лемпир
+currency.HTG	гаитянский гурд|||гаитянского гурда|one=гаитянский гурд|few=гаитянских гурда|many=гаитянских гурдов
+currency.HUF	венгерский форинт||Ft|венгерского форинта|one=венгерский форинт|few=венгерских форинта|many=венгерских форинтов
+currency.IDR	индонезийская рупия||Rp|индонезийской рупии|one=индонезийская рупия|few=индонезийские рупии|many=индонезийских рупий
+currency.ILS	новый израильский шекель|₪||нового израильского шекеля|one=новый израильский шекель|few=новых израильских шекеля|many=новых израильских шекелей
+currency.INR	индийская рупия|₹||индийской рупии|one=индийская рупия|few=индийские рупии|many=индийских рупий
+currency.IQD	иракский динар|||иракского динара|one=иракский динар|few=иракских динара|many=иракских динаров
+currency.IRR	иранский риал|||иранского риала|one=иранский риал|few=иранских риала|many=иранских риалов
+currency.ISK	исландская крона||kr|исландской кроны|one=исландская крона|few=исландские кроны|many=исландских крон
+currency.JMD	ямайский доллар||$|ямайского доллара|one=ямайский доллар|few=ямайских доллара|many=ямайских долларов
+currency.JOD	иорданский динар|||иорданского динара|one=иорданский динар|few=иорданских динара|many=иорданских динаров
+currency.JPY	японская иена|¥||японской иены|one=японская иена|few=японские иены|many=японских иен
+currency.KES	кенийский шиллинг|||кенийского шиллинга|one=кенийский шиллинг|few=кенийских шиллинга|many=кенийских шиллингов
+currency.KGS	киргизский сом||⃀|киргизского сома|one=киргизский сом|few=киргизских сома|many=киргизских сомов
+currency.KHR	камбоджийский риель||៛|камбоджийского риеля|one=камбоджийский риель|few=камбоджийских риеля|many=камбоджийских риелей
+currency.KMF	коморский франк||CF|коморского франка|one=коморский франк|few=коморских франка|many=коморских франков
+currency.KPW	северокорейская вона||₩|северокорейской воны|one=северокорейская вона|few=северокорейские воны|many=северокорейских вон
+currency.KRW	южнокорейская вона|₩||южнокорейской воны|one=южнокорейская вона|few=южнокорейские воны|many=южнокорейских вон
+currency.KWD	кувейтский динар|||кувейтского динара|one=кувейтский динар|few=кувейтских динара|many=кувейтских динаров
+currency.KYD	доллар Островов Кайман||$|доллара Островов Кайман|one=доллар Островов Кайман|many=долларов Островов Кайман
+currency.KZT	казахский тенге||₸|казахского тенге|one=казахский тенге|few=казахских тенге|many=казахских тенге
+currency.LAK	лаосский кип||₭|лаосского кипа|one=лаосский кип|few=лаосских кипа|many=лаосских кипов
+currency.LBP	ливанский фунт||L£|ливанского фунта|one=ливанский фунт|few=ливанских фунта|many=ливанских фунтов
+currency.LKR	шри-ланкийская рупия||Rs|шри-ланкийской рупии|one=шри-ланкийская рупия|few=шри-ланкийские рупии|many=шри-ланкийских рупий
+currency.LRD	либерийский доллар||$|либерийского доллара|one=либерийский доллар|few=либерийских доллара|many=либерийских долларов
+currency.LSL	лоти||
+currency.LYD	ливийский динар|||ливийского динара|one=ливийский динар|few=ливийских динара|many=ливийских динаров
+currency.MAD	марокканский дирхам|||марокканского дирхама|one=марокканский дирхам|few=марокканских дирхама|many=марокканских дирхамов
+currency.MDL	молдавский лей|||молдавского лея|one=молдавский лей|few=молдавских лея|many=молдавских леев
+currency.MGA	малагасийский ариари||Ar|малагасийского ариари|one=малагасийский ариари|few=малагасийских ариари|many=малагасийских ариари
+currency.MKD	македонский денар|||македонского денара|one=македонский денар|few=македонских денара|many=македонских денаров
+currency.MMK	мьянманский кьят||K|мьянманского кьята|one=мьянманский кьят|few=мьянманских кьята|many=мьянманских кьятов
+currency.MNT	монгольский тугрик||₮|монгольского тугрика|one=монгольский тугрик|few=монгольских тугрика|many=монгольских тугриков
+currency.MOP	патака Макао|||патаки Макао|one=патака Макао|many=патак Макао
+currency.MRU	мавританская угия|||мавританской угии|one=мавританская угия|few=мавританские угии|many=мавританских угий
+currency.MUR	маврикийская рупия||Rs|маврикийской рупии|one=маврикийская рупия|few=маврикийские рупии|many=маврикийских рупий
+currency.MVR	мальдивская руфия|||мальдивской руфии|one=мальдивская руфия|few=мальдивские руфии|many=мальдивских руфий
+currency.MWK	малавийская квача|||малавийской квачи|one=малавийская квача|few=малавийские квачи|many=малавийских квач
+currency.MXN	мексиканский песо|MX$|$|мексиканского песо|one=мексиканский песо|few=мексиканских песо|many=мексиканских песо
+currency.MYR	малайзийский ринггит||RM|малайзийского ринггита|one=малайзийский ринггит|few=малайзийских ринггита|many=малайзийских ринггитов
+currency.MZN	мозамбикский метикал|||мозамбикского метикала|one=мозамбикский метикал|few=мозамбикских метикала|many=мозамбикских метикалов
+currency.NAD	доллар Намибии||$|доллара Намибии|one=доллар Намибии|many=долларов Намибии
+currency.NGN	нигерийская найра||₦|нигерийской найры|one=нигерийская найра|few=нигерийские найры|many=нигерийских найр
+currency.NIO	никарагуанская кордоба||C$|никарагуанской кордобы|one=никарагуанская кордоба|few=никарагуанские кордобы|many=никарагуанских кордоб
+currency.NOK	норвежская крона||kr|норвежской кроны|one=норвежская крона|few=норвежские кроны|many=норвежских крон
+currency.NPR	непальская рупия||Rs|непальской рупии|one=непальская рупия|few=непальские рупии|many=непальских рупий
+currency.NZD	новозеландский доллар|NZ$|$|новозеландского доллара|one=новозеландский доллар|few=новозеландских доллара|many=новозеландских долларов
+currency.OMR	оманский риал|||оманского риала|one=оманский риал|few=оманских риала|many=оманских риалов
+currency.PAB	панамский бальбоа|||панамского бальбоа|one=панамский бальбоа|few=панамских бальбоа|many=панамских бальбоа
+currency.PEN	перуанский соль|||перуанского соля|one=перуанский соль|few=перуанских соля|many=перуанских солей
+currency.PGK	кина Папуа – Новой Гвинеи|||кины Папуа – Новой Гвинеи|one=кина Папуа – Новой Гвинеи|many=кин Папуа – Новой Гвинеи
+currency.PHP	филиппинский песо||₱|филиппинского песо|one=филиппинский песо|few=филиппинских песо|many=филиппинских песо
+currency.PKR	пакистанская рупия||Rs|пакистанской рупии|one=пакистанская рупия|few=пакистанские рупии|many=пакистанских рупий
+currency.PLN	польский злотый||zł|польского злотого|one=польский злотый|few=польских злотых|many=польских злотых
+currency.PYG	парагвайский гуарани||₲|парагвайского гуарани|one=парагвайский гуарани|few=парагвайских гуарани|many=парагвайских гуарани
+currency.QAR	катарский риал|||катарского риала|one=катарский риал|few=катарских риала|many=катарских риалов
+currency.RON	румынский лей||L|румынского лея|one=румынский лей|few=румынских лея|many=румынских леев
+currency.RSD	сербский динар|||сербского динара|one=сербский динар|few=сербских динара|many=сербских динаров
+currency.RUB	российский рубль|₽||российского рубля|one=российский рубль|few=российских рубля|many=российских рублей
+currency.RWF	франк Руанды||RF|франка Руанды|one=франк Руанды|many=франков Руанды
+currency.SAR	саудовский риял|||саудовского рияла|one=саудовский риял|few=саудовских рияла|many=саудовских риялов
+currency.SBD	доллар Соломоновых Островов||$|доллара Соломоновых Островов|one=доллар Соломоновых Островов|many=долларов Соломоновых Островов
+currency.SCR	сейшельская рупия|||сейшельской рупии|one=сейшельская рупия|few=сейшельские рупии|many=сейшельских рупий
+currency.SDG	суданский фунт|||суданского фунта|one=суданский фунт|few=суданских фунта|many=суданских фунтов
+currency.SEK	шведская крона||kr|шведской кроны|one=шведская крона|few=шведские кроны|many=шведских крон
+currency.SGD	сингапурский доллар||$|сингапурского доллара|one=сингапурский доллар|few=сингапурских доллара|many=сингапурских долларов
+currency.SHP	фунт острова Святой Елены||£|фунта острова Святой Елены|one=фунт острова Святой Елены|many=фунтов острова Святой Елены
+currency.SLE	леоне||
+currency.SOS	сомалийский шиллинг|||сомалийского шиллинга|one=сомалийский шиллинг|few=сомалийских шиллинга|many=сомалийских шиллингов
+currency.SRD	суринамский доллар||$|суринамского доллара|one=суринамский доллар|few=суринамских доллара|many=суринамских долларов
+currency.SSP	южносуданский фунт||£|южносуданского фунта|one=южносуданский фунт|few=южносуданских фунта|many=южносуданских фунтов
+currency.STN	добра Сан-Томе и Принсипи||Db|добры Сан-Томе и Принсипи|one=добра Сан-Томе и Принсипи|many=добр Сан-Томе и Принсипи
+currency.SYP	сирийский фунт||£|сирийского фунта|one=сирийский фунт|few=сирийских фунта|many=сирийских фунтов
+currency.SZL	свазилендский лилангени|||свазилендского лилангени|one=свазилендский лилангени|few=свазилендских лилангени|many=свазилендских лилангени
+currency.THB	таиландский бат|฿||таиландского бата|one=таиландский бат|few=таиландских бата|many=таиландских батов
+currency.TJS	таджикский сомони|||таджикского сомони|one=таджикский сомони|few=таджикских сомони|many=таджикских сомони
+currency.TMT	новый туркменский манат|ТМТ||нового туркменского маната|one=новый туркменский манат|few=новых туркменских маната|many=новых туркменских манатов
+currency.TND	тунисский динар|||тунисского динара|one=тунисский динар|few=тунисских динара|many=тунисских динаров
+currency.TOP	тонганская паанга||T$|тонганской паанги|one=тонганская паанга|few=тонганские паанги|many=тонганских паанг
+currency.TRY	турецкая лира||₺|турецкой лиры|one=турецкая лира|few=турецкие лиры|many=турецких лир
+currency.TTD	доллар Тринидада и Тобаго||$|доллара Тринидада и Тобаго|one=доллар Тринидада и Тобаго|many=долларов Тринидада и Тобаго
+currency.TWD	новый тайваньский доллар|NT$||нового тайваньского доллара|one=новый тайваньский доллар|few=новых тайваньских доллара|many=новых тайваньских долларов
+currency.TZS	танзанийский шиллинг|||танзанийского шиллинга|one=танзанийский шиллинг|few=танзанийских шиллинга|many=танзанийских шиллингов
+currency.UAH	украинская гривна|₴||украинской гривны|one=украинская гривна|few=украинские гривны|many=украинских гривен
+currency.UGX	угандийский шиллинг|||угандийского шиллинга|one=угандийский шиллинг|few=угандийских шиллинга|many=угандийских шиллингов
+currency.USD	доллар США|$||доллара США|one=доллар США|many=долларов США
+currency.UYU	уругвайский песо||$|уругвайского песо|one=уругвайский песо|few=уругвайских песо|many=уругвайских песо
+currency.UZS	узбекский сум|||узбекского сума|one=узбекский сум|few=узбекских сума|many=узбекских сумов
+currency.VES	венесуэльский боливар|||венесуэльского боливара|one=венесуэльский боливар|few=венесуэльских боливара|many=венесуэльских боливаров
+currency.VND	вьетнамский донг|₫||вьетнамского донга|one=вьетнамский донг|few=вьетнамских донга|many=вьетнамских донгов
+currency.VUV	вату Вануату||
+currency.WST	самоанская тала|||самоанской талы|one=самоанская тала|few=самоанские талы|many=самоанских тал
+currency.XAF	франк КФА BEAC|FCFA||франка КФА ВЕАС|one=франк КФА ВЕАС|many=франков КФА ВЕАС
+currency.XCD	восточно-карибский доллар|EC$|$|восточно-карибского доллара|one=восточно-карибский доллар|few=восточно-карибских доллара|many=восточно-карибских долларов
+currency.XCG	карибский гульден|Cg||карибского гульдена|one=карибский гульден|few=карибских гульдена|many=карибских гульденов
+currency.XOF	франк КФА ВСЕАО|F CFA||франка КФА ВСЕАО|one=франк КФА ВСЕАО|many=франков КФА ВСЕАО
+currency.XPF	французский тихоокеанский франк|CFPF||французского тихоокеанского франка|one=французский тихоокеанский франк|few=французских тихоокеанских франка|many=французских тихоокеанских франков
+currency.XXX	неизвестная валюта|XXXX||единицы неизвестной валюты|one=единица неизвестной валюты|many=единиц неизвестной валюты
+currency.YER	йеменский риал|||йеменского риала|one=йеменский риал|few=йеменских риала|many=йеменских риалов
+currency.ZAR	южноафриканский рэнд||R|южноафриканского рэнда|one=южноафриканский рэнд|few=южноафриканских рэнда|many=южноафриканских рэндов
+currency.ZMW	замбийская квача||ZK|замбийской квачи|one=замбийская квача|few=замбийские квачи|many=замбийских квач
+currency.ZWG	зимбабвийский золотой|||зимбабвийского золотого|one=зимбабвийский золотой|few=зимбабвийских золотых|many=зимбабвийских золотых
+date.buddhist.era.a	BE
+date.buddhist.era.n	бэ
+date.buddhist.era.w	буддийская эра
+date.buddhist.month.fa	янв.|февр.|мар.|апр.|мая|июн.|июл.|авг.|сент.|окт.|нояб.|дек.
+date.buddhist.month.fn	Я|Ф|М|А|М|И|И|А|С|О|Н|Д
+date.buddhist.month.fw	января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря
+date.buddhist.month.sa	янв.|февр.|март|апр.|май|июнь|июль|авг.|сент.|окт.|нояб.|дек.
+date.buddhist.month.sw	январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь
+date.buddhist.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.buddhist.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.buddhist.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EBh	E h B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	LLL U
+date.chinese.format.GyMMMEd	E, d MMM U
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	d MMM U
+date.chinese.format.GyMd	-
+date.chinese.format.Hm	H:mm
+date.chinese.format.Hms	H:mm:ss
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.hv	h a v
+date.chinese.format.y	U
+date.chinese.format.yyyy	U
+date.chinese.format.yyyyM	MM.y
+date.chinese.format.yyyyMEd	E, dd.MM.y
+date.chinese.format.yyyyMMM	LLL U
+date.chinese.format.yyyyMMMEd	E, d MMM U
+date.chinese.format.yyyyMMMM	LLLL U
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	d MMM U
+date.chinese.format.yyyyMd	dd.MM.y
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.chinese.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.chinese.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, d MMMM U|d MMMM U|dd.MM U|dd.MM.y
+date.coptic.era.a	от Диокл.
+date.coptic.era.w	от Диоклетиана
+date.coptic.month.fa	тот|бабэ|хатур|кихак|тубэ|амшир|барамхат|бармуда|башнас|бауна|абиб|мисра|наси
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	тот|бабэ|хатур|кихак|тубэ|амшир|барамхат|бармуда|башнас|бауна|абиб|мисра|наси
+date.coptic.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.coptic.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.coptic.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.dangi.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.dangi.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.dangi.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	мескерем|текемт|хедар|тахсас|тер|якатит|магабит|миазия|генбот|сэнэ|хамлэ|нахасэ|эпагомен
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	мескерем|текемт|хедар|тахсас|тер|якатит|магабит|миазия|генбот|сэнэ|хамлэ|нахасэ|эпагомен
+date.ethiopic.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.ethiopic.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.ethiopic.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.generic.between	{0} — {1}
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EHm	ccc HH:mm
+date.generic.format.EHms	ccc HH:mm:ss
+date.generic.format.Ed	E, d
+date.generic.format.Ehm	ccc, h:mm a
+date.generic.format.Ehms	ccc, h:mm:ss a
+date.generic.format.GyM	MM.y G
+date.generic.format.GyMEd	E, dd.MM.y G
+date.generic.format.GyMd	dd.MM.y G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y 'г'. G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y 'г'. G
+date.generic.format.yyyyM	MM.y G
+date.generic.format.yyyyMEd	E, dd.MM.y G
+date.generic.format.yyyyMMM	LLL y 'г'. G
+date.generic.format.yyyyMMMEd	E, d MMM y 'г'. G
+date.generic.format.yyyyMMMM	LLLL y 'г'. G
+date.generic.format.yyyyMMMd	d MMM y 'г'. G
+date.generic.format.yyyyMd	dd.MM.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.generic.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.generic.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.generic.range.Bh	B=h B — h B|h=h–h B
+date.generic.range.Bhm	B=h:mm B — h:mm B|h=h:mm — h:mm B|m=h:mm — h:mm B
+date.generic.range.Gy	G=y 'г'. G — y 'г'. G|y=y–y 'гг'. G
+date.generic.range.GyM	G=MM.y G — MM.y G|M=MM.y — MM.y G|y=MM.y — MM.y G
+date.generic.range.GyMEd	d=ccc, dd.MM.y — ccc, dd.MM.y G|G=ccc, dd.MM.y G — ccc, dd.MM.y G|M=ccc, dd.MM.y — ccc, dd.MM.y G|y=ccc, dd.MM.y — ccc, dd.MM.y G
+date.generic.range.GyMMM	G=LLL y 'г'. G — LLL y 'г'. G|M=LLL — LLL y 'г'. G|y=LLL y — LLL y 'гг'. G
+date.generic.range.GyMMMEd	d=ccc, d MMM — ccc, d MMM y 'г'. G|G=ccc, d MMM y 'г'. G — ccc, d MMM y 'г'. G|M=ccc, d MMM — ccc, d MMM y 'г'. G|y=ccc, d MMM y — ccc, d MMM y 'гг'. G
+date.generic.range.GyMMMd	d=d–d MMM y 'г'. G|G=d MMM y 'г'. G — d MMM y 'г'. G|M=d MMM — d MMM y 'г'. G|y=d MMM y — d MMM y 'гг'. G
+date.generic.range.GyMd	d=dd.MM.y — dd.MM.y G|G=dd.MM.y G — dd.MM.y G|M=dd.MM.y — dd.MM.y G|y=dd.MM.y — dd.MM.y G
+date.generic.range.H	H=H–H
+date.generic.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.generic.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.generic.range.Hv	H=H–H v
+date.generic.range.MEd	d=E, dd.MM — E, dd.MM|M=E, dd.MM — E, dd.MM
+date.generic.range.MMM	M=LLL — LLL
+date.generic.range.MMMEd	d=ccc, d MMM — ccc, d MMM|M=ccc, d MMM — ccc, d MMM
+date.generic.range.MMMM	M=LLLL — LLLL
+date.generic.range.MMMd	d=d–d MMM|M=d MMM — d MMM
+date.generic.range.Md	d=dd.MM — dd.MM|M=dd.MM — dd.MM
+date.generic.range.y	y=y–y 'гг'. G
+date.generic.range.yM	M=MM.y — MM.y G|y=MM.y — MM.y G
+date.generic.range.yMEd	d=ccc, dd.MM.y — ccc, dd.MM.y G|M=ccc, dd.MM.y — ccc, dd.MM.y G|y=ccc, dd.MM.y — ccc, dd.MM.y G
+date.generic.range.yMMM	M=LLL — LLL y 'г'. G|y=LLL y 'г'. — LLL y 'г'. G
+date.generic.range.yMMMEd	d=ccc, d MMM — ccc, d MMM y 'г'. G|M=ccc, d MMM — ccc, d MMM y 'г'. G|y=ccc, d MMM y 'г'. — ccc, d MMM y 'г'. G
+date.generic.range.yMMMM	M=LLLL — LLLL y 'г'. G|y=LLLL y 'г'. — LLLL y 'г'. G
+date.generic.range.yMMMd	d=d–d MMM y 'г'. G|M=d MMM — d MMM y 'г'. G|y=d MMM y 'г'. — d MMM y 'г'. G
+date.generic.range.yMd	d=dd.MM.y — dd.MM.y G|M=dd.MM.y — dd.MM.y G|y=dd.MM.y — dd.MM.y G
+date.generic.styles	EEEE, d MMMM y 'г'. G|d MMMM y 'г'. G|d MMM y 'г'. G|dd.MM.y G
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	вс|пн|вт|ср|чт|пт|сб
+date.gregorian.day.fn	В|П|В|С|Ч|П|С
+date.gregorian.day.fw	воскресенье|понедельник|вторник|среда|четверг|пятница|суббота
+date.gregorian.era.a	до н. э.|н. э.
+date.gregorian.era.n	до н.э.|н.э.
+date.gregorian.era.w	до Рождества Христова|от Рождества Христова
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E, h B
+date.gregorian.format.EBhm	ccc, h:mm B
+date.gregorian.format.EBhms	ccc, h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	ccc, d
+date.gregorian.format.Eh	E, h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y 'г'. G
+date.gregorian.format.GyM	MM.y GGGGG
+date.gregorian.format.GyMEd	E, dd.MM.y GGGGG
+date.gregorian.format.GyMMM	LLL y 'г'. G
+date.gregorian.format.GyMMMEd	E, d MMM y 'г'. G
+date.gregorian.format.GyMMMd	d MMM y 'г'. G
+date.gregorian.format.GyMd	dd.MM.y GGGGG
+date.gregorian.format.H	H
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, dd.MM
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	ccc, d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd.MM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a, v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	ccc, dd.MM.y
+date.gregorian.format.yMM	MM.y
+date.gregorian.format.yMMM	LLL y 'г'.
+date.gregorian.format.yMMMEd	E, d MMM y 'г'.
+date.gregorian.format.yMMMM	LLLL y 'г'.
+date.gregorian.format.yMMMd	d MMM y 'г'.
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'в' {0}|{1} 'в' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	янв.|февр.|мар.|апр.|мая|июн.|июл.|авг.|сент.|окт.|нояб.|дек.
+date.gregorian.month.fn	Я|Ф|М|А|М|И|И|А|С|О|Н|Д
+date.gregorian.month.fw	января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря
+date.gregorian.month.sa	янв.|февр.|март|апр.|май|июнь|июль|авг.|сент.|окт.|нояб.|дек.
+date.gregorian.month.sw	январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь
+date.gregorian.period.fa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утра|afternoon1=дня|evening1=вечера|night1=ночи
+date.gregorian.period.fn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утра|afternoon1=дня|evening1=веч.|night1=ночи
+date.gregorian.period.fw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утра|afternoon1=дня|evening1=вечера|night1=ночи
+date.gregorian.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.gregorian.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.gregorian.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y 'г'. G – y 'г'. G|y=y–y 'гг'. G
+date.gregorian.range.GyM	G=MM.y G – MM.y G|M=MM.y–MM.y G|y=MM.y–MM.y G
+date.gregorian.range.GyMEd	d=ccc, dd.MM.y – ccc, dd.MM.y G|G=ccc, dd.MM.y G – ccc, dd.MM.y G|M=ccc, dd.MM.y – ccc, dd.MM.y G|y=ccc, dd.MM.y – ccc, dd.MM.y G
+date.gregorian.range.GyMMM	G=LLL y 'г'. G – LLL y 'г'. G|M=LLL – LLL y 'г'. G|y=LLL y – LLL y 'гг'. G
+date.gregorian.range.GyMMMEd	d=ccc, d MMM – ccc, d MMM y 'г'. G|G=ccc, d MMM y 'г'. G – ccc, d MMM y 'г'. G|M=ccc, d MMM – ccc, d MMM y 'г'. G|y=ccc, d MMM y – ccc, d MMM y 'гг'. G
+date.gregorian.range.GyMMMd	d=d–d MMM y 'г'. G|G=d MMM y 'г'. G – d MMM y 'г'. G|M=d MMM – d MMM y 'г'. G|y=d MMM y – d MMM y 'гг'. G
+date.gregorian.range.GyMd	d=dd.MM.y–dd.MM.y G|G=dd.MM.y G – dd.MM.y G|M=dd.MM.y–dd.MM.y G|y=dd.MM.y–dd.MM.y G
+date.gregorian.range.H	H=HH–HH 'ч'
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, dd.MM – E, dd.MM|M=E, dd.MM – E, dd.MM
+date.gregorian.range.MMM	M=LLL – LLL
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMM	M=LLLL – LLLL
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM–dd.MM|M=dd.MM–dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y–MM.y|y=MM.y–MM.y
+date.gregorian.range.yMEd	d=ccc, dd.MM.y – ccc, dd.MM.y|M=ccc, dd.MM.y – ccc, dd.MM.y|y=ccc, dd.MM.y – ccc, dd.MM.y
+date.gregorian.range.yMMM	M=LLL – LLL y 'г'.|y=LLL y 'г'. – LLL y 'г'.
+date.gregorian.range.yMMMEd	d=ccc, d – ccc, d MMM y 'г'.|M=ccc, d MMM – ccc, d MMM y 'г'.|y=ccc, d MMM y 'г'. – ccc, d MMM y 'г'.
+date.gregorian.range.yMMMM	M=LLLL – LLLL y 'г'.|y=LLLL y 'г'. – LLLL y 'г'.
+date.gregorian.range.yMMMd	d=d–d MMM y 'г'.|M=d MMM – d MMM y 'г'.|y=d MMM y 'г'. – d MMM y 'г'.
+date.gregorian.range.yMd	d=dd.MM.y–dd.MM.y|M=dd.MM.y–dd.MM.y|y=dd.MM.y–dd.MM.y
+date.gregorian.styles	EEEE, d MMMM y 'г'.|d MMMM y 'г'.|d MMM y 'г'.|dd.MM.y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.era.w	от сотворения мира
+date.hebrew.month.fa	тишрей|хешван|кислев|тевет|шеват|адар I|адар|адар II|нисан|ияр|сиван|таммуз|ав|элул
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	тишрей|хешван|кислев|тевет|шеват|адар I|адар|адар II|нисан|ияр|сиван|таммуз|ав|элул
+date.hebrew.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.hebrew.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.hebrew.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.indian.era.a	Сака
+date.indian.month.fa	чайтра|ваисакха|джанштха|асадха|сравана|бхадра|азвина|картика|аграхайана|пауза|магха|пхалгуна
+date.indian.month.fw	чайтра|ваисакха|джанштха|асадха|сравана|бхадра|азвина|картика|аграхайана|пауза|магха|пхалгуна
+date.indian.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.indian.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.indian.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.islamic.era.a	AH|BH
+date.islamic.era.w	после хиджры|BH
+date.islamic.month.fa	мух.|саф.|раб. I|раб. II|джум. I|джум. II|радж.|шааб.|рам.|шав.|зуль-к.|зуль-х.
+date.islamic.month.fw	мухаррам|сафар|раби-уль-авваль|раби-уль-ахир|джумад-уль-авваль|джумад-уль-ахир|раджаб|шаабан|рамадан|шавваль|зуль-каада|зуль-хиджжа
+date.islamic.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.islamic.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.islamic.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.japanese.era.a	Эпоха Мэйдзи|Эпоха Тайсьо|Сьова|Эпоха Хэйсэй|Рэйва
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	янв.|февр.|мар.|апр.|мая|июн.|июл.|авг.|сент.|окт.|нояб.|дек.
+date.japanese.month.fn	Я|Ф|М|А|М|И|И|А|С|О|Н|Д
+date.japanese.month.fw	января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря
+date.japanese.month.sa	янв.|февр.|март|апр.|май|июнь|июль|авг.|сент.|окт.|нояб.|дек.
+date.japanese.month.sw	январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь
+date.japanese.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.japanese.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.japanese.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.persian.era.a	перс. год
+date.persian.era.w	персидский год
+date.persian.month.fa	фарвардин|ордибехешт|хордад|тир|мордад|шахривер|мехр|абан|азер|дей|бахман|эсфанд
+date.persian.month.fw	фарвардин|ордибехешт|хордад|тир|мордад|шахривер|мехр|абан|азер|дей|бахман|эсфанд
+date.persian.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.persian.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.persian.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+date.roc.era.a	BROC|Minguo
+date.roc.era.n	до респ.|Миньго
+date.roc.era.w	до основания Китайской республики|Миньго
+date.roc.month.fa	янв.|февр.|мар.|апр.|мая|июн.|июл.|авг.|сент.|окт.|нояб.|дек.
+date.roc.month.fn	Я|Ф|М|А|М|И|И|А|С|О|Н|Д
+date.roc.month.fw	января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря
+date.roc.month.sa	янв.|февр.|март|апр.|май|июнь|июль|авг.|сент.|окт.|нояб.|дек.
+date.roc.month.sw	январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь
+date.roc.period.sa	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.roc.period.sn	midnight=полн.|am=AM|noon=полд.|pm=PM|morning1=утро|afternoon1=день|evening1=веч.|night1=ночь
+date.roc.period.sw	midnight=полночь|am=AM|noon=полдень|pm=PM|morning1=утро|afternoon1=день|evening1=вечер|night1=ночь
+grouping	1
+list.conjunction.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.disjunction.long	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.narrow	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.short	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+name.calendar.buddhist	буддийский календарь
+name.calendar.chinese	китайский календарь
+name.calendar.coptic	коптский календарь
+name.calendar.dangi	календарь данги
+name.calendar.ethioaa	эфиопский календарь амете-алем
+name.calendar.ethiopic	эфиопский календарь
+name.calendar.gregory	григорианский календарь
+name.calendar.hebrew	еврейский календарь
+name.calendar.indian	Национальный календарь Индии
+name.calendar.islamic	календарь хиджры
+name.calendar.islamic-civil	гражданский календарь хиджры (табличный)
+name.calendar.islamic-rgsa	исламский календарь (Саудовская Аравия)
+name.calendar.islamic-tbla	исламский календарь (табличный, астрономическая эпоха)
+name.calendar.islamic-umalqura	календарь хиджры (Умм аль-Кура)
+name.calendar.iso8601	григорианский (сначала год)
+name.calendar.japanese	японский календарь
+name.calendar.persian	персидский календарь
+name.calendar.roc	календарь Миньго
+name.language.aa	афарский
+name.language.ab	абхазский
+name.language.ace	ачехский
+name.language.ach	ачоли
+name.language.ada	адангме
+name.language.ady	адыгейский
+name.language.ae	авестийский
+name.language.af	африкаанс
+name.language.afh	африхили
+name.language.agq	агем
+name.language.ain	айнский
+name.language.ak	акан
+name.language.akk	аккадский
+name.language.ale	алеутский
+name.language.am	амхарский
+name.language.an	арагонский
+name.language.ang	староанглийский
+name.language.ann	оболо
+name.language.anp	ангика
+name.language.ar	арабский
+name.language.ar-001	арабский литературный
+name.language.arc	арамейский
+name.language.arn	мапуче
+name.language.arp	арапахо
+name.language.ars	недждийский арабский
+name.language.arw	аравакский
+name.language.as	ассамский
+name.language.asa	асу
+name.language.ast	астурийский
+name.language.atj	атикамек
+name.language.av	аварский
+name.language.awa	авадхи
+name.language.ay	аймара
+name.language.az	азербайджанский
+name.language.ba	башкирский
+name.language.bal	белуджский
+name.language.ban	балийский
+name.language.bas	баса
+name.language.bax	бамум
+name.language.bbj	гомала
+name.language.be	белорусский
+name.language.bej	беджа
+name.language.bem	бемба
+name.language.bez	бена
+name.language.bfd	бафут
+name.language.bg	болгарский
+name.language.bgc	харианви
+name.language.bgn	западный белуджский
+name.language.bho	бходжпури
+name.language.bi	бислама
+name.language.bik	бикольский
+name.language.bin	бини
+name.language.bkm	ком
+name.language.bla	сиксика
+name.language.blo	ании
+name.language.bm	бамбара
+name.language.bn	бенгальский
+name.language.bo	тибетский
+name.language.br	бретонский
+name.language.bra	брауи
+name.language.brx	бодо
+name.language.bs	боснийский
+name.language.bss	акоосе
+name.language.bua	бурятский
+name.language.bug	бугийский
+name.language.bum	булу
+name.language.byn	билин
+name.language.byv	медумба
+name.language.ca	каталанский
+name.language.cad	каддо
+name.language.car	кариб
+name.language.cay	кайюга
+name.language.cch	атсам
+name.language.ccp	чакма
+name.language.ce	чеченский
+name.language.ceb	себуано
+name.language.cgg	кига
+name.language.ch	чаморро
+name.language.chb	чибча
+name.language.chg	чагатайский
+name.language.chk	чукотский
+name.language.chm	марийский
+name.language.chn	чинук жаргон
+name.language.cho	чоктавский
+name.language.chp	чипевьян
+name.language.chr	чероки
+name.language.chy	шайенский
+name.language.ckb	центральнокурдский
+name.language.clc	чилкотин
+name.language.co	корсиканский
+name.language.cop	коптский
+name.language.cr	кри
+name.language.crg	мичиф
+name.language.crh	крымско-татарский
+name.language.crj	юго-восточный кри
+name.language.crk	равнинный кри
+name.language.crl	северо-восточный кри
+name.language.crm	мусский кри
+name.language.crr	каролинский алгонкинский
+name.language.crs	сейшельский креольский
+name.language.cs	чешский
+name.language.csb	кашубский
+name.language.csw	болотный кри
+name.language.cu	церковнославянский
+name.language.cv	чувашский
+name.language.cy	валлийский
+name.language.da	датский
+name.language.dak	дакота
+name.language.dar	даргинский
+name.language.dav	таита
+name.language.de	немецкий
+name.language.de-AT	австрийский немецкий
+name.language.de-CH	литературный швейцарский немецкий
+name.language.del	делаварский
+name.language.den	слейви
+name.language.dgr	догриб
+name.language.din	динка
+name.language.dje	джерма
+name.language.doi	догри
+name.language.dsb	нижнелужицкий
+name.language.dua	дуала
+name.language.dum	средненидерландский
+name.language.dv	мальдивский
+name.language.dyo	диола-фоньи
+name.language.dyu	диула
+name.language.dz	дзонг-кэ
+name.language.dzg	даза
+name.language.ebu	эмбу
+name.language.ee	эве
+name.language.efi	эфик
+name.language.egy	древнеегипетский
+name.language.eka	экаджук
+name.language.el	греческий
+name.language.elx	эламский
+name.language.en	английский
+name.language.en-AU	австралийский английский
+name.language.en-CA	канадский английский
+name.language.en-GB	британский английский
+name.language.en-US	американский английский
+name.language.enm	среднеанглийский
+name.language.eo	эсперанто
+name.language.es	испанский
+name.language.es-419	латиноамериканский испанский
+name.language.es-ES	европейский испанский
+name.language.es-MX	мексиканский испанский
+name.language.et	эстонский
+name.language.eu	баскский
+name.language.ewo	эвондо
+name.language.fa	персидский
+name.language.fa-AF	дари
+name.language.fan	фанг
+name.language.fat	фанти
+name.language.ff	фулах
+name.language.fi	финский
+name.language.fil	филиппинский
+name.language.fj	фиджи
+name.language.fo	фарерский
+name.language.fon	фон
+name.language.fr	французский
+name.language.fr-CA	канадский французский
+name.language.fr-CH	швейцарский французский
+name.language.frc	каджунский французский
+name.language.frm	среднефранцузский
+name.language.fro	старофранцузский
+name.language.frr	северный фризский
+name.language.frs	восточный фризский
+name.language.fur	фриульский
+name.language.fy	западнофризский
+name.language.ga	ирландский
+name.language.gaa	га
+name.language.gag	гагаузский
+name.language.gan	гань
+name.language.gay	гайо
+name.language.gba	гбая
+name.language.gd	гэльский
+name.language.gez	геэз
+name.language.gil	гилбертский
+name.language.gl	галисийский
+name.language.gmh	средневерхненемецкий
+name.language.gn	гуарани
+name.language.goh	древневерхненемецкий
+name.language.gon	гонди
+name.language.gor	горонтало
+name.language.got	готский
+name.language.grb	гребо
+name.language.grc	древнегреческий
+name.language.gsw	швейцарский немецкий
+name.language.gu	гуджарати
+name.language.guz	гусии
+name.language.gv	мэнский
+name.language.gwi	гвичин
+name.language.ha	хауса
+name.language.hai	хайда
+name.language.hak	хакка
+name.language.haw	гавайский
+name.language.hax	южный хайда
+name.language.he	иврит
+name.language.hi	хинди
+name.language.hil	хилигайнон
+name.language.hit	хеттский
+name.language.hmn	хмонг
+name.language.ho	хиримоту
+name.language.hr	хорватский
+name.language.hsb	верхнелужицкий
+name.language.hsn	сян
+name.language.ht	гаитянский
+name.language.hu	венгерский
+name.language.hup	хупа
+name.language.hur	халкомелем
+name.language.hy	армянский
+name.language.hz	гереро
+name.language.ia	интерлингва
+name.language.iba	ибанский
+name.language.ibb	ибибио
+name.language.id	индонезийский
+name.language.ie	интерлингве
+name.language.ig	игбо
+name.language.ii	носу
+name.language.ik	инупиак
+name.language.ikt	восточноканадский инуктитут
+name.language.ilo	илоко
+name.language.inh	ингушский
+name.language.io	идо
+name.language.is	исландский
+name.language.it	итальянский
+name.language.iu	инуктитут
+name.language.ja	японский
+name.language.jbo	ложбан
+name.language.jgo	нгомба
+name.language.jmc	мачаме
+name.language.jpr	еврейско-персидский
+name.language.jrb	еврейско-арабский
+name.language.jv	яванский
+name.language.ka	грузинский
+name.language.kaa	каракалпакский
+name.language.kab	кабильский
+name.language.kac	качинский
+name.language.kaj	каджи
+name.language.kam	камба
+name.language.kaw	кави
+name.language.kbd	кабардинский
+name.language.kbl	канембу
+name.language.kcg	тьяп
+name.language.kde	маконде
+name.language.kea	кабувердьяну
+name.language.kfo	коро
+name.language.kg	конго
+name.language.kgp	каинганг
+name.language.kha	кхаси
+name.language.kho	хотанский
+name.language.khq	койра чиини
+name.language.ki	кикуйю
+name.language.kj	кунама
+name.language.kk	казахский
+name.language.kkj	како
+name.language.kl	гренландский
+name.language.kln	календжин
+name.language.km	кхмерский
+name.language.kmb	кимбунду
+name.language.kn	каннада
+name.language.ko	корейский
+name.language.koi	коми-пермяцкий
+name.language.kok	конкани
+name.language.kos	косраенский
+name.language.kpe	кпелле
+name.language.kr	канури
+name.language.krc	карачаево-балкарский
+name.language.krl	карельский
+name.language.kru	курух
+name.language.ks	кашмири
+name.language.ksb	шамбала
+name.language.ksf	бафия
+name.language.ksh	кёльнский
+name.language.ku	курдский
+name.language.kum	кумыкский
+name.language.kut	кутенаи
+name.language.kv	коми
+name.language.kw	корнский
+name.language.kwk	квакиутль
+name.language.kxv	куви
+name.language.ky	киргизский
+name.language.la	латинский
+name.language.lad	ладино
+name.language.lag	ланго
+name.language.lah	лахнда
+name.language.lam	ламба
+name.language.lb	люксембургский
+name.language.lez	лезгинский
+name.language.lg	ганда
+name.language.li	лимбургский
+name.language.lij	лигурский
+name.language.lil	лиллуэт
+name.language.lkt	лакота
+name.language.lmo	ломбардский
+name.language.ln	лингала
+name.language.lo	лаосский
+name.language.lol	монго
+name.language.lou	луизианский креольский
+name.language.loz	лози
+name.language.lrc	севернолурский
+name.language.lsm	саамиа
+name.language.lt	литовский
+name.language.lu	луба-катанга
+name.language.lua	луба-лулуа
+name.language.lui	луисеньо
+name.language.lun	лунда
+name.language.luo	луо
+name.language.lus	мизо
+name.language.luy	лухья
+name.language.lv	латышский
+name.language.mad	мадурский
+name.language.maf	мафа
+name.language.mag	магахи
+name.language.mai	майтхили
+name.language.mak	макассарский
+name.language.man	мандинго
+name.language.mas	масаи
+name.language.mde	маба
+name.language.mdf	мокшанский
+name.language.mdr	мандарский
+name.language.men	менде
+name.language.mer	меру
+name.language.mfe	маврикийский креольский
+name.language.mg	малагасийский
+name.language.mga	среднеирландский
+name.language.mgh	макуа-меетто
+name.language.mgo	мета
+name.language.mh	маршалльский
+name.language.mi	маори
+name.language.mic	микмак
+name.language.min	минангкабау
+name.language.mk	македонский
+name.language.ml	малаялам
+name.language.mn	монгольский
+name.language.mnc	маньчжурский
+name.language.mni	манипурский
+name.language.moe	инну-аймун
+name.language.moh	мохаук
+name.language.mos	моси
+name.language.mr	маратхи
+name.language.ms	малайский
+name.language.mt	мальтийский
+name.language.mua	мунданг
+name.language.mul	языки разных семей
+name.language.mus	крик
+name.language.mwl	мирандский
+name.language.mwr	марвари
+name.language.my	бирманский
+name.language.mye	миене
+name.language.myv	эрзянский
+name.language.mzn	мазандеранский
+name.language.na	науру
+name.language.nan	миньнань
+name.language.nap	неаполитанский
+name.language.naq	нама
+name.language.nb	норвежский букмол
+name.language.nd	северный ндебеле
+name.language.nds	нижненемецкий
+name.language.nds-NL	нижнесаксонский
+name.language.ne	непальский
+name.language.new	неварский
+name.language.ng	ндонга
+name.language.nia	ниас
+name.language.niu	ниуэ
+name.language.nl	нидерландский
+name.language.nl-BE	фламандский
+name.language.nmg	квасио
+name.language.nn	нюнорск
+name.language.nnh	нгиембунд
+name.language.no	норвежский
+name.language.nog	ногайский
+name.language.non	старонорвежский
+name.language.nqo	нко
+name.language.nr	южный ндебеле
+name.language.nso	северный сото
+name.language.nus	нуэр
+name.language.nv	навахо
+name.language.nwc	классический невари
+name.language.ny	ньянджа
+name.language.nym	ньямвези
+name.language.nyn	ньянколе
+name.language.nyo	ньоро
+name.language.nzi	нзима
+name.language.oc	окситанский
+name.language.oj	оджибва
+name.language.ojb	северо-западный оджибве
+name.language.ojc	центральный оджибве
+name.language.ojs	оджи-кри
+name.language.ojw	западный оджибве
+name.language.oka	оканаган
+name.language.om	оромо
+name.language.or	ория
+name.language.os	осетинский
+name.language.osa	оседжи
+name.language.ota	старотурецкий
+name.language.pa	панджаби
+name.language.pag	пангасинан
+name.language.pal	пехлевийский
+name.language.pam	пампанга
+name.language.pap	папьяменто
+name.language.pau	палау
+name.language.pcm	нигерийско-креольский
+name.language.peo	староперсидский
+name.language.phn	финикийский
+name.language.pi	пали
+name.language.pis	соломонский пиджин
+name.language.pl	польский
+name.language.pon	понапе
+name.language.pqm	малесит-пассамакводди
+name.language.prg	прусский
+name.language.pro	старопровансальский
+name.language.ps	пушту
+name.language.pt	португальский
+name.language.pt-BR	бразильский португальский
+name.language.pt-PT	европейский португальский
+name.language.qu	кечуа
+name.language.quc	киче
+name.language.raj	раджастхани
+name.language.rap	рапануйский
+name.language.rar	раротонга
+name.language.rhg	рохинджа
+name.language.rm	романшский
+name.language.rn	рунди
+name.language.ro	румынский
+name.language.ro-MD	молдавский
+name.language.rof	ромбо
+name.language.rom	цыганский
+name.language.ru	русский
+name.language.rup	арумынский
+name.language.rw	киньяруанда
+name.language.rwk	руанда
+name.language.sa	санскрит
+name.language.sad	сандаве
+name.language.sah	саха
+name.language.sam	самаритянский арамейский
+name.language.saq	самбуру
+name.language.sas	сасакский
+name.language.sat	сантали
+name.language.sba	нгамбайский
+name.language.sbp	сангу
+name.language.sc	сардинский
+name.language.scn	сицилийский
+name.language.sco	шотландский
+name.language.sd	синдхи
+name.language.sdh	южнокурдский
+name.language.se	северносаамский
+name.language.see	сенека
+name.language.seh	сена
+name.language.sel	селькупский
+name.language.ses	койраборо сенни
+name.language.sg	санго
+name.language.sga	староирландский
+name.language.sh	сербскохорватский
+name.language.shi	ташельхит
+name.language.shn	шанский
+name.language.shu	чадский арабский
+name.language.si	сингальский
+name.language.sid	сидама
+name.language.sk	словацкий
+name.language.sl	словенский
+name.language.slh	южный лушуцид
+name.language.sm	самоанский
+name.language.sma	южносаамский
+name.language.smj	луле-саамский
+name.language.smn	инари-саамский
+name.language.sms	колтта-саамский
+name.language.sn	шона
+name.language.snk	сонинке
+name.language.so	сомали
+name.language.sog	согдийский
+name.language.sq	албанский
+name.language.sr	сербский
+name.language.srn	сранан-тонго
+name.language.srr	серер
+name.language.ss	свази
+name.language.ssy	сахо
+name.language.st	южный сото
+name.language.str	стрейтс салиш
+name.language.su	сунданский
+name.language.suk	сукума
+name.language.sus	сусу
+name.language.sux	шумерский
+name.language.sv	шведский
+name.language.sw	суахили
+name.language.sw-CD	конголезский суахили
+name.language.swb	коморский
+name.language.syc	классический сирийский
+name.language.syr	сирийский
+name.language.szl	силезский
+name.language.ta	тамильский
+name.language.tce	южный тутчоне
+name.language.te	телугу
+name.language.tem	темне
+name.language.teo	тесо
+name.language.ter	терено
+name.language.tet	тетум
+name.language.tg	таджикский
+name.language.tgx	тагиш
+name.language.th	тайский
+name.language.tht	талтан
+name.language.ti	тигринья
+name.language.tig	тигре
+name.language.tiv	тиви
+name.language.tk	туркменский
+name.language.tkl	токелайский
+name.language.tl	тагалог
+name.language.tlh	клингонский
+name.language.tli	тлингит
+name.language.tmh	тамашек
+name.language.tn	тсвана
+name.language.to	тонганский
+name.language.tog	тонга
+name.language.tok	токипона
+name.language.tpi	ток-писин
+name.language.tr	турецкий
+name.language.tru	туройо
+name.language.trv	седекский
+name.language.ts	тсонга
+name.language.tsi	цимшиан
+name.language.tt	татарский
+name.language.ttm	северный тутчоне
+name.language.tum	тумбука
+name.language.tvl	тувалу
+name.language.tw	тви
+name.language.twq	тасавак
+name.language.ty	таитянский
+name.language.tyv	тувинский
+name.language.tzm	среднеатласский тамазигхтский
+name.language.udm	удмуртский
+name.language.ug	уйгурский
+name.language.uga	угаритский
+name.language.uk	украинский
+name.language.umb	умбунду
+name.language.und	неизвестный язык
+name.language.ur	урду
+name.language.uz	узбекский
+name.language.vai	ваи
+name.language.ve	венда
+name.language.vec	венецианский
+name.language.vi	вьетнамский
+name.language.vmw	макуа
+name.language.vo	волапюк
+name.language.vot	водский
+name.language.vun	вунджо
+name.language.wa	валлонский
+name.language.wae	валлисский
+name.language.wal	воламо
+name.language.war	варай
+name.language.was	вашо
+name.language.wbp	вальбири
+name.language.wo	волоф
+name.language.wuu	у
+name.language.xal	калмыцкий
+name.language.xh	коса
+name.language.xnr	кангри
+name.language.xog	сога
+name.language.yao	яо
+name.language.yap	яп
+name.language.yav	янгбен
+name.language.ybb	йемба
+name.language.yi	идиш
+name.language.yo	йоруба
+name.language.yrl	ньенгату
+name.language.yue	кантонский
+name.language.za	чжуань
+name.language.zap	сапотекский
+name.language.zbl	блиссимволика
+name.language.zen	зенагский
+name.language.zgh	тамазигхтский
+name.language.zh	китайский
+name.language.zh-Hans	китайский, упрощенное письмо
+name.language.zh-Hant	китайский, традиционное письмо
+name.language.zu	зулу
+name.language.zun	зуньи
+name.language.zxx	нет языкового материала
+name.language.zza	заза
+name.long.field.day	день
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	эра
+name.long.field.hour	час
+name.long.field.minute	минута
+name.long.field.month	месяц
+name.long.field.quarter	квартал
+name.long.field.second	секунда
+name.long.field.timeZoneName	часовой пояс
+name.long.field.weekOfYear	неделя
+name.long.field.weekday	день недели
+name.long.field.year	год
+name.narrow.field.day	дн.
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	эра
+name.narrow.field.hour	ч
+name.narrow.field.minute	мин
+name.narrow.field.month	мес.
+name.narrow.field.quarter	кв.
+name.narrow.field.second	с
+name.narrow.field.timeZoneName	час. пояс
+name.narrow.field.weekOfYear	нед.
+name.narrow.field.weekday	дн. нед.
+name.narrow.field.year	г.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	весь мир
+name.region.002	Африка
+name.region.003	Северная Америка
+name.region.005	Южная Америка
+name.region.009	Океания
+name.region.011	Западная Африка
+name.region.013	Центральная Америка
+name.region.014	Восточная Африка
+name.region.015	Северная Африка
+name.region.017	Центральная Африка
+name.region.018	Южная Африка
+name.region.019	Америка
+name.region.021	Североамериканский регион
+name.region.029	Карибы
+name.region.030	Восточная Азия
+name.region.034	Южная Азия
+name.region.035	Юго-Восточная Азия
+name.region.039	Южная Европа
+name.region.053	Австралазия
+name.region.054	Меланезия
+name.region.057	Микронезия
+name.region.061	Полинезия
+name.region.142	Азия
+name.region.143	Центральная Азия
+name.region.145	Западная Азия
+name.region.150	Европа
+name.region.151	Восточная Европа
+name.region.154	Северная Европа
+name.region.155	Западная Европа
+name.region.202	Тропическая Африка
+name.region.419	Латинская Америка
+name.region.AC	о-в Вознесения
+name.region.AD	Андорра
+name.region.AE	ОАЭ
+name.region.AF	Афганистан
+name.region.AG	Антигуа и Барбуда
+name.region.AI	Ангилья
+name.region.AL	Албания
+name.region.AM	Армения
+name.region.AO	Ангола
+name.region.AQ	Антарктида
+name.region.AR	Аргентина
+name.region.AS	Американское Самоа
+name.region.AT	Австрия
+name.region.AU	Австралия
+name.region.AW	Аруба
+name.region.AX	Аландские о-ва
+name.region.AZ	Азербайджан
+name.region.BA	Босния и Герцеговина
+name.region.BB	Барбадос
+name.region.BD	Бангладеш
+name.region.BE	Бельгия
+name.region.BF	Буркина-Фасо
+name.region.BG	Болгария
+name.region.BH	Бахрейн
+name.region.BI	Бурунди
+name.region.BJ	Бенин
+name.region.BL	Сен-Бартелеми
+name.region.BM	Бермудские о-ва
+name.region.BN	Бруней
+name.region.BO	Боливия
+name.region.BQ	Бонэйр, Синт-Эстатиус и Саба
+name.region.BR	Бразилия
+name.region.BS	Багамы
+name.region.BT	Бутан
+name.region.BV	о-в Буве
+name.region.BW	Ботсвана
+name.region.BY	Беларусь
+name.region.BZ	Белиз
+name.region.CA	Канада
+name.region.CC	Кокосовые о-ва
+name.region.CD	Конго - Киншаса
+name.region.CF	Центрально-Африканская Республика
+name.region.CG	Конго - Браззавиль
+name.region.CH	Швейцария
+name.region.CI	Кот-д’Ивуар
+name.region.CK	о-ва Кука
+name.region.CL	Чили
+name.region.CM	Камерун
+name.region.CN	Китай
+name.region.CO	Колумбия
+name.region.CP	о-в Клиппертон
+name.region.CQ	Сарк
+name.region.CR	Коста-Рика
+name.region.CU	Куба
+name.region.CV	Кабо-Верде
+name.region.CW	Кюрасао
+name.region.CX	о-в Рождества
+name.region.CY	Кипр
+name.region.CZ	Чехия
+name.region.DE	Германия
+name.region.DG	Диего-Гарсия
+name.region.DJ	Джибути
+name.region.DK	Дания
+name.region.DM	Доминика
+name.region.DO	Доминиканская Республика
+name.region.DZ	Алжир
+name.region.EA	Сеута и Мелилья
+name.region.EC	Эквадор
+name.region.EE	Эстония
+name.region.EG	Египет
+name.region.EH	Западная Сахара
+name.region.ER	Эритрея
+name.region.ES	Испания
+name.region.ET	Эфиопия
+name.region.EU	Европейский союз
+name.region.EZ	еврозона
+name.region.FI	Финляндия
+name.region.FJ	Фиджи
+name.region.FK	Фолклендские о-ва
+name.region.FM	Федеративные Штаты Микронезии
+name.region.FO	Фарерские о-ва
+name.region.FR	Франция
+name.region.GA	Габон
+name.region.GB	Великобритания
+name.region.GD	Гренада
+name.region.GE	Грузия
+name.region.GF	Французская Гвиана
+name.region.GG	Гернси
+name.region.GH	Гана
+name.region.GI	Гибралтар
+name.region.GL	Гренландия
+name.region.GM	Гамбия
+name.region.GN	Гвинея
+name.region.GP	Гваделупа
+name.region.GQ	Экваториальная Гвинея
+name.region.GR	Греция
+name.region.GS	Южная Георгия и Южные Сандвичевы о-ва
+name.region.GT	Гватемала
+name.region.GU	Гуам
+name.region.GW	Гвинея-Бисау
+name.region.GY	Гайана
+name.region.HK	Гонконг (САР)
+name.region.HM	о-ва Херд и Макдональд
+name.region.HN	Гондурас
+name.region.HR	Хорватия
+name.region.HT	Гаити
+name.region.HU	Венгрия
+name.region.IC	Канарские о-ва
+name.region.ID	Индонезия
+name.region.IE	Ирландия
+name.region.IL	Израиль
+name.region.IM	о-в Мэн
+name.region.IN	Индия
+name.region.IO	Британская территория в Индийском океане
+name.region.IQ	Ирак
+name.region.IR	Иран
+name.region.IS	Исландия
+name.region.IT	Италия
+name.region.JE	Джерси
+name.region.JM	Ямайка
+name.region.JO	Иордания
+name.region.JP	Япония
+name.region.KE	Кения
+name.region.KG	Киргизия
+name.region.KH	Камбоджа
+name.region.KI	Кирибати
+name.region.KM	Коморы
+name.region.KN	Сент-Китс и Невис
+name.region.KP	КНДР
+name.region.KR	Республика Корея
+name.region.KW	Кувейт
+name.region.KY	о-ва Кайман
+name.region.KZ	Казахстан
+name.region.LA	Лаос
+name.region.LB	Ливан
+name.region.LC	Сент-Люсия
+name.region.LI	Лихтенштейн
+name.region.LK	Шри-Ланка
+name.region.LR	Либерия
+name.region.LS	Лесото
+name.region.LT	Литва
+name.region.LU	Люксембург
+name.region.LV	Латвия
+name.region.LY	Ливия
+name.region.MA	Марокко
+name.region.MC	Монако
+name.region.MD	Молдова
+name.region.ME	Черногория
+name.region.MF	Сен-Мартен
+name.region.MG	Мадагаскар
+name.region.MH	Маршалловы о-ва
+name.region.MK	Северная Македония
+name.region.ML	Мали
+name.region.MM	Мьянма (Бирма)
+name.region.MN	Монголия
+name.region.MO	Макао (САР)
+name.region.MP	Северные Марианские о-ва
+name.region.MQ	Мартиника
+name.region.MR	Мавритания
+name.region.MS	Монтсеррат
+name.region.MT	Мальта
+name.region.MU	Маврикий
+name.region.MV	Мальдивы
+name.region.MW	Малави
+name.region.MX	Мексика
+name.region.MY	Малайзия
+name.region.MZ	Мозамбик
+name.region.NA	Намибия
+name.region.NC	Новая Каледония
+name.region.NE	Нигер
+name.region.NF	о-в Норфолк
+name.region.NG	Нигерия
+name.region.NI	Никарагуа
+name.region.NL	Нидерланды
+name.region.NO	Норвегия
+name.region.NP	Непал
+name.region.NR	Науру
+name.region.NU	Ниуэ
+name.region.NZ	Новая Зеландия
+name.region.OM	Оман
+name.region.PA	Панама
+name.region.PE	Перу
+name.region.PF	Французская Полинезия
+name.region.PG	Папуа — Новая Гвинея
+name.region.PH	Филиппины
+name.region.PK	Пакистан
+name.region.PL	Польша
+name.region.PM	Сен-Пьер и Микелон
+name.region.PN	о-ва Питкэрн
+name.region.PR	Пуэрто-Рико
+name.region.PS	Палестинские территории
+name.region.PT	Португалия
+name.region.PW	Палау
+name.region.PY	Парагвай
+name.region.QA	Катар
+name.region.QO	Внешняя Океания
+name.region.RE	Реюньон
+name.region.RO	Румыния
+name.region.RS	Сербия
+name.region.RU	Россия
+name.region.RW	Руанда
+name.region.SA	Саудовская Аравия
+name.region.SB	Соломоновы о-ва
+name.region.SC	Сейшельские о-ва
+name.region.SD	Судан
+name.region.SE	Швеция
+name.region.SG	Сингапур
+name.region.SH	о-в Св. Елены
+name.region.SI	Словения
+name.region.SJ	Шпицберген и Ян-Майен
+name.region.SK	Словакия
+name.region.SL	Сьерра-Леоне
+name.region.SM	Сан-Марино
+name.region.SN	Сенегал
+name.region.SO	Сомали
+name.region.SR	Суринам
+name.region.SS	Южный Судан
+name.region.ST	Сан-Томе и Принсипи
+name.region.SV	Сальвадор
+name.region.SX	Синт-Мартен
+name.region.SY	Сирия
+name.region.SZ	Эсватини
+name.region.TA	Тристан-да-Кунья
+name.region.TC	Тёркс и Кайкос
+name.region.TD	Чад
+name.region.TF	Французские Южные территории
+name.region.TG	Того
+name.region.TH	Таиланд
+name.region.TJ	Таджикистан
+name.region.TK	Токелау
+name.region.TL	Восточный Тимор
+name.region.TM	Туркменистан
+name.region.TN	Тунис
+name.region.TO	Тонга
+name.region.TR	Турция
+name.region.TT	Тринидад и Тобаго
+name.region.TV	Тувалу
+name.region.TW	Тайвань
+name.region.TZ	Танзания
+name.region.UA	Украина
+name.region.UG	Уганда
+name.region.UM	Внешние малые о-ва (США)
+name.region.UN	Организация Объединенных Наций
+name.region.US	Соединенные Штаты
+name.region.UY	Уругвай
+name.region.UZ	Узбекистан
+name.region.VA	Ватикан
+name.region.VC	Сент-Винсент и Гренадины
+name.region.VE	Венесуэла
+name.region.VG	Виргинские о-ва (Великобритания)
+name.region.VI	Виргинские о-ва (США)
+name.region.VN	Вьетнам
+name.region.VU	Вануату
+name.region.WF	Уоллис и Футуна
+name.region.WS	Самоа
+name.region.XA	псевдоакценты
+name.region.XB	псевдо-Bidi
+name.region.XK	Косово
+name.region.YE	Йемен
+name.region.YT	Майотта
+name.region.ZA	Южно-Африканская Республика
+name.region.ZM	Замбия
+name.region.ZW	Зимбабве
+name.region.ZZ	неизвестный регион
+name.script.Adlm	адлам
+name.script.Afak	афака
+name.script.Arab	арабица
+name.script.Aran	насталик
+name.script.Armi	арамейская
+name.script.Armn	армянская
+name.script.Avst	авестийская
+name.script.Bali	балийская
+name.script.Bamu	бамум
+name.script.Bass	басса (вах)
+name.script.Batk	батакская
+name.script.Beng	бенгальская
+name.script.Blis	блиссимволика
+name.script.Bopo	бопомофо
+name.script.Brah	брахми
+name.script.Brai	шрифт Брайля
+name.script.Bugi	бугинизийская
+name.script.Buhd	бухид
+name.script.Cakm	чакмийская
+name.script.Cans	канадское слоговое письмо
+name.script.Cari	карийская
+name.script.Cham	чамская
+name.script.Cher	чероки
+name.script.Cirt	кирт
+name.script.Copt	коптская
+name.script.Cprt	кипрская
+name.script.Cyrl	кириллица
+name.script.Cyrs	старославянская
+name.script.Deva	деванагари
+name.script.Dsrt	дезерет
+name.script.Dupl	дуплоянская скоропись
+name.script.Egyd	египетская демотическая
+name.script.Egyh	египетская иератическая
+name.script.Egyp	египетская иероглифическая
+name.script.Ethi	эфиопская
+name.script.Geok	грузинская хуцури
+name.script.Geor	грузинская
+name.script.Glag	глаголица
+name.script.Goth	готская
+name.script.Gran	грантха
+name.script.Grek	греческая
+name.script.Gujr	гуджарати
+name.script.Guru	гурмукхи
+name.script.Hanb	ханьб
+name.script.Hang	хангыль
+name.script.Hani	китайская
+name.script.Hano	хануну
+name.script.Hans	упрощенная
+name.script.Hant	традиционная
+name.script.Hebr	еврейская
+name.script.Hira	хирагана
+name.script.Hluw	лувийские иероглифы
+name.script.Hmng	пахау хмонг
+name.script.Hrkt	катакана и хирагана
+name.script.Hung	старовенгерская
+name.script.Inds	хараппская (письменность долины Инда)
+name.script.Ital	староитальянская
+name.script.Jamo	джамо
+name.script.Java	яванская
+name.script.Jpan	японская
+name.script.Jurc	чжурчжэньская
+name.script.Kali	кайа
+name.script.Kana	катакана
+name.script.Khar	кхароштхи
+name.script.Khmr	кхмерская
+name.script.Khoj	ходжики
+name.script.Knda	каннада
+name.script.Kore	корейская
+name.script.Kpel	кпелле
+name.script.Kthi	кайтхи
+name.script.Lana	ланна
+name.script.Laoo	лаосская
+name.script.Latf	латинская фрактура
+name.script.Latg	гэльская латинская
+name.script.Latn	латиница
+name.script.Lepc	лепха
+name.script.Limb	лимбу
+name.script.Lina	линейное письмо А
+name.script.Linb	линейное письмо Б
+name.script.Lisu	лису
+name.script.Loma	лома
+name.script.Lyci	лициан
+name.script.Lydi	лидийская
+name.script.Mand	мандейская
+name.script.Mani	манихейская
+name.script.Maya	майя
+name.script.Mend	менде
+name.script.Merc	мероитская курсивная
+name.script.Mero	мероитская
+name.script.Mlym	малаялам
+name.script.Mong	монгольская
+name.script.Moon	азбука муна
+name.script.Mroo	мро
+name.script.Mtei	манипури
+name.script.Mymr	мьянманская
+name.script.Narb	северноаравийское
+name.script.Nbat	набатейская
+name.script.Nkgb	наси геба
+name.script.Nkoo	нко
+name.script.Nshu	нюй-шу
+name.script.Ogam	огамическая
+name.script.Olck	ол чики
+name.script.Orkh	орхоно-енисейская
+name.script.Orya	ория
+name.script.Osma	османская
+name.script.Palm	пальмиры
+name.script.Perm	древнепермская
+name.script.Phag	пагспа
+name.script.Phli	пехлевийская
+name.script.Phlp	пахлави псалтирная
+name.script.Phlv	пахлави книжная
+name.script.Phnx	финикийская
+name.script.Plrd	поллардовская фонетика
+name.script.Prti	парфянская
+name.script.Qaag	зоджи
+name.script.Rjng	реджангская
+name.script.Rohg	ханифи
+name.script.Roro	ронго-ронго
+name.script.Runr	руническая
+name.script.Samr	самаритянская
+name.script.Sara	сарати
+name.script.Sarb	староюжноарабская
+name.script.Saur	саураштра
+name.script.Sgnw	язык знаков
+name.script.Shaw	алфавит Шоу
+name.script.Shrd	шарада
+name.script.Sind	кхудавади
+name.script.Sinh	сингальская
+name.script.Sora	сора-сонпенг
+name.script.Sund	сунданская
+name.script.Sylo	силоти нагри
+name.script.Syrc	сирийская
+name.script.Syre	сирийская эстрангело
+name.script.Syrj	западносирийская
+name.script.Syrn	восточно-сирийская
+name.script.Tagb	тагбанва
+name.script.Takr	такри
+name.script.Tale	тайский ле
+name.script.Talu	новый тайский ле
+name.script.Taml	тамильская
+name.script.Tang	тангутское меня
+name.script.Tavt	тай-вьет
+name.script.Telu	телугу
+name.script.Teng	тенгварская
+name.script.Tfng	древнеливийская
+name.script.Tglg	тагалог
+name.script.Thaa	тана
+name.script.Thai	тайская
+name.script.Tibt	тибетская
+name.script.Tirh	тирхута
+name.script.Ugar	угаритская
+name.script.Vaii	вайская
+name.script.Visp	видимая речь
+name.script.Wara	варанг-кшити
+name.script.Wole	волеаи
+name.script.Xpeo	староперсидская
+name.script.Xsux	шумеро-аккадская клинопись
+name.script.Yiii	и
+name.script.Zinh	унаследованная
+name.script.Zmth	математические обозначения
+name.script.Zsye	эмодзи
+name.script.Zsym	символы
+name.script.Zxxx	нет письменности
+name.script.Zyyy	общепринятая
+name.script.Zzzz	неизвестная письменность
+name.short.field.day	дн.
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	эра
+name.short.field.hour	ч
+name.short.field.minute	мин.
+name.short.field.month	мес.
+name.short.field.quarter	кв.
+name.short.field.second	сек.
+name.short.field.timeZoneName	час. пояс
+name.short.field.weekOfYear	нед.
+name.short.field.weekday	дн. недели
+name.short.field.year	г.
+name.short.region.GB	Британия
+name.short.region.HK	Гонконг
+name.short.region.MO	Макао
+name.short.region.PS	Палестина
+name.short.region.UN	ООН
+name.short.region.US	США
+name.variant.1606NICT	Поздне-средневековый французский до 1606 г.
+name.variant.1901	Традиционная немецкая орфография
+name.variant.1994	Стандартизированная резьянская орфография
+name.variant.1996	Правила немецкой орфографии установленные с 1996 года
+name.variant.AREVELA	Восточно-армянский
+name.variant.AREVMDA	Западно-армянский
+name.variant.BAKU1926	Унифицированный тюрско-латинский алфавит
+name.variant.FONIPA	Международный фонетический алфавит
+name.variant.KKCOR	Общая орфография
+name.variant.MONOTON	Монотонный
+name.variant.PINYIN	Пиньинь
+name.variant.POLYTON	Многотональный
+name.variant.POSIX	Компьютерный
+name.variant.ROZAJ	Резьянский
+name.variant.SAAHO	Сахо
+name.variant.SCOTLAND	Англо-шотландский
+name.variant.TARASK	Тарашкевица
+name.variant.VALENCIA	Валенсийский
+name.variant.WADEGILE	Система Уэйда – Джайлза
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.long.day.future	через {0} дня|one=через {0} день|many=через {0} дней
+relative.long.day.past	{0} дня назад|one={0} день назад|many={0} дней назад
+relative.long.hour.auto	0=в этот час
+relative.long.hour.future	через {0} часа|one=через {0} час|many=через {0} часов
+relative.long.hour.past	{0} часа назад|one={0} час назад|many={0} часов назад
+relative.long.minute.auto	0=в эту минуту
+relative.long.minute.future	через {0} минуты|one=через {0} минуту|many=через {0} минут
+relative.long.minute.past	{0} минуты назад|one={0} минуту назад|many={0} минут назад
+relative.long.month.auto	-1=в прошлом месяце|0=в этом месяце|1=в следующем месяце
+relative.long.month.future	через {0} месяца|one=через {0} месяц|many=через {0} месяцев
+relative.long.month.past	{0} месяца назад|one={0} месяц назад|many={0} месяцев назад
+relative.long.quarter.auto	-1=в прошлом квартале|0=в текущем квартале|1=в следующем квартале
+relative.long.quarter.future	через {0} квартала|one=через {0} квартал|many=через {0} кварталов
+relative.long.quarter.past	{0} квартала назад|one={0} квартал назад|many={0} кварталов назад
+relative.long.second.auto	0=сейчас
+relative.long.second.future	через {0} секунды|one=через {0} секунду|many=через {0} секунд
+relative.long.second.past	{0} секунды назад|one={0} секунду назад|many={0} секунд назад
+relative.long.week.auto	-1=на прошлой неделе|0=на этой неделе|1=на следующей неделе
+relative.long.week.future	через {0} недели|one=через {0} неделю|many=через {0} недель
+relative.long.week.past	{0} недели назад|one={0} неделю назад|many={0} недель назад
+relative.long.year.auto	-1=в прошлом году|0=в этом году|1=в следующем году
+relative.long.year.future	через {0} года|one=через {0} год|many=через {0} лет
+relative.long.year.past	{0} года назад|one={0} год назад|many={0} лет назад
+relative.narrow.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.narrow.day.future	+{0} дн.
+relative.narrow.day.past	-{0} дн.
+relative.narrow.hour.auto	0=в этот час
+relative.narrow.hour.future	+{0} ч
+relative.narrow.hour.past	-{0} ч
+relative.narrow.minute.auto	0=в эту минуту
+relative.narrow.minute.future	+{0} мин
+relative.narrow.minute.past	-{0} мин
+relative.narrow.month.auto	-1=в пр. мес.|0=в эт. мес.|1=в след. мес.
+relative.narrow.month.future	+{0} мес.
+relative.narrow.month.past	-{0} мес.
+relative.narrow.quarter.auto	-1=посл. кв.|0=тек. кв.|1=след. кв.
+relative.narrow.quarter.future	+{0} кв.
+relative.narrow.quarter.past	-{0} кв.
+relative.narrow.second.auto	0=сейчас
+relative.narrow.second.future	+{0} с
+relative.narrow.second.past	-{0} с
+relative.narrow.week.auto	-1=на пр. нед.|0=на эт. нед.|1=на след. нед.
+relative.narrow.week.future	+{0} нед.
+relative.narrow.week.past	-{0} нед.
+relative.narrow.year.auto	-1=в пр. г.|0=в эт. г.|1=в сл. г.
+relative.narrow.year.future	+{0} г.|many=+{0} л.
+relative.narrow.year.past	-{0} г.|many=-{0} л.
+relative.short.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.short.day.future	через {0} дн.
+relative.short.day.past	{0} дн. назад
+relative.short.hour.auto	0=в этот час
+relative.short.hour.future	через {0} ч
+relative.short.hour.past	{0} ч назад
+relative.short.minute.auto	0=в эту минуту
+relative.short.minute.future	через {0} мин.
+relative.short.minute.past	{0} мин. назад
+relative.short.month.auto	-1=в прошлом мес.|0=в этом мес.|1=в следующем мес.
+relative.short.month.future	через {0} мес.
+relative.short.month.past	{0} мес. назад
+relative.short.quarter.auto	-1=последний кв.|0=текущий кв.|1=следующий кв.
+relative.short.quarter.future	через {0} кв.
+relative.short.quarter.past	{0} кв. назад
+relative.short.second.auto	0=сейчас
+relative.short.second.future	через {0} сек.
+relative.short.second.past	{0} сек. назад
+relative.short.week.auto	-1=на прошлой нед.|0=на этой нед.|1=на следующей нед.
+relative.short.week.future	через {0} нед.
+relative.short.week.past	{0} нед. назад
+relative.short.year.auto	-1=в прошлом г.|0=в этом г.|1=в след. г.
+relative.short.year.future	через {0} г.|many=через {0} л.
+relative.short.year.past	{0} г. назад|many={0} л. назад
+symbols.latn	,| |%|+|-|≈|E|∞|не число|:||
+unit.long.acre	акры||{0} акра|one={0} акр|many={0} акров
+unit.long.bit	биты||{0} бита|one={0} бит|many={0} бит
+unit.long.byte	байты||{0} байта|one={0} байт|many={0} байт
+unit.long.celsius	градусы Цельсия||{0} градуса Цельсия|one={0} градус Цельсия|many={0} градусов Цельсия
+unit.long.centimeter	сантиметры|{0} на сантиметр|{0} сантиметра|one={0} сантиметр|many={0} сантиметров
+unit.long.day	дни|{0} в день|{0} дня|one={0} день|many={0} дней
+unit.long.degree	градусы||{0} градуса|one={0} градус|many={0} градусов
+unit.long.fahrenheit	градусы Фаренгейта||{0} градуса Фаренгейта|one={0} градус Фаренгейта|many={0} градусов Фаренгейта
+unit.long.fluid-ounce	амер. жидкие унции||{0} амер. жидкой унции|one={0} амер. жидкая унция|few={0} амер. жидкие унции|many={0} амер. жидких унций
+unit.long.foot	футы|{0} на фут|{0} фута|one={0} фут|many={0} футов
+unit.long.gallon	амер. галлоны|{0} на амер. галлон|{0} амер. галлона|one={0} амер. галлон|many={0} амер. галлонов
+unit.long.gigabit	гигабиты||{0} гигабита|one={0} гигабит|many={0} гигабит
+unit.long.gigabyte	гигабайты||{0} гигабайта|one={0} гигабайт|many={0} гигабайт
+unit.long.gram	граммы|{0} на грамм|{0} грамма|one={0} грамм|many={0} грамм
+unit.long.hectare	гектары||{0} гектара|one={0} гектар|many={0} гектаров
+unit.long.hour	часы|{0} в час|{0} часа|one={0} час|many={0} часов
+unit.long.inch	дюймы|{0} на дюйм|{0} дюйма|one={0} дюйм|many={0} дюймов
+unit.long.kilobit	килобиты||{0} килобита|one={0} килобит|many={0} килобит
+unit.long.kilobyte	килобайты||{0} килобайта|one={0} килобайт|many={0} килобайт
+unit.long.kilogram	килограммы|{0} на килограмм|{0} килограмма|one={0} килограмм|many={0} килограмм
+unit.long.kilometer	километры|{0} на километр|{0} километра|one={0} километр|many={0} километров
+unit.long.kilometer-per-hour	километры в час||{0} километра в час|one={0} километр в час|many={0} километров в час
+unit.long.liter	литры|{0} на литр|{0} литра|one={0} литр|many={0} литров
+unit.long.liter-per-kilometer	литры на километр||{0} литра на километр|one={0} литр на километр|many={0} литров на километр
+unit.long.megabit	мегабиты||{0} мегабита|one={0} мегабит|many={0} мегабит
+unit.long.megabyte	мегабайты||{0} мегабайта|one={0} мегабайт|many={0} мегабайт
+unit.long.meter	метры|{0} на метр|{0} метра|one={0} метр|many={0} метров
+unit.long.meter-per-second	метры в секунду||{0} метра в секунду|one={0} метр в секунду|many={0} метров в секунду
+unit.long.microsecond	микросекунды||{0} микросекунды|one={0} микросекунда|many={0} микросекунд
+unit.long.mile	мили||{0} мили|one={0} миля|many={0} миль
+unit.long.mile-per-gallon	мили на амер. галлон||{0} мили на амер. галлон|one={0} миля на амер. галлон|many={0} миль на амер. галлон
+unit.long.mile-per-hour	мили в час||{0} мили в час|one={0} миля в час|many={0} миль в час
+unit.long.mile-scandinavian	скандинавские мили||{0} скандинавской мили|one={0} скандинавская миля|few={0} скандинавские мили|many={0} скандинавских миль
+unit.long.milliliter	миллилитры||{0} миллилитра|one={0} миллилитр|many={0} миллилитров
+unit.long.millimeter	миллиметры||{0} миллиметра|one={0} миллиметр|many={0} миллиметров
+unit.long.millisecond	миллисекунды||{0} миллисекунды|one={0} миллисекунда|many={0} миллисекунд
+unit.long.minute	минуты|{0} в минуту|{0} минуты|one={0} минута|many={0} минут
+unit.long.month	месяцы|{0} в месяц|{0} месяца|one={0} месяц|many={0} месяцев
+unit.long.nanosecond	наносекунды||{0} наносекунды|one={0} наносекунда|many={0} наносекунд
+unit.long.ounce	унции|{0} на унцию|{0} унции|one={0} унция|many={0} унций
+unit.long.per	{0}/{1}
+unit.long.percent	проценты||{0} процента|one={0} процент|many={0} процентов
+unit.long.petabyte	петабайты||{0} петабайта|one={0} петабайт|many={0} петабайт
+unit.long.pound	фунты|{0} на фунт|{0} фунта|one={0} фунт|many={0} фунтов
+unit.long.second	секунды|{0} в секунду|{0} секунды|one={0} секунда|many={0} секунд
+unit.long.stone	стоуны||{0} стоуна|one={0} стоун|many={0} стоунов
+unit.long.terabit	терабиты||{0} терабита|one={0} терабит|many={0} терабит
+unit.long.terabyte	терабайты||{0} терабайта|one={0} терабайт|many={0} терабайт
+unit.long.week	недели|{0} в неделю|{0} недели|one={0} неделя|many={0} недель
+unit.long.yard	ярды||{0} ярда|one={0} ярд|many={0} ярдов
+unit.long.year	годы|{0} в год|{0} года|one={0} год|many={0} лет
+unit.narrow.acre	акр.||{0} акр.|one={0} акр
+unit.narrow.bit	бит||{0} бита|one={0} бит|many={0} бит
+unit.narrow.byte	Б||{0} Б
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	см|{0}/см|{0} см
+unit.narrow.day	д.|{0}/д.|{0} д.
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F|few={0} °F
+unit.narrow.fluid-ounce	ам. жидк. унц.||{0} ам. жидк. унц.
+unit.narrow.foot	фт|{0}/фт|{0} фт
+unit.narrow.gallon	ам. гал.|{0}/ам. гал|{0} ам. гал.
+unit.narrow.gigabit	Гбит||{0} Гбит
+unit.narrow.gigabyte	ГБ||{0} ГБ
+unit.narrow.gram	г|{0}/г|{0} г
+unit.narrow.hectare	га||{0} га
+unit.narrow.hour	ч|{0}/ч|{0} ч
+unit.narrow.inch	дюйм.|{0}/дюйм|{0} дюйм.
+unit.narrow.kilobit	кбит||{0} кбит
+unit.narrow.kilobyte	кБ||{0} кБ
+unit.narrow.kilogram	кг|{0}/кг|{0} кг
+unit.narrow.kilometer	км|{0}/км|{0} км
+unit.narrow.kilometer-per-hour	км/ч||{0} км/ч
+unit.narrow.liter	л|{0}/л|{0} л
+unit.narrow.liter-per-kilometer	л/км||{0} л/км
+unit.narrow.megabit	Мбит||{0} Мбит
+unit.narrow.megabyte	МБ||{0} МБ
+unit.narrow.meter	м|{0}/м|{0} м
+unit.narrow.meter-per-second	м/с||{0} м/с
+unit.narrow.microsecond	мкс||{0} мкс
+unit.narrow.mile	ми||{0} ми
+unit.narrow.mile-per-gallon	ми/ам. гал||{0} ми/ам. гал
+unit.narrow.mile-per-hour	ми/ч||{0} ми/ч
+unit.narrow.mile-scandinavian	ск. ми||{0} ск. ми
+unit.narrow.milliliter	мл||{0} мл
+unit.narrow.millimeter	мм||{0} мм
+unit.narrow.millisecond	мс||{0} мс
+unit.narrow.minute	мин|{0}/мин|{0} мин
+unit.narrow.month	м.|{0}/м.|{0} м.
+unit.narrow.nanosecond	нс||{0} нс
+unit.narrow.ounce	унц.|{0}/унц|{0} унц.
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	ПБ||{0} ПБ
+unit.narrow.pound	фнт|{0}/фнт|{0} фнт
+unit.narrow.second	c|{0}/c|{0} с
+unit.narrow.stone	стн||{0} стн
+unit.narrow.terabit	Тбит||{0} Тбит
+unit.narrow.terabyte	ТБ||{0} ТБ
+unit.narrow.week	н.|{0}/н.|{0} н.
+unit.narrow.yard	ярд.||{0} ярд.|one={0} ярд
+unit.narrow.year	г.|{0}/г.|{0} г.|many={0} л.
+unit.short.acre	акр.||{0} акр.|one={0} акр
+unit.short.bit	бит||{0} бита|one={0} бит|many={0} бит
+unit.short.byte	Б||{0} Б
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	см|{0}/см|{0} см
+unit.short.day	дн|{0}/д|{0} дн.
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	ам. жидк. унц.||{0} ам. жидк. унц.
+unit.short.foot	фт|{0}/фт|{0} фт
+unit.short.gallon	ам. гал.|{0}/ам. гал|{0} ам. гал.
+unit.short.gigabit	Гбит||{0} Гбит
+unit.short.gigabyte	ГБ||{0} ГБ
+unit.short.gram	г|{0}/г|{0} г
+unit.short.hectare	га||{0} га
+unit.short.hour	ч|{0}/ч|{0} ч
+unit.short.inch	дюйм.|{0}/дюйм|{0} дюйм.|one={0} дюйм
+unit.short.kilobit	кбит||{0} кбит
+unit.short.kilobyte	кБ||{0} кБ
+unit.short.kilogram	кг|{0}/кг|{0} кг
+unit.short.kilometer	км|{0}/км|{0} км
+unit.short.kilometer-per-hour	км/ч||{0} км/ч
+unit.short.liter	л|{0}/л|{0} л
+unit.short.liter-per-kilometer	л/км||{0} л/км
+unit.short.megabit	Мбит||{0} Мбит
+unit.short.megabyte	МБ||{0} МБ
+unit.short.meter	м|{0}/м|{0} м
+unit.short.meter-per-second	м/с||{0} м/с
+unit.short.microsecond	мкс||{0} мкс
+unit.short.mile	ми||{0} ми
+unit.short.mile-per-gallon	ми/ам. гал||{0} ми/ам. гал
+unit.short.mile-per-hour	ми/ч||{0} ми/ч
+unit.short.mile-scandinavian	ск. ми||{0} ск. ми
+unit.short.milliliter	мл||{0} мл
+unit.short.millimeter	мм||{0} мм
+unit.short.millisecond	мс||{0} мс
+unit.short.minute	мин|{0}/мин|{0} мин
+unit.short.month	мес.|{0}/мес|{0} мес.
+unit.short.nanosecond	нс||{0} нс
+unit.short.ounce	унц.|{0}/унц|{0} унц.
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0} %
+unit.short.petabyte	ПБ||{0} ПБ
+unit.short.pound	фнт|{0}/фнт|{0} фнт
+unit.short.second	с|{0}/c|{0} с
+unit.short.stone	стоуны||{0} стоуна|one={0} стоун|many={0} стоунов
+unit.short.terabit	Тбит||{0} Тбит
+unit.short.terabyte	ТБ||{0} ТБ
+unit.short.week	нед.|{0}/нед|{0} нед.
+unit.short.yard	ярд.||{0} ярд.|one={0} ярд
+unit.short.year	г.|{0}/г|{0} г.|many={0} л.
+zone	GMT{0}|+HH:mm;-HH:mm|{0}|{1} ({0})
+zone.meta.Acre	Акри время|Акри стандартное время|Акри летнее время|||
+zone.meta.Afghanistan	|Афганистан||||
+zone.meta.Africa_Central	|Центральная Африка||||
+zone.meta.Africa_Eastern	|Восточная Африка||||
+zone.meta.Africa_Southern	|Южная Африка||||
+zone.meta.Africa_Western	|Западная Африка||||
+zone.meta.Alaska	Аляска|Аляска, стандартное время|Аляска, летнее время|||
+zone.meta.Almaty	Алма-Ата время|Алма-Ата стандартное время|Алма-Ата летнее время|||
+zone.meta.Amazon	Амазонка|Амазонка, стандартное время|Амазонка, летнее время|||
+zone.meta.America_Central	Центральная Америка|Центральная Америка, стандартное время|Центральная Америка, летнее время|||
+zone.meta.America_Eastern	Восточная Америка|Восточная Америка, стандартное время|Восточная Америка, летнее время|||
+zone.meta.America_Mountain	Горное время (Северная Америка)|Стандартное горное время (Северная Америка)|Летнее горное время (Северная Америка)|||
+zone.meta.America_Pacific	Тихоокеанское время|Тихоокеанское стандартное время|Тихоокеанское летнее время|||
+zone.meta.Anadyr	Время по Анадырю|Анадырь стандартное время|Анадырь летнее время|||
+zone.meta.Apia	Апиа|Апиа, стандартное время|Апиа, летнее время|||
+zone.meta.Aqtau	Актау время|Актау, стандартное время|Актау летнее время|||
+zone.meta.Aqtobe	Актобе время|Актобе стандартное время|Актобе летнее время|||
+zone.meta.Arabian	Саудовская Аравия|Саудовская Аравия, стандартное время|Саудовская Аравия, летнее время|||
+zone.meta.Argentina	Аргентина|Аргентина, стандартное время|Аргентина, летнее время|||
+zone.meta.Argentina_Western	Западная Аргентина|Западная Аргентина, стандартное время|Западная Аргентина, летнее время|||
+zone.meta.Armenia	Армения|Армения, стандартное время|Армения, летнее время|||
+zone.meta.Atlantic	Атлантическое время|Атлантическое стандартное время|Атлантическое летнее время|||
+zone.meta.Australia_Central	Центральная Австралия|Центральная Австралия, стандартное время|Центральная Австралия, летнее время|||
+zone.meta.Australia_CentralWestern	Центральная Австралия, западное время|Центральная Австралия, западное стандартное время|Центральная Австралия, западное летнее время|||
+zone.meta.Australia_Eastern	Восточная Австралия|Восточная Австралия, стандартное время|Восточная Австралия, летнее время|||
+zone.meta.Australia_Western	Западная Австралия|Западная Австралия, стандартное время|Западная Австралия, летнее время|||
+zone.meta.Azerbaijan	Азербайджан|Азербайджан, стандартное время|Азербайджан, летнее время|||
+zone.meta.Azores	Азорские о-ва|Азорские о-ва, стандартное время|Азорские о-ва, летнее время|||
+zone.meta.Bangladesh	Бангладеш|Бангладеш, стандартное время|Бангладеш, летнее время|||
+zone.meta.Bhutan	|Бутан||||
+zone.meta.Bolivia	|Боливия||||
+zone.meta.Brasilia	Бразилия|Бразилия, стандартное время|Бразилия, летнее время|||
+zone.meta.Brunei	|Бруней-Даруссалам||||
+zone.meta.Cape_Verde	Кабо-Верде|Кабо-Верде, стандартное время|Кабо-Верде, летнее время|||
+zone.meta.Casey	|Кейси||||
+zone.meta.Chamorro	|Чаморро||||
+zone.meta.Chatham	Чатем|Чатем, стандартное время|Чатем, летнее время|||
+zone.meta.Chile	Чили|Чили, стандартное время|Чили, летнее время|||
+zone.meta.China	Китай|Китай, стандартное время|Китай, летнее время|||
+zone.meta.Christmas	|о-в Рождества||||
+zone.meta.Cocos	|Кокосовые о-ва||||
+zone.meta.Colombia	Колумбия|Колумбия, стандартное время|Колумбия, летнее время|||
+zone.meta.Cook	Острова Кука|Острова Кука, стандартное время|Острова Кука, полулетнее время|||
+zone.meta.Cuba	Куба|Куба, стандартное время|Куба, летнее время|||
+zone.meta.Davis	|Дейвис||||
+zone.meta.DumontDUrville	|Дюмон-д’Юрвиль||||
+zone.meta.East_Timor	|Восточный Тимор||||
+zone.meta.Easter	О-в Пасхи|О-в Пасхи, стандартное время|О-в Пасхи, летнее время|||
+zone.meta.Ecuador	|Эквадор||||
+zone.meta.Europe_Central	Центральная Европа|Центральная Европа, стандартное время|Центральная Европа, летнее время|||
+zone.meta.Europe_Eastern	Восточная Европа|Восточная Европа, стандартное время|Восточная Европа, летнее время|||
+zone.meta.Europe_Further_Eastern	|Московское время||||
+zone.meta.Europe_Western	Западная Европа|Западная Европа, стандартное время|Западная Европа, летнее время|||
+zone.meta.Falkland	Фолклендские о-ва|Фолклендские о-ва, стандартное время|Фолклендские о-ва, летнее время|||
+zone.meta.Fiji	Фиджи|Фиджи, стандартное время|Фиджи, летнее время|||
+zone.meta.French_Guiana	|Французская Гвиана||||
+zone.meta.French_Southern	|Французские Южные и Антарктические территории||||
+zone.meta.GMT	|Среднее время по Гринвичу||||
+zone.meta.Galapagos	|Галапагосские о-ва||||
+zone.meta.Gambier	|Гамбье||||
+zone.meta.Georgia	Грузия|Грузия, стандартное время|Грузия, летнее время|||
+zone.meta.Gilbert_Islands	|о-ва Гилберта||||
+zone.meta.Greenland_Eastern	Восточная Гренландия|Восточная Гренландия, стандарное время|Восточная Гренландия, летнее время|||
+zone.meta.Greenland_Western	Западная Гренландия|Западная Гренландия, стандартное время|Западная Гренландия, летнее время|||
+zone.meta.Guam	|Гуам||||
+zone.meta.Gulf	|Персидский залив||||
+zone.meta.Guyana	|Гайана||||
+zone.meta.Hawaii	|Гавайско-алеутское стандартное время||||
+zone.meta.Hawaii_Aleutian	Гавайско-алеутское время|Гавайско-алеутское стандартное время|Гавайско-алеутское летнее время|||
+zone.meta.Hong_Kong	Гонконг|Гонконг, стандартное время|Гонконг, летнее время|||
+zone.meta.Hovd	Ховд|Ховд, стандартное время|Ховд, летнее время|||
+zone.meta.India	|Индия||||
+zone.meta.Indian_Ocean	|Индийский океан||||
+zone.meta.Indochina	|Индокитай||||
+zone.meta.Indonesia_Central	|Центральная Индонезия||||
+zone.meta.Indonesia_Eastern	|Восточная Индонезия||||
+zone.meta.Indonesia_Western	|Западная Индонезия||||
+zone.meta.Iran	Иран|Иран, стандартное время|Иран, летнее время|||
+zone.meta.Irkutsk	Иркутск|Иркутск, стандартное время|Иркутск, летнее время|||
+zone.meta.Israel	Израиль|Израиль, стандартное время|Израиль, летнее время|||
+zone.meta.Japan	Япония|Япония, стандартное время|Япония, летнее время|||
+zone.meta.Kamchatka	Петропавловск-Камчатский|Петропавловск-Камчатский, стандартное время|Петропавловск-Камчатский, летнее время|||
+zone.meta.Kazakhstan	|Казахстан||||
+zone.meta.Kazakhstan_Eastern	|Восточный Казахстан||||
+zone.meta.Kazakhstan_Western	|Западный Казахстан||||
+zone.meta.Korea	Корея|Корея, стандартное время|Корея, летнее время|||
+zone.meta.Kosrae	|Косрае||||
+zone.meta.Krasnoyarsk	Красноярск|Красноярск, стандартное время|Красноярск, летнее время|||
+zone.meta.Kyrgystan	|Киргизия||||
+zone.meta.Lanka	|Шри-Ланка||||
+zone.meta.Line_Islands	|о-ва Лайн||||
+zone.meta.Lord_Howe	Лорд-Хау|Лорд-Хау, стандартное время|Лорд-Хау, летнее время|||
+zone.meta.Macau	Макао|Макао, стандартное время|Макао, летнее время|||
+zone.meta.Magadan	Магадан|Магадан, стандартное время|Магадан, летнее время|||
+zone.meta.Malaysia	|Малайзия||||
+zone.meta.Maldives	|Мальдивы||||
+zone.meta.Marquesas	|Маркизские о-ва||||
+zone.meta.Marshall_Islands	|Маршалловы Острова||||
+zone.meta.Mauritius	Маврикий|Маврикий, стандартное время|Маврикий, летнее время|||
+zone.meta.Mawson	|Моусон||||
+zone.meta.Mexico_Pacific	Тихоокеанское мексиканское время|Тихоокеанское мексиканское стандартное время|Тихоокеанское мексиканское летнее время|||
+zone.meta.Mongolia	Улан-Батор|Улан-Батор, стандартное время|Улан-Батор, летнее время|||
+zone.meta.Moscow	Москва|Москва, стандартное время|Москва, летнее время|||
+zone.meta.Myanmar	|Мьянма||||
+zone.meta.Nauru	|Науру||||
+zone.meta.Nepal	|Непал||||
+zone.meta.New_Caledonia	Новая Каледония|Новая Каледония, стандартное время|Новая Каледония, летнее время|||
+zone.meta.New_Zealand	Новая Зеландия|Новая Зеландия, стандартное время|Новая Зеландия, летнее время|||
+zone.meta.Newfoundland	Ньюфаундленд|Ньюфаундленд, стандартное время|Ньюфаундленд, летнее время|||
+zone.meta.Niue	|Ниуэ||||
+zone.meta.Norfolk	Норфолк|Норфолк, стандартное время|Норфолк, летнее время|||
+zone.meta.Noronha	Фернанду-ди-Норонья|Фернанду-ди-Норонья, стандартное время|Фернанду-ди-Норонья, летнее время|||
+zone.meta.North_Mariana	|Северные Марианские о-ва||||
+zone.meta.Novosibirsk	Новосибирск|Новосибирск, стандартное время|Новосибирск, летнее время|||
+zone.meta.Omsk	Омск|Омск, стандартное время|Омск, летнее время|||
+zone.meta.Pakistan	Пакистан|Пакистан, стандартное время|Пакистан, летнее время|||
+zone.meta.Palau	|Палау||||
+zone.meta.Papua_New_Guinea	|Папуа – Новая Гвинея||||
+zone.meta.Paraguay	Парагвай|Парагвай, стандартное время|Парагвай, летнее время|||
+zone.meta.Peru	Перу|Перу, стандартное время|Перу, летнее время|||
+zone.meta.Philippines	Филиппины|Филиппины, стандартное время|Филиппины, летнее время|||
+zone.meta.Phoenix_Islands	|о-ва Феникс||||
+zone.meta.Pierre_Miquelon	Сен-Пьер и Микелон|Сен-Пьер и Микелон, стандартное время|Сен-Пьер и Микелон, летнее время|||
+zone.meta.Pitcairn	|Питкэрн||||
+zone.meta.Ponape	|Понпеи||||
+zone.meta.Pyongyang	|Пхеньян||||
+zone.meta.Qyzylorda	Кызылорда*|Кызылорда, стандартное время*|Кызылорда, летнее время*|||
+zone.meta.Reunion	|Реюньон||||
+zone.meta.Rothera	|Ротера||||
+zone.meta.Sakhalin	Сахалин|Сахалин, стандартное время|Сахалин, летнее время|||
+zone.meta.Samara	Время в Самаре|Самарское стандартное время|Самарское летнее время|||
+zone.meta.Samoa	Самоа|Самоа, стандартное время|Самоа, летнее время|||
+zone.meta.Seychelles	|Сейшельские Острова||||
+zone.meta.Singapore	|Сингапур||||
+zone.meta.Solomon	|Соломоновы Острова||||
+zone.meta.South_Georgia	|Южная Георгия||||
+zone.meta.Suriname	|Суринам||||
+zone.meta.Syowa	|Сёва||||
+zone.meta.Tahiti	|Таити||||
+zone.meta.Taipei	Тайвань|Тайвань, стандартное время|Тайвань, летнее время|||
+zone.meta.Tajikistan	|Таджикистан||||
+zone.meta.Tokelau	|Токелау||||
+zone.meta.Tonga	Тонга|Тонга, стандартное время|Тонга, летнее время|||
+zone.meta.Truk	|Трук||||
+zone.meta.Turkey	Турецкое время|Турецкое стандартное время|Турецкое летнее время|||
+zone.meta.Turkmenistan	Туркменистан|Туркменистан, стандартное время|Туркменистан, летнее время|||
+zone.meta.Tuvalu	|Тувалу||||
+zone.meta.Uruguay	Уругвай|Уругвай, стандартное время|Уругвай, летнее время|||
+zone.meta.Uzbekistan	Узбекистан|Узбекистан, стандартное время|Узбекистан, летнее время|||
+zone.meta.Vanuatu	Вануату|Вануату, стандартное время|Вануату, летнее время|||
+zone.meta.Venezuela	|Венесуэла||||
+zone.meta.Vladivostok	Владивосток|Владивосток, стандартное время|Владивосток, летнее время|||
+zone.meta.Volgograd	Волгоград|Волгоград, стандартное время|Волгоград, летнее время|||
+zone.meta.Vostok	|Восток||||
+zone.meta.Wake	|Уэйк||||
+zone.meta.Wallis	|Уоллис и Футуна||||
+zone.meta.Yakutsk	Якутск|Якутск, стандартное время|Якутск, летнее время|||
+zone.meta.Yekaterinburg	Екатеринбург|Екатеринбург, стандартное время|Екатеринбург, летнее время|||
+zone.meta.Yukon	|Юкон||||
+zone.name.Africa/Abidjan	Абиджан||||||
+zone.name.Africa/Accra	Аккра||||||
+zone.name.Africa/Addis_Ababa	Аддис-Абеба||||||
+zone.name.Africa/Algiers	Алжир||||||
+zone.name.Africa/Asmara	Асмэра||||||
+zone.name.Africa/Bamako	Бамако||||||
+zone.name.Africa/Bangui	Банги||||||
+zone.name.Africa/Banjul	Банжул||||||
+zone.name.Africa/Bissau	Бисау||||||
+zone.name.Africa/Blantyre	Блантайр||||||
+zone.name.Africa/Brazzaville	Браззавиль||||||
+zone.name.Africa/Bujumbura	Бужумбура||||||
+zone.name.Africa/Cairo	Каир||||||
+zone.name.Africa/Casablanca	Касабланка||||||
+zone.name.Africa/Ceuta	Сеута||||||
+zone.name.Africa/Conakry	Конакри||||||
+zone.name.Africa/Dakar	Дакар||||||
+zone.name.Africa/Dar_es_Salaam	Дар-эс-Салам||||||
+zone.name.Africa/Djibouti	Джибути||||||
+zone.name.Africa/Douala	Дуала||||||
+zone.name.Africa/El_Aaiun	Эль-Аюн||||||
+zone.name.Africa/Freetown	Фритаун||||||
+zone.name.Africa/Gaborone	Габороне||||||
+zone.name.Africa/Harare	Хараре||||||
+zone.name.Africa/Johannesburg	Йоханнесбург||||||
+zone.name.Africa/Juba	Джуба||||||
+zone.name.Africa/Kampala	Кампала||||||
+zone.name.Africa/Khartoum	Хартум||||||
+zone.name.Africa/Kigali	Кигали||||||
+zone.name.Africa/Kinshasa	Киншаса||||||
+zone.name.Africa/Lagos	Лагос||||||
+zone.name.Africa/Libreville	Либревиль||||||
+zone.name.Africa/Lome	Ломе||||||
+zone.name.Africa/Luanda	Луанда||||||
+zone.name.Africa/Lubumbashi	Лубумбаши||||||
+zone.name.Africa/Lusaka	Лусака||||||
+zone.name.Africa/Malabo	Малабо||||||
+zone.name.Africa/Maputo	Мапуту||||||
+zone.name.Africa/Maseru	Масеру||||||
+zone.name.Africa/Mbabane	Мбабане||||||
+zone.name.Africa/Mogadishu	Могадишо||||||
+zone.name.Africa/Monrovia	Монровия||||||
+zone.name.Africa/Nairobi	Найроби||||||
+zone.name.Africa/Ndjamena	Нджамена||||||
+zone.name.Africa/Niamey	Ниамей||||||
+zone.name.Africa/Nouakchott	Нуакшот||||||
+zone.name.Africa/Ouagadougou	Уагадугу||||||
+zone.name.Africa/Porto-Novo	Порто-Ново||||||
+zone.name.Africa/Sao_Tome	Сан-Томе||||||
+zone.name.Africa/Tripoli	Триполи||||||
+zone.name.Africa/Tunis	Тунис||||||
+zone.name.Africa/Windhoek	Виндхук||||||
+zone.name.America/Adak	Адак||||||
+zone.name.America/Anchorage	Анкоридж||||||
+zone.name.America/Anguilla	Ангилья||||||
+zone.name.America/Antigua	Антигуа||||||
+zone.name.America/Araguaina	Арагуаина||||||
+zone.name.America/Argentina/Buenos_Aires	Буэнос-Айрес||||||
+zone.name.America/Argentina/Catamarca	Катамарка||||||
+zone.name.America/Argentina/Cordoba	Кордова||||||
+zone.name.America/Argentina/Jujuy	Жужуй||||||
+zone.name.America/Argentina/La_Rioja	Ла-Риоха||||||
+zone.name.America/Argentina/Mendoza	Мендоса||||||
+zone.name.America/Argentina/Rio_Gallegos	Рио-Гальегос||||||
+zone.name.America/Argentina/Salta	Сальта||||||
+zone.name.America/Argentina/San_Juan	Сан-Хуан||||||
+zone.name.America/Argentina/San_Luis	Сан-Луис||||||
+zone.name.America/Argentina/Tucuman	Тукуман||||||
+zone.name.America/Argentina/Ushuaia	Ушуая||||||
+zone.name.America/Aruba	Аруба||||||
+zone.name.America/Asuncion	Асунсьон||||||
+zone.name.America/Atikokan	Корал-Харбор||||||
+zone.name.America/Bahia	Баия||||||
+zone.name.America/Bahia_Banderas	Баия-де-Бандерас||||||
+zone.name.America/Barbados	Барбадос||||||
+zone.name.America/Belem	Белен||||||
+zone.name.America/Belize	Белиз||||||
+zone.name.America/Blanc-Sablon	Бланк-Саблон||||||
+zone.name.America/Boa_Vista	Боа-Виста||||||
+zone.name.America/Bogota	Богота||||||
+zone.name.America/Boise	Бойсе||||||
+zone.name.America/Cambridge_Bay	Кеймбридж-Бей||||||
+zone.name.America/Campo_Grande	Кампу-Гранди||||||
+zone.name.America/Cancun	Канкун||||||
+zone.name.America/Caracas	Каракас||||||
+zone.name.America/Cayenne	Кайенна||||||
+zone.name.America/Cayman	Острова Кайман||||||
+zone.name.America/Chicago	Чикаго||||||
+zone.name.America/Chihuahua	Чиуауа||||||
+zone.name.America/Ciudad_Juarez	Сьюдад-Хуарес||||||
+zone.name.America/Costa_Rica	Коста-Рика||||||
+zone.name.America/Coyhaique	Койайке||||||
+zone.name.America/Creston	Крестон||||||
+zone.name.America/Cuiaba	Куяба||||||
+zone.name.America/Curacao	Кюрасао||||||
+zone.name.America/Danmarkshavn	Денмарксхавн||||||
+zone.name.America/Dawson	Доусон||||||
+zone.name.America/Dawson_Creek	Доусон-Крик||||||
+zone.name.America/Denver	Денвер||||||
+zone.name.America/Detroit	Детройт||||||
+zone.name.America/Dominica	Доминика||||||
+zone.name.America/Edmonton	Эдмонтон||||||
+zone.name.America/Eirunepe	Эйрунепе||||||
+zone.name.America/El_Salvador	Сальвадор||||||
+zone.name.America/Fort_Nelson	Форт Нельсон||||||
+zone.name.America/Fortaleza	Форталеза||||||
+zone.name.America/Glace_Bay	Глейс-Бей||||||
+zone.name.America/Goose_Bay	Гус-Бей||||||
+zone.name.America/Grand_Turk	Гранд-Терк||||||
+zone.name.America/Grenada	Гренада||||||
+zone.name.America/Guadeloupe	Гваделупа||||||
+zone.name.America/Guatemala	Гватемала||||||
+zone.name.America/Guayaquil	Гуаякиль||||||
+zone.name.America/Guyana	Гайана||||||
+zone.name.America/Halifax	Галифакс||||||
+zone.name.America/Havana	Гавана||||||
+zone.name.America/Hermosillo	Эрмосильо||||||
+zone.name.America/Indiana/Indianapolis	Индианаполис||||||
+zone.name.America/Indiana/Knox	Нокс, Индиана||||||
+zone.name.America/Indiana/Marengo	Маренго, Индиана||||||
+zone.name.America/Indiana/Petersburg	Питерсберг, Индиана||||||
+zone.name.America/Indiana/Tell_City	Телл-Сити||||||
+zone.name.America/Indiana/Vevay	Вевей, Индиана||||||
+zone.name.America/Indiana/Vincennes	Винсеннес||||||
+zone.name.America/Indiana/Winamac	Уинамак||||||
+zone.name.America/Inuvik	Инувик||||||
+zone.name.America/Iqaluit	Икалуит||||||
+zone.name.America/Jamaica	Ямайка||||||
+zone.name.America/Juneau	Джуно||||||
+zone.name.America/Kentucky/Louisville	Луисвилл||||||
+zone.name.America/Kentucky/Monticello	Монтиселло, Кентукки||||||
+zone.name.America/Kralendijk	Кралендейк||||||
+zone.name.America/La_Paz	Ла-Пас||||||
+zone.name.America/Lima	Лима||||||
+zone.name.America/Los_Angeles	Лос-Анджелес||||||
+zone.name.America/Lower_Princes	Лоуэр-Принс-Куотер||||||
+zone.name.America/Maceio	Масейо||||||
+zone.name.America/Managua	Манагуа||||||
+zone.name.America/Manaus	Манаус||||||
+zone.name.America/Marigot	Мариго||||||
+zone.name.America/Martinique	Мартиника||||||
+zone.name.America/Matamoros	Матаморос||||||
+zone.name.America/Mazatlan	Масатлан||||||
+zone.name.America/Menominee	Меномини||||||
+zone.name.America/Merida	Мерида||||||
+zone.name.America/Metlakatla	Метлакатла||||||
+zone.name.America/Mexico_City	Мехико||||||
+zone.name.America/Miquelon	Микелон||||||
+zone.name.America/Moncton	Монктон||||||
+zone.name.America/Monterrey	Монтеррей||||||
+zone.name.America/Montevideo	Монтевидео||||||
+zone.name.America/Montserrat	Монтсеррат||||||
+zone.name.America/Nassau	Нассау||||||
+zone.name.America/New_York	Нью-Йорк||||||
+zone.name.America/Nome	Ном||||||
+zone.name.America/Noronha	Норонья||||||
+zone.name.America/North_Dakota/Beulah	Бойла, Северная Дакота||||||
+zone.name.America/North_Dakota/Center	Центр, Северная Дакота||||||
+zone.name.America/North_Dakota/New_Salem	Нью-Сейлем, Северная Дакота||||||
+zone.name.America/Nuuk	Нуук||||||
+zone.name.America/Ojinaga	Охинага||||||
+zone.name.America/Panama	Панама||||||
+zone.name.America/Paramaribo	Парамарибо||||||
+zone.name.America/Phoenix	Финикс||||||
+zone.name.America/Port-au-Prince	Порт-о-Пренс||||||
+zone.name.America/Port_of_Spain	Порт-оф-Спейн||||||
+zone.name.America/Porto_Velho	Порту-Велью||||||
+zone.name.America/Puerto_Rico	Пуэрто-Рико||||||
+zone.name.America/Punta_Arenas	Пунта-Аренас||||||
+zone.name.America/Rankin_Inlet	Ранкин-Инлет||||||
+zone.name.America/Recife	Ресифи||||||
+zone.name.America/Regina	Реджайна||||||
+zone.name.America/Resolute	Резольют||||||
+zone.name.America/Rio_Branco	Риу-Бранку||||||
+zone.name.America/Santarem	Сантарен||||||
+zone.name.America/Santiago	Сантьяго||||||
+zone.name.America/Santo_Domingo	Санто-Доминго||||||
+zone.name.America/Sao_Paulo	Сан-Паулу||||||
+zone.name.America/Scoresbysund	Скорсбисунн||||||
+zone.name.America/Sitka	Ситка||||||
+zone.name.America/St_Barthelemy	Сен-Бартелеми||||||
+zone.name.America/St_Johns	Сент-Джонс||||||
+zone.name.America/St_Kitts	Сент-Китс||||||
+zone.name.America/St_Lucia	Сент-Люсия||||||
+zone.name.America/St_Thomas	Сент-Томас||||||
+zone.name.America/St_Vincent	Сент-Винсент||||||
+zone.name.America/Swift_Current	Свифт-Керрент||||||
+zone.name.America/Tegucigalpa	Тегусигальпа||||||
+zone.name.America/Thule	Туле||||||
+zone.name.America/Tijuana	Тихуана||||||
+zone.name.America/Toronto	Торонто||||||
+zone.name.America/Tortola	Тортола||||||
+zone.name.America/Vancouver	Ванкувер||||||
+zone.name.America/Whitehorse	Уайтхорс||||||
+zone.name.America/Winnipeg	Виннипег||||||
+zone.name.America/Yakutat	Якутат||||||
+zone.name.Antarctica/Casey	Кейси||||||
+zone.name.Antarctica/Davis	Дейвис||||||
+zone.name.Antarctica/DumontDUrville	Дюмон-д’Юрвиль||||||
+zone.name.Antarctica/Macquarie	Маккуори||||||
+zone.name.Antarctica/Mawson	Моусон||||||
+zone.name.Antarctica/McMurdo	Мак-Мердо||||||
+zone.name.Antarctica/Palmer	Палмер||||||
+zone.name.Antarctica/Rothera	Ротера||||||
+zone.name.Antarctica/Syowa	Сёва||||||
+zone.name.Antarctica/Troll	Тролль||||||
+zone.name.Antarctica/Vostok	Восток||||||
+zone.name.Arctic/Longyearbyen	Лонгйир||||||
+zone.name.Asia/Aden	Аден||||||
+zone.name.Asia/Almaty	Алматы||||||
+zone.name.Asia/Amman	Амман||||||
+zone.name.Asia/Anadyr	Анадырь||||||
+zone.name.Asia/Aqtau	Актау||||||
+zone.name.Asia/Aqtobe	Актобе||||||
+zone.name.Asia/Ashgabat	Ашхабад||||||
+zone.name.Asia/Atyrau	Атырау||||||
+zone.name.Asia/Baghdad	Багдад||||||
+zone.name.Asia/Bahrain	Бахрейн||||||
+zone.name.Asia/Baku	Баку||||||
+zone.name.Asia/Bangkok	Бангкок||||||
+zone.name.Asia/Barnaul	Барнаул||||||
+zone.name.Asia/Beirut	Бейрут||||||
+zone.name.Asia/Bishkek	Бишкек||||||
+zone.name.Asia/Brunei	Бруней||||||
+zone.name.Asia/Chita	Чита||||||
+zone.name.Asia/Colombo	Коломбо||||||
+zone.name.Asia/Damascus	Дамаск||||||
+zone.name.Asia/Dhaka	Дакка||||||
+zone.name.Asia/Dili	Дили||||||
+zone.name.Asia/Dubai	Дубай||||||
+zone.name.Asia/Dushanbe	Душанбе||||||
+zone.name.Asia/Famagusta	Фамагуста||||||
+zone.name.Asia/Gaza	Газа||||||
+zone.name.Asia/Hebron	Хеврон||||||
+zone.name.Asia/Ho_Chi_Minh	Хошимин||||||
+zone.name.Asia/Hong_Kong	Гонконг||||||
+zone.name.Asia/Hovd	Ховд||||||
+zone.name.Asia/Irkutsk	Иркутск||||||
+zone.name.Asia/Jakarta	Джакарта||||||
+zone.name.Asia/Jayapura	Джаяпура||||||
+zone.name.Asia/Jerusalem	Иерусалим||||||
+zone.name.Asia/Kabul	Кабул||||||
+zone.name.Asia/Kamchatka	Петропавловск-Камчатский||||||
+zone.name.Asia/Karachi	Карачи||||||
+zone.name.Asia/Kathmandu	Катманду||||||
+zone.name.Asia/Khandyga	Хандыга||||||
+zone.name.Asia/Kolkata	Калькутта||||||
+zone.name.Asia/Krasnoyarsk	Красноярск||||||
+zone.name.Asia/Kuala_Lumpur	Куала-Лумпур||||||
+zone.name.Asia/Kuching	Кучинг||||||
+zone.name.Asia/Kuwait	Кувейт||||||
+zone.name.Asia/Macau	Макао||||||
+zone.name.Asia/Magadan	Магадан||||||
+zone.name.Asia/Makassar	Макасар||||||
+zone.name.Asia/Manila	Манила||||||
+zone.name.Asia/Muscat	Маскат||||||
+zone.name.Asia/Nicosia	Никосия||||||
+zone.name.Asia/Novokuznetsk	Новокузнецк||||||
+zone.name.Asia/Novosibirsk	Новосибирск||||||
+zone.name.Asia/Omsk	Омск||||||
+zone.name.Asia/Oral	Уральск||||||
+zone.name.Asia/Phnom_Penh	Пномпень||||||
+zone.name.Asia/Pontianak	Понтианак||||||
+zone.name.Asia/Pyongyang	Пхеньян||||||
+zone.name.Asia/Qatar	Катар||||||
+zone.name.Asia/Qostanay	Костанай||||||
+zone.name.Asia/Qyzylorda	Кызылорда||||||
+zone.name.Asia/Riyadh	Эр-Рияд||||||
+zone.name.Asia/Sakhalin	о-в Сахалин||||||
+zone.name.Asia/Samarkand	Самарканд||||||
+zone.name.Asia/Seoul	Сеул||||||
+zone.name.Asia/Shanghai	Шанхай||||||
+zone.name.Asia/Singapore	Сингапур||||||
+zone.name.Asia/Srednekolymsk	Среднеколымск||||||
+zone.name.Asia/Taipei	Тайбэй||||||
+zone.name.Asia/Tashkent	Ташкент||||||
+zone.name.Asia/Tbilisi	Тбилиси||||||
+zone.name.Asia/Tehran	Тегеран||||||
+zone.name.Asia/Thimphu	Тхимпху||||||
+zone.name.Asia/Tokyo	Токио||||||
+zone.name.Asia/Tomsk	Томск||||||
+zone.name.Asia/Ulaanbaatar	Улан-Батор||||||
+zone.name.Asia/Urumqi	Урумчи||||||
+zone.name.Asia/Ust-Nera	Усть-Нера||||||
+zone.name.Asia/Vientiane	Вьентьян||||||
+zone.name.Asia/Vladivostok	Владивосток||||||
+zone.name.Asia/Yakutsk	Якутск||||||
+zone.name.Asia/Yangon	Янгон||||||
+zone.name.Asia/Yekaterinburg	Екатеринбург||||||
+zone.name.Asia/Yerevan	Ереван||||||
+zone.name.Atlantic/Azores	Азорские о-ва||||||
+zone.name.Atlantic/Bermuda	Бермудские о-ва||||||
+zone.name.Atlantic/Canary	Канарские о-ва||||||
+zone.name.Atlantic/Cape_Verde	Кабо-Верде||||||
+zone.name.Atlantic/Faroe	Фарерские о-ва||||||
+zone.name.Atlantic/Madeira	Мадейра||||||
+zone.name.Atlantic/Reykjavik	Рейкьявик||||||
+zone.name.Atlantic/South_Georgia	Южная Георгия||||||
+zone.name.Atlantic/St_Helena	о-в Святой Елены||||||
+zone.name.Atlantic/Stanley	Стэнли||||||
+zone.name.Australia/Adelaide	Аделаида||||||
+zone.name.Australia/Brisbane	Брисбен||||||
+zone.name.Australia/Broken_Hill	Брокен-Хилл||||||
+zone.name.Australia/Darwin	Дарвин||||||
+zone.name.Australia/Eucla	Юкла||||||
+zone.name.Australia/Hobart	Хобарт||||||
+zone.name.Australia/Lindeman	Линдеман||||||
+zone.name.Australia/Lord_Howe	Лорд-Хау||||||
+zone.name.Australia/Melbourne	Мельбурн||||||
+zone.name.Australia/Perth	Перт||||||
+zone.name.Australia/Sydney	Сидней||||||
+zone.name.Europe/Amsterdam	Амстердам||||||
+zone.name.Europe/Andorra	Андорра||||||
+zone.name.Europe/Astrakhan	Астрахань||||||
+zone.name.Europe/Athens	Афины||||||
+zone.name.Europe/Belgrade	Белград||||||
+zone.name.Europe/Berlin	Берлин||||||
+zone.name.Europe/Bratislava	Братислава||||||
+zone.name.Europe/Brussels	Брюссель||||||
+zone.name.Europe/Bucharest	Бухарест||||||
+zone.name.Europe/Budapest	Будапешт||||||
+zone.name.Europe/Busingen	Бюзинген-на-Верхнем-Рейне||||||
+zone.name.Europe/Chisinau	Кишинев||||||
+zone.name.Europe/Copenhagen	Копенгаген||||||
+zone.name.Europe/Dublin	Дублин|||Ирландия, стандартное время|||
+zone.name.Europe/Gibraltar	Гибралтар||||||
+zone.name.Europe/Guernsey	Гернси||||||
+zone.name.Europe/Helsinki	Хельсинки||||||
+zone.name.Europe/Isle_of_Man	о-в Мэн||||||
+zone.name.Europe/Istanbul	Стамбул||||||
+zone.name.Europe/Jersey	Джерси||||||
+zone.name.Europe/Kaliningrad	Калининград||||||
+zone.name.Europe/Kirov	Киров||||||
+zone.name.Europe/Kyiv	Киев||||||
+zone.name.Europe/Lisbon	Лиссабон||||||
+zone.name.Europe/Ljubljana	Любляна||||||
+zone.name.Europe/London	Лондон|||Великобритания, летнее время|||
+zone.name.Europe/Luxembourg	Люксембург||||||
+zone.name.Europe/Madrid	Мадрид||||||
+zone.name.Europe/Malta	Мальта||||||
+zone.name.Europe/Mariehamn	Мариехамн||||||
+zone.name.Europe/Minsk	Минск||||||
+zone.name.Europe/Monaco	Монако||||||
+zone.name.Europe/Moscow	Москва||||||
+zone.name.Europe/Oslo	Осло||||||
+zone.name.Europe/Paris	Париж||||||
+zone.name.Europe/Podgorica	Подгорица||||||
+zone.name.Europe/Prague	Прага||||||
+zone.name.Europe/Riga	Рига||||||
+zone.name.Europe/Rome	Рим||||||
+zone.name.Europe/Samara	Самара||||||
+zone.name.Europe/San_Marino	Сан-Марино||||||
+zone.name.Europe/Sarajevo	Сараево||||||
+zone.name.Europe/Saratov	Саратов||||||
+zone.name.Europe/Simferopol	Симферополь||||||
+zone.name.Europe/Skopje	Скопье||||||
+zone.name.Europe/Sofia	София||||||
+zone.name.Europe/Stockholm	Стокгольм||||||
+zone.name.Europe/Tallinn	Таллин||||||
+zone.name.Europe/Tirane	Тирана||||||
+zone.name.Europe/Ulyanovsk	Ульяновск||||||
+zone.name.Europe/Vaduz	Вадуц||||||
+zone.name.Europe/Vatican	Ватикан||||||
+zone.name.Europe/Vienna	Вена||||||
+zone.name.Europe/Vilnius	Вильнюс||||||
+zone.name.Europe/Volgograd	Волгоград||||||
+zone.name.Europe/Warsaw	Варшава||||||
+zone.name.Europe/Zagreb	Загреб||||||
+zone.name.Europe/Zurich	Цюрих||||||
+zone.name.Indian/Antananarivo	Антананариву||||||
+zone.name.Indian/Chagos	Чагос||||||
+zone.name.Indian/Christmas	о-в Рождества||||||
+zone.name.Indian/Cocos	Кокосовые о-ва||||||
+zone.name.Indian/Comoro	Коморы||||||
+zone.name.Indian/Kerguelen	Кергелен||||||
+zone.name.Indian/Mahe	Маэ||||||
+zone.name.Indian/Maldives	Мальдивы||||||
+zone.name.Indian/Mauritius	Маврикий||||||
+zone.name.Indian/Mayotte	Майотта||||||
+zone.name.Indian/Reunion	Реюньон||||||
+zone.name.Pacific/Apia	Апиа||||||
+zone.name.Pacific/Auckland	Окленд||||||
+zone.name.Pacific/Bougainville	Бугенвиль||||||
+zone.name.Pacific/Chatham	Чатем||||||
+zone.name.Pacific/Chuuk	Трук||||||
+zone.name.Pacific/Easter	о-в Пасхи||||||
+zone.name.Pacific/Efate	Эфате||||||
+zone.name.Pacific/Fakaofo	Факаофо||||||
+zone.name.Pacific/Fiji	Фиджи||||||
+zone.name.Pacific/Funafuti	Фунафути||||||
+zone.name.Pacific/Galapagos	Галапагосские о-ва||||||
+zone.name.Pacific/Gambier	о-ва Гамбье||||||
+zone.name.Pacific/Guadalcanal	Гуадалканал||||||
+zone.name.Pacific/Guam	Гуам||||||
+zone.name.Pacific/Honolulu	Гонолулу||||||
+zone.name.Pacific/Kanton	о-в Кантон||||||
+zone.name.Pacific/Kiritimati	Киритимати||||||
+zone.name.Pacific/Kosrae	Косрае||||||
+zone.name.Pacific/Kwajalein	Кваджалейн||||||
+zone.name.Pacific/Majuro	Маджуро||||||
+zone.name.Pacific/Marquesas	Маркизские о-ва||||||
+zone.name.Pacific/Midway	о-ва Мидуэй||||||
+zone.name.Pacific/Nauru	Науру||||||
+zone.name.Pacific/Niue	Ниуэ||||||
+zone.name.Pacific/Norfolk	Норфолк||||||
+zone.name.Pacific/Noumea	Нумеа||||||
+zone.name.Pacific/Pago_Pago	Паго-Паго||||||
+zone.name.Pacific/Palau	Палау||||||
+zone.name.Pacific/Pitcairn	Питкэрн||||||
+zone.name.Pacific/Pohnpei	Понпеи||||||
+zone.name.Pacific/Port_Moresby	Порт-Морсби||||||
+zone.name.Pacific/Rarotonga	Раротонга||||||
+zone.name.Pacific/Saipan	Сайпан||||||
+zone.name.Pacific/Tahiti	Таити||||||
+zone.name.Pacific/Tarawa	Тарава||||||
+zone.name.Pacific/Tongatapu	Тонгатапу||||||
+zone.name.Pacific/Wake	Уэйк||||||
+zone.name.Pacific/Wallis	Уоллис||||||
+zone.name.UTC	||Всемирное координированное время|||UTC|
+=ru-BY
+currency.BYN	белорусский рубль|Br||белорусского рубля|one=белорусский рубль|few=белорусских рубля|many=белорусских рублей
+=ru-KG
+currency.KGS	киргизский сом|сом|⃀|киргизского сома|one=киргизский сом|few=киргизских сома|many=киргизских сомов
+=ru-KZ
+currency.KZT	казахский тенге|₸||казахского тенге|one=казахский тенге|few=казахских тенге|many=казахских тенге
+=ru-MD
+currency.MDL	молдавский лей|L||молдавского лея|one=молдавский лей|few=молдавских лея|many=молдавских леев
+=ru-UA
+date.gregorian.format.yMEd	ccc, d.MM.y
+date.gregorian.range.yMMM	M=LLL – LLL y 'г'.|y=LLL y – LLL y
+date.gregorian.range.yMMMEd	d=ccc, d – ccc, d MMM y 'г'.|M=ccc, d MMM – ccc, d MMM y 'г'.|y=ccc, d MMM y – ccc, d MMM y
+date.gregorian.range.yMMMM	M=LLLL – LLLL y 'г'.|y=LLLL y – LLLL y
+date.gregorian.range.yMMMd	d=d–d MMM y 'г'.|M=d MMM – d MMM y 'г'.|y=d MMM y – d MMM y
+grouping	2
+name.region.AC	О-в Вознесения
+name.region.AE	Объединенные Арабские Эмираты
+name.region.BV	О-в Буве
+name.region.CK	О-ва Кука
+name.region.CP	О-в Клиппертон
+name.region.CX	О-в Рождества
+name.region.HM	О-ва Херд и Макдональд
+name.region.NF	О-в Норфолк
+name.region.TL	Тимор-Лесте
+name.region.UM	Малые Тихоокеанские Отдаленные Острова США

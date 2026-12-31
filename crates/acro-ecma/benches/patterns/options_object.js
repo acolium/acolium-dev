@@ -1,0 +1,1 @@
+(()=>{ const f=o=>{ const w=o.width??1, h=o.height??2, c=o.color||'r', d=o.depth; return w+h+(d===undefined?1:d)+c.length; }; const os=[{},{width:3},{height:1,color:'b'},{depth:2}]; let n=0; for(let i=0;i<200000;i++) n+=f(os[i&3]); return n; })()

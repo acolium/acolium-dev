@@ -1,0 +1,2627 @@
+=ar
+compact.currency.latn.03	‏0 ألف ¤|few=‏0 آلاف ¤
+compact.currency.latn.04	‏00 ألف ¤
+compact.currency.latn.05	‏000 ألف ¤
+compact.currency.latn.06	‏0 مليون ¤
+compact.currency.latn.07	‏00 مليون ¤
+compact.currency.latn.08	‏000 مليون ¤
+compact.currency.latn.09	‏0 مليار ¤
+compact.currency.latn.10	‏00 مليار ¤
+compact.currency.latn.11	‏000 مليار ¤
+compact.currency.latn.12	‏0 ترليون ¤
+compact.currency.latn.13	‏00 ترليون ¤
+compact.currency.latn.14	‏000 ترليون ¤
+compact.long.arab.03	0 ألف|few=0 آلاف
+compact.long.arab.04	00 ألف
+compact.long.arab.05	000 ألف
+compact.long.arab.06	0 مليون|few=0 ملايين
+compact.long.arab.07	00 مليون|few=00 ملايين
+compact.long.arab.08	000 مليون
+compact.long.arab.09	0 مليار
+compact.long.arab.10	00 مليار
+compact.long.arab.11	000 مليار
+compact.long.arab.12	0 ترليون
+compact.long.arab.13	00 ترليون
+compact.long.arab.14	000 ترليون
+compact.long.latn.03	0 ألف|few=0 آلاف
+compact.long.latn.04	00 ألف
+compact.long.latn.05	000 ألف
+compact.long.latn.06	0 مليون|few=0 ملايين
+compact.long.latn.07	00 مليون|few=00 ملايين
+compact.long.latn.08	000 مليون
+compact.long.latn.09	0 مليار
+compact.long.latn.10	00 مليار
+compact.long.latn.11	000 مليار
+compact.long.latn.12	0 ترليون
+compact.long.latn.13	00 ترليون
+compact.long.latn.14	000 ترليون
+compact.short.arab.03	0 ألف|few=0 آلاف
+compact.short.arab.04	00 ألف
+compact.short.arab.05	000 ألف
+compact.short.arab.06	0 مليون
+compact.short.arab.07	00 مليون
+compact.short.arab.08	000 مليون
+compact.short.arab.09	0 مليار
+compact.short.arab.10	00 مليار
+compact.short.arab.11	000 مليار
+compact.short.arab.12	0 ترليون
+compact.short.arab.13	00 ترليون
+compact.short.arab.14	000 ترليون
+compact.short.latn.03	0 ألف|few=0 آلاف
+compact.short.latn.04	00 ألف
+compact.short.latn.05	000 ألف
+compact.short.latn.06	0 مليون
+compact.short.latn.07	00 مليون
+compact.short.latn.08	000 مليون
+compact.short.latn.09	0 مليار
+compact.short.latn.10	00 مليار
+compact.short.latn.11	000 مليار
+compact.short.latn.12	0 ترليون
+compact.short.latn.13	00 ترليون
+compact.short.latn.14	000 ترليون
+currency-name.arab	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	درهم إماراتي|د.إ.‏|
+currency.AFN	أفغاني||؋|أفغاني أفغانستاني
+currency.ALL	ليك ألباني||
+currency.AMD	درام أرميني||֏
+currency.AOA	كوانزا أنغولي||Kz
+currency.ARS	بيزو أرجنتيني||AR$
+currency.AUD	دولار أسترالي|AU$|
+currency.AWG	فلورن أروبي||
+currency.AZN	مانات أذربيجان||₼|مانت أذربيجاني
+currency.BAM	مارك البوسنة والهرسك قابل للتحويل||KM
+currency.BBD	دولار بربادوسي||BB$
+currency.BDT	تاكا بنغلاديشي||৳
+currency.BHD	دينار بحريني|د.ب.‏|
+currency.BIF	فرنك بروندي||
+currency.BMD	دولار برمودي||BM$
+currency.BND	دولار بروناي||BN$
+currency.BOB	بوليفيانو بوليفي||Bs
+currency.BRL	ريال برازيلي|R$|
+currency.BSD	دولار باهامي||BS$
+currency.BTN	نولتوم بوتاني||
+currency.BWP	بولا بتسواني||P
+currency.BYN	روبل بيلاروسي||р.
+currency.BZD	دولار بليزي||BZ$|دولار بليزي|two=دولاران بليزيان
+currency.CAD	دولار كندي|CA$|
+currency.CDF	فرنك كونغولي||
+currency.CHF	فرنك سويسري||
+currency.CLP	بيزو تشيلي||CL$
+currency.CNY	يوان صيني|CN¥|
+currency.COP	بيزو كولومبي||CO$
+currency.CRC	كولن كوستاريكي||₡
+currency.CUP	بيزو كوبي||CU$
+currency.CVE	اسكودو الرأس الأخضر||
+currency.CZK	كرونة تشيكية||Kč
+currency.DJF	فرنك جيبوتي||
+currency.DKK	كرونة دنماركية||kr
+currency.DOP	بيزو الدومنيكان||DO$
+currency.DZD	دينار جزائري|د.ج.‏||دينار جزائري|two=ديناران جزائريان|few=دينارات جزائرية|many=دينارًا جزائريًا
+currency.EGP	جنيه مصري|ج.م.‏|E£|جنيه مصري|two=جنيهان مصريان|few=جنيهات مصرية|many=جنيهًا مصريًا
+currency.ERN	ناكفا أريتري||
+currency.ETB	بير أثيوبي||
+currency.EUR	يورو|€|
+currency.FJD	دولار فيجي||FJ$
+currency.FKP	جنيه جزر فوكلاند||£
+currency.GBP	جنيه إسترليني|UK£|
+currency.GEL	لارى جورجي||₾|لاري جورجي
+currency.GHS	سيدي غانا||GH₵
+currency.GIP	جنيه جبل طارق||£
+currency.GMD	دلاسي غامبي||
+currency.GNF	فرنك غينيا||FG
+currency.GTQ	كوتزال غواتيمالا||Q
+currency.GYD	دولار غيانا||GY$
+currency.HKD	دولار هونغ كونغ|HK$|
+currency.HNL	ليمبيرا هنداروس||L|ليمبيرا هندوراس
+currency.HTG	جوردى هايتي||
+currency.HUF	فورينت هنغاري||Ft
+currency.IDR	روبية إندونيسية||Rp
+currency.ILS	شيكل إسرائيلي جديد|₪|
+currency.INR	روبية هندي|₹|
+currency.IQD	دينار عراقي|د.ع.‏|
+currency.IRR	ريال إيراني|ر.إ.|
+currency.ISK	كرونة أيسلندية||kr
+currency.JMD	دولار جامايكي||JM$
+currency.JOD	دينار أردني|د.أ.‏|
+currency.JPY	ين ياباني|JP¥|
+currency.KES	شلن كينيي||
+currency.KGS	سوم قيرغستاني||⃀
+currency.KHR	رييال كمبودي||៛
+currency.KMF	فرنك جزر القمر||CF
+currency.KPW	وون كوريا الشمالية||₩
+currency.KRW	وون كوريا الجنوبية|₩|
+currency.KWD	دينار كويتي|د.ك.‏|
+currency.KYD	دولار جزر كيمن||KY$
+currency.KZT	تينغ كازاخستاني||₸
+currency.LAK	كيب لاوسي||₭
+currency.LBP	جنيه لبناني|ل.ل.‏|L£
+currency.LKR	روبية سريلانكية||Rs
+currency.LRD	دولار ليبيري||$LR|دولار ليبيري|two=دولاران ليبيريان|few=دولارات ليبيرية|many=دولارًا ليبيريًا
+currency.LSL	لوتي ليسوتو||
+currency.LYD	دينار ليبي|د.ل.‏||دينار ليبي|two=ديناران ليبيان|few=دينارات ليبية|many=دينارًا ليبيًا
+currency.MAD	درهم مغربي|د.م.‏||درهم مغربي|two=درهمان مغربيان|few=دراهم مغربية|many=درهمًا مغربيًا
+currency.MDL	ليو مولدوفي||
+currency.MGA	أرياري مدغشقر||Ar
+currency.MKD	دينار مقدوني|||دينار مقدوني|two=ديناران مقدونيان|few=دينارات مقدونية|many=دينارًا مقدونيًا
+currency.MMK	كيات ميانمار||K
+currency.MNT	توغروغ منغولي||₮
+currency.MOP	باتاكا ماكاوي||
+currency.MRU	أوقية موريتانية|أ.م.|
+currency.MUR	روبية موريشيوسية||Rs
+currency.MVR	روفيه جزر المالديف||
+currency.MWK	كواشا مالاوي||
+currency.MXN	بيزو مكسيكي|MX$|
+currency.MYR	رينغيت ماليزي||RM
+currency.MZN	متكال موزمبيقي||
+currency.NAD	دولار ناميبي||$
+currency.NGN	نايرا نيجيري||₦
+currency.NIO	قرطبة نيكاراغوا||C$
+currency.NOK	كرونة نرويجية||kr
+currency.NPR	روبية نيبالي||Rs
+currency.NZD	دولار نيوزيلندي|NZ$|
+currency.OMR	ريال عماني|ر.ع.‏|
+currency.PAB	بالبوا بنمي||
+currency.PEN	سول بيروفي||
+currency.PGK	كينا بابوا غينيا الجديدة||
+currency.PHP	بيزو فلبيني||₱
+currency.PKR	روبية باكستاني||Rs
+currency.PLN	زلوتي بولندي||zł
+currency.PYG	غواراني باراغواي||₲
+currency.QAR	ريال قطري|ر.ق.‏|
+currency.RON	ليو روماني||lei
+currency.RSD	دينار صربي|||دينار صربي|two=ديناران صربيان|few=دينارات صربية|many=دينارًا صربيًا
+currency.RUB	روبل روسي||₽
+currency.RWF	فرنك رواندي||RF
+currency.SAR	ريال سعودي|ر.س.‏|
+currency.SBD	دولار جزر سليمان||SB$
+currency.SCR	روبية سيشيلية||
+currency.SDG	جنيه سوداني|ج.س.||جنيه سوداني|few=جنيهات سودانية|many=جنيهًا سودانيًا
+currency.SEK	كرونة سويدية||kr
+currency.SGD	دولار سنغافوري||$
+currency.SHP	جنيه سانت هيلين||£
+currency.SLE	ليون سيراليوني||
+currency.SOS	شلن صومالي||
+currency.SRD	دولار سورينامي||SR$
+currency.SSP	جنيه جنوب السودان||£|جنيه جنوب السودان|two=جنيهان جنوب السودان|few=جنيهات جنوب السودان|many=جنيهًا جنوب السودان
+currency.STN	دوبرا ساو تومي وبرينسيبي||Db
+currency.SYP	ليرة سورية|ل.س.‏|£
+currency.SZL	ليلانجيني سوازيلندي||
+currency.THB	باخت تايلاندي|฿|
+currency.TJS	سوموني طاجيكستاني||
+currency.TMT	مانات تركمانستان||
+currency.TND	دينار تونسي|د.ت.‏||دينار تونسي|two=ديناران تونسيان|few=دينارات تونسية|many=دينارًا تونسيًا
+currency.TOP	بانغا تونغا||T$
+currency.TRY	ليرة تركية||₺
+currency.TTD	دولار ترينداد وتوباغو||TT$
+currency.TWD	دولار تايواني|NT$|
+currency.TZS	شلن تنزاني||
+currency.UAH	هريفنيا أوكراني||₴
+currency.UGX	شلن أوغندي||
+currency.USD	دولار أمريكي|US$|
+currency.UYU	بيزو اوروغواي||UY$
+currency.UZS	سوم أوزبكستاني||
+currency.VES	بوليفار فنزويلي||
+currency.VND	دونج فيتنامي|₫|
+currency.VUV	فاتو فانواتو||
+currency.WST	تالا ساموا||
+currency.XAF	فرنك وسط أفريقي|FCFA|
+currency.XCD	دولار شرق الكاريبي|EC$|$
+currency.XCG	غيلدر كاريبي|Cg.|
+currency.XOF	فرنك غرب أفريقي|F CFA|
+currency.XPF	فرنك سي إف بي|CFPF|
+currency.XXX	عملة غير معروفة|¤||(عملة غير معروفة)
+currency.YER	ريال يمني|ر.ي.‏|
+currency.ZAR	راند جنوب أفريقيا||R
+currency.ZMW	كواشا زامبي||ZK
+currency.ZWG	ذهب زيمبابوي||
+date.buddhist.era.a	BE
+date.buddhist.era.w	التقويم البوذي
+date.buddhist.month.fa	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.buddhist.month.fn	ي|ف|م|أ|و|ن|ل|غ|س|ك|ب|د
+date.buddhist.month.fw	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.buddhist.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.buddhist.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.chinese.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	توت|بابه|هاتور|كيهك|طوبة|أمشير|برمهات|برمودة|بشنس|بؤونة|أبيب|مسرى|نسيئ
+date.coptic.month.fn	١|٢|٣|٤|٥|٦|٧|٨|٩|١٠|١١|١٢|١٣
+date.coptic.month.fw	توت|بابه|هاتور|كيهك|طوبة|أمشير|برمهات|برمودة|بشنس|بؤونة|أبيب|مسرى|نسيئ
+date.coptic.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.coptic.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.dangi.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	مسكريم|تكمت|هدار|تهساس|تر|يكتت|مجابيت|ميازيا|جنبت|سين|هامل|نهاس|باجمن
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	مسكريم|تكمت|هدار|تهساس|تر|يكتت|مجابيت|ميازيا|جنبت|سين|هامل|نهاس|باجمن
+date.ethiopic.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.ethiopic.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	G y-MM
+date.generic.format.GyMEd	E، M/d/y G
+date.generic.format.GyMd	d‏/M‏/y G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMMEd	-
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M‏/y G
+date.generic.format.yyyyMEd	E، d‏/M‏/y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E، d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	d‏/M‏/y G
+date.generic.join	{1}، {0}|{1}، {0}|{1}، {0}|{1}, {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.generic.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.generic.range.Gy	G=y G – y G|y=y–y G
+date.generic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGG|G=E, dd-MM-y GGGG – E, dd-MM-y GGGG|M=E, dd-MM-y – E, dd-MM-y GGGG|y=E, dd-MM-y – E,dd-MM-y GGGG
+date.generic.range.GyMd	d=dd-MM-y – dd-MM-y GGGG|G=dd-MM-y GGGG – dd-MM-y GGGG|M=dd-MM-y – dd-MM-y GGGG|y=dd-MM-y – dd-MM-y GGGG
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M‏/y – M‏/y G|y=M‏/y – M‏/y G
+date.generic.range.yMEd	d=E، dd‏/MM‏/y – E، dd‏/MM‏/y G|M=E، d‏/M‏/y – E، d‏/M‏/y G|y=E، d‏/M‏/y – E، d‏/M‏/y G
+date.generic.range.yMMM	M=MMM – MMM y G|y=MMM، y – MMM y G
+date.generic.range.yMMMEd	d=E، d – E، d MMM y G|M=E، d MMM – E، d MMM y G|y=E، d MMM y – E، d MMM y G
+date.generic.range.yMMMM	M=MMMM – MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=d‏/M‏/y – d‏/M‏/y G|M=d‏/M‏/y – d‏/M‏/y G|y=d‏/M‏/y – d‏/M‏/y G
+date.generic.styles	EEEE، d MMMM y G|d MMMM y G|dd‏/MM‏/y G|d‏/M‏/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت
+date.gregorian.day.fn	ح|ن|ث|ر|خ|ج|س
+date.gregorian.day.fw	الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت
+date.gregorian.era.a	ق.م|م
+date.gregorian.era.w	قبل الميلاد|ميلادي
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E، d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MM، y G
+date.gregorian.format.GyMEd	E d/M/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E، d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	dd-MM-y GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E، d‏/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E، d MMM
+date.gregorian.format.MMMMEd	E، d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd‏/MM
+date.gregorian.format.Md	d‏/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M‏/y
+date.gregorian.format.yMEd	E، d‏/M‏/y
+date.gregorian.format.yMM	MM‏/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E، d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	d‏/M‏/y
+date.gregorian.join	{1}، {0}|{1}، {0}|{1}، {0}|{1}، {0}
+date.gregorian.join-at	{1} في {0}|{1} في {0}|{1}، {0}|{1}، {0}
+date.gregorian.month.fa	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.month.fn	ي|ف|م|أ|و|ن|ل|غ|س|ك|ب|د
+date.gregorian.month.fw	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.period.fa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=في المساء|night2=ليلاً
+date.gregorian.period.fn	am=ص|pm=م|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.gregorian.period.fw	am=ص|pm=م|morning1=في الصباح|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=في المساء|night2=ليلاً
+date.gregorian.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.gregorian.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=MM-y GGGG – MM-y GGGG|M=MM-y – MM-y GGGG|y=MM-y – MM-y GGGG
+date.gregorian.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGG|G=E, dd-MM-y GGGG – E, dd-MM-y GGGG|M=E, dd-MM-y – E, dd-MM-y GGGG|y=E, dd-MM-y – E, dd-MM-y GGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d-MM-y – d-MM-y GGGG|G=dd-MM-y GGGG – dd-MM-y GGGG|M=dd-MM-y – dd-MM-y GGGG|y=dd-MM-y – dd-MM-y GGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E، d‏/M – E، d‏/M|M=E، d‏/M – E، d‏/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E، d – E، d MMM|M=E، d MMM – E، d MMM
+date.gregorian.range.MMMM	M=LLLL–LLLL
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d‏/M – d‏/M|M=d‏/M – d‏/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M‏/y – M‏/y|y=M‏/y – M‏/y
+date.gregorian.range.yMEd	d=E، dd‏/MM‏/y – E، dd‏/MM‏/y|M=E، d‏/M‏/y – E، d‏/M‏/y|y=E، d‏/M‏/y – E، d‏/M‏/y
+date.gregorian.range.yMMM	M=MMM – MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E، d – E، d MMM، y|M=E، d MMM – E، d MMM، y|y=E، d MMM y – E، d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d‏/M‏/y – d‏/M‏/y|M=d‏/M‏/y – d‏/M‏/y|y=d‏/M‏/y – d‏/M‏/y
+date.gregorian.styles	EEEE، d MMMM y|d MMMM y|dd‏/MM‏/y|d‏/M‏/y
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	ص
+date.hebrew.month.fa	تشري|مرحشوان|كيسلو|طيفت|شباط|آذار الأول|آذار|آذار الثاني|نيسان|أيار|سيفان|تموز|آب|أيلول
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	تشري|مرحشوان|كيسلو|طيفت|شباط|آذار الأول|آذار|آذار الثاني|نيسان|أيار|سيفان|تموز|آب|أيلول
+date.hebrew.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.hebrew.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.indian.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.islamic.era.a	هـ|BH
+date.islamic.format.GyM	y-MM G
+date.islamic.format.GyMEd	E، y/M/d G
+date.islamic.month.fa	محرم|صفر|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة
+date.islamic.month.fn	١|٢|٣|٤|٥|٦|٧|٨|٩|١٠|١١|١٢
+date.islamic.month.fw	محرم|صفر|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة
+date.islamic.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.islamic.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.islamic.styles	EEEE، d MMMM y G|d MMMM y G|d MMM y G|d‏/M‏/y GGGGG
+date.japanese.era.a	ميجي|تيشو|شووا|هيسي|ريوا
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.month.fn	ي|ف|م|أ|و|ن|ل|غ|س|ك|ب|د
+date.japanese.month.fw	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.japanese.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.persian.era.a	ه‍.ش
+date.persian.month.fa	فرفردن|أذربيهشت|خرداد|تار|مرداد|شهرفار|مهر|آيان|آذر|دي|بهمن|اسفندار
+date.persian.month.fw	فرفردن|أذربيهشت|خرداد|تار|مرداد|شهرفار|مهر|آيان|آذر|دي|بهمن|اسفندار
+date.persian.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.persian.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.roc.era.a	BROC|جمهورية الصي
+date.roc.month.fa	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.month.fn	ي|ف|م|أ|و|ن|ل|غ|س|ك|ب|د
+date.roc.month.fw	يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.period.sa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+date.roc.period.sw	am=صباحًا|pm=مساءً|morning1=فجرًا|morning2=صباحًا|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=منتصف الليل|night2=ليلاً
+grouping	1
+list.conjunction.long	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.conjunction.narrow	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.conjunction.short	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.disjunction.long	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.disjunction.narrow	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.disjunction.short	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.unit.long	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
+list.unit.narrow	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.unit.short	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
+name.calendar.buddhist	التقويم البوذي
+name.calendar.chinese	التقويم الصيني
+name.calendar.coptic	التقويم القبطي
+name.calendar.dangi	تقويم دانجي
+name.calendar.ethioaa	تقويم أميتي أليم الإثيوبي
+name.calendar.ethiopic	التقويم الإثيوبي
+name.calendar.gregory	التقويم الميلادي
+name.calendar.hebrew	التقويم العبري
+name.calendar.indian	التقويم القومي الهندي
+name.calendar.islamic	التقويم الهجري
+name.calendar.islamic-civil	التقويم الهجري المدني
+name.calendar.islamic-rgsa	التقويم الهجري (السعودية - الرؤية)
+name.calendar.islamic-tbla	التقويم الهجري (الحسابات الفلكية)
+name.calendar.islamic-umalqura	التقويم الهجري (أم القرى)
+name.calendar.iso8601	تقويم ISO-8601
+name.calendar.japanese	التقويم الياباني
+name.calendar.persian	التقويم الفارسي
+name.calendar.roc	تقويم مينجو
+name.language.aa	الأفارية
+name.language.ab	الأبخازية
+name.language.ace	الأتشينيزية
+name.language.ach	الأكولية
+name.language.ada	الأدانجمية
+name.language.ady	الأديغة
+name.language.ae	الأفستية
+name.language.af	الأفريقانية
+name.language.afh	الأفريهيلية
+name.language.agq	الأغم
+name.language.ain	الآينوية
+name.language.ak	الأكانية
+name.language.akk	الأكادية
+name.language.ale	الأليوتية
+name.language.am	الأمهرية
+name.language.an	الأراغونية
+name.language.ang	الإنجليزية القديمة
+name.language.ann	أوبلو
+name.language.anp	الأنجيكا
+name.language.ar	العربية
+name.language.ar-001	العربية الفصحى الحديثة
+name.language.arc	الآرامية
+name.language.arn	المابودونغونية
+name.language.arp	الأراباهو
+name.language.ars	اللهجة النجدية
+name.language.arw	الأراواكية
+name.language.as	الأسامية
+name.language.asa	الآسو
+name.language.ast	الأسترية
+name.language.atj	الأتيكاميكو
+name.language.av	الأوارية
+name.language.awa	الأوادية
+name.language.ay	الأيمارا
+name.language.az	الأذربيجانية
+name.language.ba	الباشكيرية
+name.language.bal	البلوشية
+name.language.ban	البالينية
+name.language.bas	الباسا
+name.language.bax	بامن
+name.language.bbj	لغة الغومالا
+name.language.be	البيلاروسية
+name.language.bej	البيجا
+name.language.bem	البيمبا
+name.language.bez	بينا
+name.language.bfd	لغة البافوت
+name.language.bg	البلغارية
+name.language.bgc	الهارينفية
+name.language.bgn	البلوشية الغربية
+name.language.bho	البهوجبورية
+name.language.bi	البيسلامية
+name.language.bik	البيكولية
+name.language.bin	البينية
+name.language.bkm	لغة الكوم
+name.language.bla	السيكسيكية
+name.language.blo	الآنية
+name.language.bm	البامبارا
+name.language.bn	البنغالية
+name.language.bo	التبتية
+name.language.br	البريتونية
+name.language.bra	البراجية
+name.language.brx	البودو
+name.language.bs	البوسنية
+name.language.bss	أكوس
+name.language.bua	البرياتية
+name.language.bug	البجينيزية
+name.language.bum	لغة البولو
+name.language.byn	البلينية
+name.language.byv	لغة الميدومبا
+name.language.ca	الكتالانية
+name.language.cad	الكادو
+name.language.car	الكاريبية
+name.language.cay	الكايوجية
+name.language.cch	الأتسام
+name.language.ccp	تشاكما
+name.language.ce	الشيشانية
+name.language.ceb	السيبيوانية
+name.language.cgg	تشيغا
+name.language.ch	التشامورو
+name.language.chb	التشيبشا
+name.language.chg	التشاجاتاي
+name.language.chk	التشكيزية
+name.language.chm	الماري
+name.language.chn	الشينوك جارجون
+name.language.cho	الشوكتو
+name.language.chp	الشيباوايان
+name.language.chr	الشيروكي
+name.language.chy	الشايان
+name.language.ckb	السورانية الكردية
+name.language.clc	تسيلكوتين
+name.language.co	الكورسيكية
+name.language.cop	القبطية
+name.language.cr	الكرى
+name.language.crg	الميتشيف
+name.language.crh	لغة تتار القرم
+name.language.crj	الكري الجنوب شرقية
+name.language.crk	البلينز-كري
+name.language.crl	الكري شمال الشرقية
+name.language.crm	الموس-كري
+name.language.crr	الألغونكوية كارولينا
+name.language.crs	الفرنسية الكريولية السيشيلية
+name.language.cs	التشيكية
+name.language.csb	الكاشبايان
+name.language.csw	السوامبي-كري
+name.language.cu	سلافية كنسية
+name.language.cv	التشوفاشي
+name.language.cy	الويلزية
+name.language.da	الدانمركية
+name.language.dak	الداكوتا
+name.language.dar	الدارجوا
+name.language.dav	تيتا
+name.language.de	الألمانية
+name.language.de-AT	الألمانية النمساوية
+name.language.del	الديلوير
+name.language.den	السلافية
+name.language.dgr	الدوجريب
+name.language.din	الدنكا
+name.language.dje	الزارمية
+name.language.doi	الدوجرية
+name.language.dsb	صوربيا السفلى
+name.language.dua	الديولا
+name.language.dum	الهولندية الوسطى
+name.language.dv	المالديفية
+name.language.dyo	جولا فونيا
+name.language.dyu	الدايلا
+name.language.dz	دزونكا
+name.language.dzg	القرعانية
+name.language.ebu	إمبو
+name.language.ee	الإيوي
+name.language.efi	الإفيك
+name.language.egy	المصرية القديمة
+name.language.eka	الإكاجك
+name.language.el	اليونانية
+name.language.elx	الإمايت
+name.language.en	الإنجليزية
+name.language.enm	الإنجليزية الوسطى
+name.language.eo	الإسبرانتو
+name.language.es	الإسبانية
+name.language.es-419	الإسبانية أمريكا اللاتينية
+name.language.es-ES	الإسبانية الأوروبية
+name.language.es-MX	الإسبانية المكسيكية
+name.language.et	الإستونية
+name.language.eu	الباسكية
+name.language.ewo	الإيوندو
+name.language.fa	الفارسية
+name.language.fa-AF	الدارية
+name.language.fan	الفانج
+name.language.fat	الفانتي
+name.language.ff	الفولانية
+name.language.fi	الفنلندية
+name.language.fil	الفلبينية
+name.language.fj	الفيجية
+name.language.fo	الفاروية
+name.language.fon	الفون
+name.language.fr	الفرنسية
+name.language.frc	الفرنسية الكاجونية
+name.language.frm	الفرنسية الوسطى
+name.language.fro	الفرنسية القديمة
+name.language.frr	الفريزينية الشمالية
+name.language.frs	الفريزينية الشرقية
+name.language.fur	الفريلايان
+name.language.fy	الفريزيان
+name.language.ga	الأيرلندية
+name.language.gaa	الجا
+name.language.gag	الغاغوز
+name.language.gan	الغان الصينية
+name.language.gay	الجايو
+name.language.gba	الجبيا
+name.language.gd	الغيلية الأسكتلندية
+name.language.gez	الجعزية
+name.language.gil	لغة أهل جبل طارق
+name.language.gl	الجاليكية
+name.language.gmh	الألمانية العليا الوسطى
+name.language.gn	الغوارانية
+name.language.goh	الألمانية العليا القديمة
+name.language.gon	الجندي
+name.language.gor	الجورونتالو
+name.language.got	القوطية
+name.language.grb	الجريبو
+name.language.grc	اليونانية القديمة
+name.language.gsw	الألمانية السويسرية
+name.language.gu	الغوجاراتية
+name.language.guz	الغيزية
+name.language.gv	المنكية
+name.language.gwi	غوتشن
+name.language.ha	الهوسا
+name.language.hai	الهيدا
+name.language.hak	الهاكا الصينية
+name.language.haw	لغة هاواي
+name.language.hax	هايدا الجنوبية
+name.language.he	العبرية
+name.language.hi	الهندية
+name.language.hil	الهيليجينون
+name.language.hit	الحثية
+name.language.hmn	الهمونجية
+name.language.ho	الهيري موتو
+name.language.hr	الكرواتية
+name.language.hsb	الصوربية العليا
+name.language.hsn	شيانغ الصينية
+name.language.ht	الكريولية الهايتية
+name.language.hu	الهنغارية
+name.language.hup	الهبا
+name.language.hur	الهالكوميليم
+name.language.hy	الأرمنية
+name.language.hz	الهيريرو
+name.language.ia	اللّغة الوسيطة
+name.language.iba	الإيبان
+name.language.ibb	الإيبيبيو
+name.language.id	الإندونيسية
+name.language.ie	الإنترلينج
+name.language.ig	الإيجبو
+name.language.ii	السيتشيون يي
+name.language.ik	الإينبياك
+name.language.ikt	الإنكتيتوتية الكندية الغربية
+name.language.ilo	الإيلوكو
+name.language.inh	الإنجوشية
+name.language.io	الإيدو
+name.language.is	الأيسلندية
+name.language.it	الإيطالية
+name.language.iu	الإينكتيتت
+name.language.ja	اليابانية
+name.language.jbo	اللوجبان
+name.language.jgo	نغومبا
+name.language.jmc	الماتشامية
+name.language.jpr	الفارسية اليهودية
+name.language.jrb	العربية اليهودية
+name.language.jv	الجاوية
+name.language.ka	الجورجية
+name.language.kaa	الكارا-كالباك
+name.language.kab	القبيلية
+name.language.kac	الكاتشين
+name.language.kaj	الجو
+name.language.kam	الكامبا
+name.language.kaw	الكوي
+name.language.kbd	الكاباردايان
+name.language.kbl	كانمبو
+name.language.kcg	التايابية
+name.language.kde	ماكونده
+name.language.kea	كابوفيرديانو
+name.language.kfo	الكورو
+name.language.kg	الكونغو
+name.language.kgp	الكاينغانغ
+name.language.kha	الكازية
+name.language.kho	الخوتانيز
+name.language.khq	كويرا تشيني
+name.language.ki	الكيكيو
+name.language.kj	كوانياما
+name.language.kk	الكازاخستانية
+name.language.kkj	لغة الكاكو
+name.language.kl	الكالاليست
+name.language.kln	كالينجين
+name.language.km	الخميرية
+name.language.kmb	الكيمبندو
+name.language.kn	الكانادا
+name.language.ko	الكورية
+name.language.koi	كومي-بيرماياك
+name.language.kok	الكونكانية
+name.language.kos	الكوسراين
+name.language.kpe	الكبيل
+name.language.kr	الكانوري
+name.language.krc	الكاراتشاي-بالكار
+name.language.krl	الكاريلية
+name.language.kru	الكوروخ
+name.language.ks	الكشميرية
+name.language.ksb	شامبالا
+name.language.ksf	لغة البافيا
+name.language.ksh	لغة الكولونيان
+name.language.ku	الكردية
+name.language.kum	القموقية
+name.language.kut	الكتيناي
+name.language.kv	الكومي
+name.language.kw	الكورنية
+name.language.kwk	الكواكوالا
+name.language.kxv	الكوفية
+name.language.ky	القيرغيزية
+name.language.la	اللاتينية
+name.language.lad	اللادينو
+name.language.lag	لانجي
+name.language.lah	اللاهندا
+name.language.lam	اللامبا
+name.language.lb	اللكسمبورغية
+name.language.lez	الليزجية
+name.language.lg	الغاندا
+name.language.li	الليمبورغية
+name.language.lij	الليغورية
+name.language.lil	الليلويتية
+name.language.lkt	لاكوتا
+name.language.lmo	اللومبردية
+name.language.ln	اللينجالا
+name.language.lo	اللاوية
+name.language.lol	منغولى
+name.language.lou	الكريولية اللويزيانية
+name.language.loz	اللوزي
+name.language.lrc	اللرية الشمالية
+name.language.lsm	الساميا
+name.language.lt	الليتوانية
+name.language.lu	اللوبا كاتانغا
+name.language.lua	اللبا-لؤلؤ
+name.language.lui	اللوسينو
+name.language.lun	اللوندا
+name.language.luo	اللو
+name.language.lus	الميزو
+name.language.luy	لغة اللويا
+name.language.lv	اللاتفية
+name.language.mad	المادريز
+name.language.mag	الماجا
+name.language.mai	المايثيلي
+name.language.mak	الماكاسار
+name.language.man	الماندينغ
+name.language.mas	الماساي
+name.language.mde	مابا
+name.language.mdf	الموكشا
+name.language.mdr	الماندار
+name.language.men	الميند
+name.language.mer	الميرو
+name.language.mfe	المورسيانية
+name.language.mg	الملغاشي
+name.language.mga	الأيرلندية الوسطى
+name.language.mgh	ماخاوا-ميتو
+name.language.mgo	ميتا
+name.language.mh	المارشالية
+name.language.mi	الماورية
+name.language.mic	الميكماكيونية
+name.language.min	المينانجكاباو
+name.language.mk	المقدونية
+name.language.ml	المالايالامية
+name.language.mn	المنغولية
+name.language.mnc	المانشو
+name.language.mni	المانيبورية
+name.language.moe	إينو-ايمون
+name.language.moh	الموهوك
+name.language.mos	الموسي
+name.language.mr	الماراثية
+name.language.ms	الماليزية
+name.language.mt	المالطية
+name.language.mua	مندنج
+name.language.mul	لغات متعددة
+name.language.mus	الكريك
+name.language.mwl	الميرانديز
+name.language.mwr	الماروارية
+name.language.my	البورمية
+name.language.myv	الأرزية
+name.language.mzn	المازندرانية
+name.language.na	النورو
+name.language.nan	مين-نان الصينية
+name.language.nap	النابولية
+name.language.naq	لغة الناما
+name.language.nb	النرويجية بوكمال
+name.language.nd	النديبيل الشمالية
+name.language.nds	الألمانية السفلى
+name.language.nds-NL	السكسونية السفلى
+name.language.ne	النيبالية
+name.language.new	النوارية
+name.language.ng	الندونجا
+name.language.nia	النياس
+name.language.niu	النيوي
+name.language.nl	الهولندية
+name.language.nmg	كواسيو
+name.language.nn	النرويجية نينورسك
+name.language.nnh	لغة النجيمبون
+name.language.no	النرويجية
+name.language.nog	النوجاي
+name.language.non	النورس القديم
+name.language.nqo	أنكو
+name.language.nr	النديبيل الجنوبي
+name.language.nso	السوتو الشمالية
+name.language.nus	النوير
+name.language.nv	النافاجو
+name.language.nwc	النوارية التقليدية
+name.language.ny	النيانجا
+name.language.nym	النيامويزي
+name.language.nyn	النيانكول
+name.language.nyo	النيورو
+name.language.nzi	النزيما
+name.language.oc	الأوكسيتانية
+name.language.oj	الأوجيبوا
+name.language.ojb	أوجيبوا الشمالية الغربية
+name.language.ojc	أوجيبوا الوسطى
+name.language.ojs	الأوجي-كري
+name.language.ojw	الأوجيبوا الغربية
+name.language.oka	الأوكاناغانية
+name.language.om	الأورومية
+name.language.or	الأورية
+name.language.os	الأوسيتيك
+name.language.osa	الأوساج
+name.language.ota	التركية العثمانية
+name.language.pa	البنجابية
+name.language.pag	البانجاسينان
+name.language.pal	البهلوية
+name.language.pam	البامبانجا
+name.language.pap	البابيامينتو
+name.language.pau	البالوان
+name.language.pcm	البدجنية النيجيرية
+name.language.peo	الفارسية القديمة
+name.language.phn	الفينيقية
+name.language.pi	البالية
+name.language.pis	بيجين
+name.language.pl	البولندية
+name.language.pon	البوهنبيايان
+name.language.pqm	الماليزيت-باساماكودي
+name.language.prg	البروسياوية
+name.language.pro	البروفانسية القديمة
+name.language.ps	البشتو
+name.language.pt	البرتغالية
+name.language.pt-BR	البرتغالية البرازيلية
+name.language.pt-PT	البرتغالية الأوروبية
+name.language.qu	كيشوا
+name.language.quc	الكيشية
+name.language.raj	الراجاسثانية
+name.language.rap	الراباني
+name.language.rar	الراروتونجاني
+name.language.rhg	الروهينغية
+name.language.rm	الرومانشية
+name.language.rn	الرندي
+name.language.ro	الرومانية
+name.language.ro-MD	المولدوفية
+name.language.rof	الرومبو
+name.language.rom	الغجرية
+name.language.ru	الروسية
+name.language.rup	الأرومانيان
+name.language.rw	الكينيارواندا
+name.language.rwk	الروا
+name.language.sa	السنسكريتية
+name.language.sad	السانداوي
+name.language.sah	الساخيّة
+name.language.sam	الآرامية السامرية
+name.language.saq	سامبورو
+name.language.sas	الساساك
+name.language.sat	السانتالية
+name.language.sba	نامبي
+name.language.sbp	سانغو
+name.language.sc	السردينية
+name.language.scn	الصقلية
+name.language.sco	الأسكتلندية
+name.language.sd	السندية
+name.language.sdh	الكردية الجنوبية
+name.language.se	سامي الشمالية
+name.language.see	السنيكا
+name.language.seh	سينا
+name.language.sel	السيلكب
+name.language.ses	كويرابورو سيني
+name.language.sg	السانجو
+name.language.sga	الأيرلندية القديمة
+name.language.sh	صربية-كرواتية
+name.language.shi	تشلحيت
+name.language.shn	الشان
+name.language.shu	العربية التشادية
+name.language.si	السنهالية
+name.language.sid	السيدامو
+name.language.sk	السلوفاكية
+name.language.sl	السلوفانية
+name.language.slh	لوشوتسيد الجنوبية
+name.language.sm	الساموائية
+name.language.sma	السامي الجنوبي
+name.language.smj	السامي لولي
+name.language.smn	الإيناري سامي
+name.language.sms	السكولت سامي
+name.language.sn	الشونا
+name.language.snk	السونينك
+name.language.so	الصومالية
+name.language.sog	السوجدين
+name.language.sq	الألبانية
+name.language.sr	الصربية
+name.language.srn	السرانان تونجو
+name.language.srr	السرر
+name.language.ss	السواتي
+name.language.ssy	لغة الساهو
+name.language.st	السوتو الجنوبية
+name.language.str	سترايتس ساليش
+name.language.su	السوندانية
+name.language.suk	السوكوما
+name.language.sus	السوسو
+name.language.sux	السومارية
+name.language.sv	السويدية
+name.language.sw	السواحلية
+name.language.sw-CD	الكونغو السواحلية
+name.language.swb	القمرية
+name.language.syc	سريانية تقليدية
+name.language.syr	السريانية
+name.language.szl	السيليزية
+name.language.ta	التاميلية
+name.language.tce	التوتشون الجنوبية
+name.language.te	التيلوغوية
+name.language.tem	التيمن
+name.language.teo	تيسو
+name.language.ter	التيرينو
+name.language.tet	التيتم
+name.language.tg	الطاجيكية
+name.language.tgx	التاغيش
+name.language.th	التايلاندية
+name.language.tht	التالتان
+name.language.ti	التغرينية
+name.language.tig	التيغرية
+name.language.tiv	التيف
+name.language.tk	التركمانية
+name.language.tkl	التوكيلاو
+name.language.tl	التاغالوغية
+name.language.tlh	الكلينجون
+name.language.tli	التلينغيتية
+name.language.tmh	التاماشيك
+name.language.tn	التسوانية
+name.language.to	التونغية
+name.language.tog	تونجا - نياسا
+name.language.tok	التوكي-بونا
+name.language.tpi	التوك بيسين
+name.language.tr	التركية
+name.language.trv	لغة التاروكو
+name.language.ts	السونجا
+name.language.tsi	التسيمشيان
+name.language.tt	التترية
+name.language.ttm	التوتشون الشمالية
+name.language.tum	التامبوكا
+name.language.tvl	التوفالو
+name.language.tw	التوي
+name.language.twq	تاساواق
+name.language.ty	التاهيتية
+name.language.tyv	التوفية
+name.language.tzm	الأمازيغية وسط الأطلس
+name.language.udm	الأدمرت
+name.language.ug	الأويغورية
+name.language.uga	اليجاريتيك
+name.language.uk	الأوكرانية
+name.language.umb	الأمبندو
+name.language.und	لغة غير معروفة
+name.language.ur	الأوردية
+name.language.uz	الأوزبكية
+name.language.vai	الفاي
+name.language.ve	الفيندا
+name.language.vec	البندقية
+name.language.vi	الفيتنامية
+name.language.vmw	الماكوا
+name.language.vo	لغة الفولابوك
+name.language.vot	الفوتيك
+name.language.vun	الفونجو
+name.language.wa	الولونية
+name.language.wae	الوالسر
+name.language.wal	الولاياتا
+name.language.war	الواراي
+name.language.was	الواشو
+name.language.wbp	وارلبيري
+name.language.wo	الولوفية
+name.language.wuu	الوو الصينية
+name.language.xal	الكالميك
+name.language.xh	الخوسا
+name.language.xnr	كانغري
+name.language.xog	السوغا
+name.language.yao	الياو
+name.language.yap	اليابيز
+name.language.yav	يانجبن
+name.language.ybb	يمبا
+name.language.yi	اليديشية
+name.language.yo	اليوروبا
+name.language.yrl	النيينجاتو
+name.language.yue	الكَنْتُونية
+name.language.za	الزهيونج
+name.language.zap	الزابوتيك
+name.language.zbl	رموز المعايير الأساسية
+name.language.zen	الزيناجا
+name.language.zgh	التمازيغية المغربية القياسية
+name.language.zh	الصينية
+name.language.zh-Hans	الصينية المبسطة
+name.language.zh-Hant	الصينية التقليدية
+name.language.zu	الزولو
+name.language.zun	الزونية
+name.language.zxx	بدون محتوى لغوي
+name.language.zza	زازا
+name.long.field.day	يوم
+name.long.field.dayPeriod	ص/م
+name.long.field.era	العصر
+name.long.field.hour	الساعات
+name.long.field.minute	الدقائق
+name.long.field.month	الشهر
+name.long.field.quarter	ربع السنة
+name.long.field.second	الثواني
+name.long.field.timeZoneName	التوقيت
+name.long.field.weekOfYear	الأسبوع
+name.long.field.weekday	اليوم
+name.long.field.year	السنة
+name.narrow.field.day	يوم
+name.narrow.field.dayPeriod	ص/م
+name.narrow.field.era	العصر
+name.narrow.field.hour	الساعات
+name.narrow.field.minute	الدقائق
+name.narrow.field.month	الشهر
+name.narrow.field.quarter	ربع السنة
+name.narrow.field.second	الثواني
+name.narrow.field.timeZoneName	توقيت
+name.narrow.field.weekOfYear	الأسبوع
+name.narrow.field.weekday	اليوم
+name.narrow.field.year	السنة
+name.pattern	{0} ({1})|{0}، {1}
+name.region.001	العالم
+name.region.002	أفريقيا
+name.region.003	أمريكا الشمالية
+name.region.005	أمريكا الجنوبية
+name.region.009	أوقيانوسيا
+name.region.011	غرب أفريقيا
+name.region.013	أمريكا الوسطى
+name.region.014	شرق أفريقيا
+name.region.015	شمال أفريقيا
+name.region.017	وسط أفريقيا
+name.region.018	أفريقيا الجنوبية
+name.region.019	الأمريكتان
+name.region.021	شمال أمريكا
+name.region.029	الكاريبي
+name.region.030	شرق آسيا
+name.region.034	جنوب آسيا
+name.region.035	جنوب شرق آسيا
+name.region.039	جنوب أوروبا
+name.region.053	أسترالاسيا
+name.region.054	ميلانيزيا
+name.region.057	الجزر الميكرونيزية
+name.region.061	بولينيزيا
+name.region.142	آسيا
+name.region.143	وسط آسيا
+name.region.145	غرب آسيا
+name.region.150	أوروبا
+name.region.151	شرق أوروبا
+name.region.154	شمال أوروبا
+name.region.155	غرب أوروبا
+name.region.202	أفريقيا جنوب الصحراء الكبرى
+name.region.419	أمريكا اللاتينية
+name.region.AC	جزيرة أسينشيون
+name.region.AD	أندورا
+name.region.AE	الإمارات العربية المتحدة
+name.region.AF	أفغانستان
+name.region.AG	أنتيغوا وبربودا
+name.region.AI	أنغويلا
+name.region.AL	ألبانيا
+name.region.AM	أرمينيا
+name.region.AO	أنغولا
+name.region.AQ	أنتاركتيكا
+name.region.AR	الأرجنتين
+name.region.AS	ساموا الأمريكية
+name.region.AT	النمسا
+name.region.AU	أستراليا
+name.region.AW	أروبا
+name.region.AX	جزر آلاند
+name.region.AZ	أذربيجان
+name.region.BA	البوسنة والهرسك
+name.region.BB	بربادوس
+name.region.BD	بنغلاديش
+name.region.BE	بلجيكا
+name.region.BF	بوركينا فاسو
+name.region.BG	بلغاريا
+name.region.BH	البحرين
+name.region.BI	بوروندي
+name.region.BJ	بنين
+name.region.BL	سان بارتليمي
+name.region.BM	برمودا
+name.region.BN	بروناي
+name.region.BO	بوليفيا
+name.region.BQ	هولندا الكاريبية
+name.region.BR	البرازيل
+name.region.BS	جزر البهاما
+name.region.BT	بوتان
+name.region.BV	جزيرة بوفيه
+name.region.BW	بوتسوانا
+name.region.BY	بيلاروس
+name.region.BZ	بليز
+name.region.CA	كندا
+name.region.CC	جزر كوكوس (كيلينغ)
+name.region.CD	الكونغو - كينشاسا
+name.region.CF	جمهورية أفريقيا الوسطى
+name.region.CG	الكونغو - برازافيل
+name.region.CH	سويسرا
+name.region.CI	ساحل العاج
+name.region.CK	جزر كوك
+name.region.CL	تشيلي
+name.region.CM	الكاميرون
+name.region.CN	الصين
+name.region.CO	كولومبيا
+name.region.CP	جزيرة كليبيرتون
+name.region.CQ	سارك
+name.region.CR	كوستاريكا
+name.region.CU	كوبا
+name.region.CV	الرأس الأخضر
+name.region.CW	كوراساو
+name.region.CX	جزيرة كريسماس
+name.region.CY	قبرص
+name.region.CZ	التشيك
+name.region.DE	ألمانيا
+name.region.DG	دييغو غارسيا
+name.region.DJ	جيبوتي
+name.region.DK	الدانمرك
+name.region.DM	دومينيكا
+name.region.DO	جمهورية الدومينيكان
+name.region.DZ	الجزائر
+name.region.EA	سيوتا وميليلا
+name.region.EC	الإكوادور
+name.region.EE	إستونيا
+name.region.EG	مصر
+name.region.EH	الصحراء الغربية
+name.region.ER	إريتريا
+name.region.ES	إسبانيا
+name.region.ET	إثيوبيا
+name.region.EU	الاتحاد الأوروبي
+name.region.EZ	منطقة اليورو
+name.region.FI	فنلندا
+name.region.FJ	فيجي
+name.region.FK	جزر فوكلاند
+name.region.FM	ميكرونيزيا
+name.region.FO	جزر فارو
+name.region.FR	فرنسا
+name.region.GA	الغابون
+name.region.GB	المملكة المتحدة
+name.region.GD	غرينادا
+name.region.GE	جورجيا
+name.region.GF	غويانا الفرنسية
+name.region.GG	غيرنزي
+name.region.GH	غانا
+name.region.GI	جبل طارق
+name.region.GL	غرينلاند
+name.region.GM	غامبيا
+name.region.GN	غينيا
+name.region.GP	غوادلوب
+name.region.GQ	غينيا الاستوائية
+name.region.GR	اليونان
+name.region.GS	جورجيا الجنوبية وجزر ساندويتش الجنوبية
+name.region.GT	غواتيمالا
+name.region.GU	غوام
+name.region.GW	غينيا بيساو
+name.region.GY	غيانا
+name.region.HK	هونغ كونغ الصينية (منطقة إدارية خاصة)
+name.region.HM	جزيرة هيرد وجزر ماكدونالد
+name.region.HN	هندوراس
+name.region.HR	كرواتيا
+name.region.HT	هايتي
+name.region.HU	هنغاريا
+name.region.IC	جزر الكناري
+name.region.ID	إندونيسيا
+name.region.IE	أيرلندا
+name.region.IL	إسرائيل
+name.region.IM	جزيرة مان
+name.region.IN	الهند
+name.region.IO	الإقليم البريطاني في المحيط الهندي
+name.region.IQ	العراق
+name.region.IR	إيران
+name.region.IS	آيسلندا
+name.region.IT	إيطاليا
+name.region.JE	جيرسي
+name.region.JM	جامايكا
+name.region.JO	الأردن
+name.region.JP	اليابان
+name.region.KE	كينيا
+name.region.KG	قيرغيزستان
+name.region.KH	كمبوديا
+name.region.KI	كيريباتي
+name.region.KM	جزر القمر
+name.region.KN	سانت كيتس ونيفيس
+name.region.KP	كوريا الشمالية
+name.region.KR	كوريا الجنوبية
+name.region.KW	الكويت
+name.region.KY	جزر كايمان
+name.region.KZ	كازاخستان
+name.region.LA	لاوس
+name.region.LB	لبنان
+name.region.LC	سانت لوسيا
+name.region.LI	ليختنشتاين
+name.region.LK	سريلانكا
+name.region.LR	ليبيريا
+name.region.LS	ليسوتو
+name.region.LT	ليتوانيا
+name.region.LU	لوكسمبورغ
+name.region.LV	لاتفيا
+name.region.LY	ليبيا
+name.region.MA	المغرب
+name.region.MC	موناكو
+name.region.MD	مولدوفا
+name.region.ME	الجبل الأسود
+name.region.MF	سان مارتن
+name.region.MG	مدغشقر
+name.region.MH	جزر مارشال
+name.region.MK	مقدونيا الشمالية
+name.region.ML	مالي
+name.region.MM	ميانمار (بورما)
+name.region.MN	منغوليا
+name.region.MO	منطقة ماكاو الإدارية الخاصة
+name.region.MP	جزر ماريانا الشمالية
+name.region.MQ	جزر المارتينيك
+name.region.MR	موريتانيا
+name.region.MS	مونتسرات
+name.region.MT	مالطا
+name.region.MU	موريشيوس
+name.region.MV	جزر المالديف
+name.region.MW	ملاوي
+name.region.MX	المكسيك
+name.region.MY	ماليزيا
+name.region.MZ	موزمبيق
+name.region.NA	ناميبيا
+name.region.NC	كاليدونيا الجديدة
+name.region.NE	النيجر
+name.region.NF	جزيرة نورفولك
+name.region.NG	نيجيريا
+name.region.NI	نيكاراغوا
+name.region.NL	هولندا
+name.region.NO	النرويج
+name.region.NP	نيبال
+name.region.NR	ناورو
+name.region.NU	نيوي
+name.region.NZ	نيوزيلندا
+name.region.OM	عُمان
+name.region.PA	بنما
+name.region.PE	بيرو
+name.region.PF	بولينيزيا الفرنسية
+name.region.PG	بابوا غينيا الجديدة
+name.region.PH	الفلبين
+name.region.PK	باكستان
+name.region.PL	بولندا
+name.region.PM	سان بيير ومكويلون
+name.region.PN	جزر بيتكيرن
+name.region.PR	بورتوريكو
+name.region.PS	الأراضي الفلسطينية
+name.region.PT	البرتغال
+name.region.PW	بالاو
+name.region.PY	باراغواي
+name.region.QA	قطر
+name.region.QO	أوقيانوسيا النائية
+name.region.RE	روينيون
+name.region.RO	رومانيا
+name.region.RS	صربيا
+name.region.RU	روسيا
+name.region.RW	رواندا
+name.region.SA	المملكة العربية السعودية
+name.region.SB	جزر سليمان
+name.region.SC	سيشل
+name.region.SD	السودان
+name.region.SE	السويد
+name.region.SG	سنغافورة
+name.region.SH	سانت هيلينا
+name.region.SI	سلوفينيا
+name.region.SJ	سفالبارد وجان ماين
+name.region.SK	سلوفاكيا
+name.region.SL	سيراليون
+name.region.SM	سان مارينو
+name.region.SN	السنغال
+name.region.SO	الصومال
+name.region.SR	سورينام
+name.region.SS	جنوب السودان
+name.region.ST	ساو تومي وبرينسيبي
+name.region.SV	السلفادور
+name.region.SX	سانت مارتن
+name.region.SY	سوريا
+name.region.SZ	إسواتيني
+name.region.TA	تريستان دا كونا
+name.region.TC	جزر توركس وكايكوس
+name.region.TD	تشاد
+name.region.TF	الأقاليم الجنوبية الفرنسية
+name.region.TG	توغو
+name.region.TH	تايلاند
+name.region.TJ	طاجيكستان
+name.region.TK	توكيلاو
+name.region.TL	تيمور - ليشتي
+name.region.TM	تركمانستان
+name.region.TN	تونس
+name.region.TO	تونغا
+name.region.TR	تركيا
+name.region.TT	ترينيداد وتوباغو
+name.region.TV	توفالو
+name.region.TW	تايوان
+name.region.TZ	تنزانيا
+name.region.UA	أوكرانيا
+name.region.UG	أوغندا
+name.region.UM	جزر الولايات المتحدة النائية
+name.region.UN	الأمم المتحدة
+name.region.US	الولايات المتحدة
+name.region.UY	أورغواي
+name.region.UZ	أوزبكستان
+name.region.VA	الفاتيكان
+name.region.VC	سانت فنسنت وجزر غرينادين
+name.region.VE	فنزويلا
+name.region.VG	جزر فيرجن البريطانية
+name.region.VI	جزر فيرجن الأمريكية
+name.region.VN	فيتنام
+name.region.VU	فانواتو
+name.region.WF	جزر والس وفوتونا
+name.region.WS	ساموا
+name.region.XA	لكنات تجريبية غير أصلية
+name.region.XB	لكنات تجريبية ثنائية الاتجاه
+name.region.XK	كوسوفو
+name.region.YE	اليمن
+name.region.YT	مايوت
+name.region.ZA	جنوب أفريقيا
+name.region.ZM	زامبيا
+name.region.ZW	زيمبابوي
+name.region.ZZ	منطقة غير معروفة
+name.script.Adlm	أدلم
+name.script.Arab	العربية
+name.script.Aran	نستعليق
+name.script.Armn	الأرمينية
+name.script.Bali	البالية
+name.script.Batk	الباتاك
+name.script.Beng	البنغالية
+name.script.Blis	رموز بليس
+name.script.Bopo	البوبوموفو
+name.script.Brah	الهندوسية
+name.script.Brai	البرايل
+name.script.Bugi	البجينيز
+name.script.Buhd	البهيدية
+name.script.Cakm	شاكما
+name.script.Cans	مقاطع كندية أصلية موحدة
+name.script.Cari	الكارية
+name.script.Cham	التشامية
+name.script.Cher	الشيروكي
+name.script.Cirt	السيرث
+name.script.Copt	القبطية
+name.script.Cprt	القبرصية
+name.script.Cyrl	السيريلية
+name.script.Cyrs	السيريلية السلافية الكنسية القديمة
+name.script.Deva	الديفاناجاري
+name.script.Dsrt	الديسيريت
+name.script.Egyd	الديموطيقية
+name.script.Egyh	الهيراطيقية
+name.script.Egyp	الهيروغليفية
+name.script.Ethi	الأثيوبية
+name.script.Geok	الأبجدية الجورجية - أسومتافرلي و نسخري
+name.script.Geor	الجورجية
+name.script.Glag	الجلاجوليتيك
+name.script.Goth	القوطية
+name.script.Grek	اليونانية
+name.script.Gujr	التاغجراتية
+name.script.Guru	الجرمخي
+name.script.Hanb	هانب
+name.script.Hang	الهانغول
+name.script.Hani	الهان
+name.script.Hano	الهانونو
+name.script.Hans	المبسطة
+name.script.Hant	التقليدية
+name.script.Hebr	العبرية
+name.script.Hira	الهيراجانا
+name.script.Hmng	الباهوه همونج
+name.script.Hrkt	أبجدية مقطعية يابانية
+name.script.Hung	المجرية القديمة
+name.script.Inds	اندس - هارابان
+name.script.Ital	الإيطالية القديمة
+name.script.Jamo	جامو
+name.script.Java	الجاوية
+name.script.Jpan	اليابانية
+name.script.Kali	الكياه لى
+name.script.Kana	الكتكانا
+name.script.Khar	الخاروشتى
+name.script.Khmr	الخميرية
+name.script.Knda	الكانادا
+name.script.Kore	الكورية
+name.script.Lana	الانا
+name.script.Laoo	اللاو
+name.script.Latf	اللاتينية - متغير فراكتر
+name.script.Latg	اللاتينية - متغير غيلى
+name.script.Latn	اللاتينية
+name.script.Lepc	الليبتشا - رونج
+name.script.Limb	الليمبو
+name.script.Lina	الخطية أ
+name.script.Linb	الخطية ب
+name.script.Lyci	الليسية
+name.script.Lydi	الليدية
+name.script.Mand	المانداينية
+name.script.Maya	المايا الهيروغليفية
+name.script.Mero	الميرويتيك
+name.script.Mlym	الماليالام
+name.script.Mong	المغولية
+name.script.Moon	مون
+name.script.Mtei	ميتي ماييك
+name.script.Mymr	الميانمار
+name.script.Narb	العربية الشمالية القديمة
+name.script.Nkoo	أنكو
+name.script.Ogam	الأوجهام
+name.script.Olck	أول تشيكي
+name.script.Orkh	الأورخون
+name.script.Orya	الأوريا
+name.script.Osma	الأوسمانيا
+name.script.Perm	البيرميكية القديمة
+name.script.Phag	الفاجسبا
+name.script.Phnx	الفينيقية
+name.script.Plrd	الصوتيات الجماء
+name.script.Qaag	زوجيي
+name.script.Rohg	الحنيفي
+name.script.Roro	رنجورنجو
+name.script.Runr	الروني
+name.script.Sara	الساراتي
+name.script.Sarb	العربية الجنوبية القديمة
+name.script.Shaw	الشواني
+name.script.Sinh	السينهالا
+name.script.Sund	السوندانية
+name.script.Sylo	السيلوتي ناغري
+name.script.Syrc	السريانية
+name.script.Syre	السريانية الأسترنجيلية
+name.script.Syrj	السريانية الغربية
+name.script.Syrn	السريانية الشرقية
+name.script.Tagb	التاجبانوا
+name.script.Tale	التاي لي
+name.script.Talu	التاى لى الجديد
+name.script.Taml	التاميلية
+name.script.Telu	التيلجو
+name.script.Teng	التينجوار
+name.script.Tfng	التيفيناغ
+name.script.Tglg	التغالوغية
+name.script.Thaa	الثعنة
+name.script.Thai	التايلاندية
+name.script.Tibt	التبتية
+name.script.Ugar	الأجاريتيكية
+name.script.Vaii	الفاي
+name.script.Visp	الكلام المرئي
+name.script.Xpeo	الفارسية القديمة
+name.script.Xsux	الكتابة المسمارية الأكدية السومرية
+name.script.Yiii	اليي
+name.script.Zinh	الموروث
+name.script.Zmth	تدوين رياضي
+name.script.Zsye	إيموجي
+name.script.Zsym	رموز
+name.script.Zxxx	غير مكتوب
+name.script.Zyyy	عام
+name.script.Zzzz	نظام كتابة غير معروف
+name.short.field.day	يوم
+name.short.field.dayPeriod	ص/م
+name.short.field.era	العصر
+name.short.field.hour	الساعات
+name.short.field.minute	الدقائق
+name.short.field.month	الشهر
+name.short.field.quarter	ربع السنة
+name.short.field.second	الثواني
+name.short.field.timeZoneName	توقيت
+name.short.field.weekOfYear	الأسبوع
+name.short.field.weekday	اليوم
+name.short.field.year	السنة
+name.short.language.az	الأذرية
+name.short.language.en-GB	الإنجليزية المملكة المتحدة
+name.short.language.en-US	الإنجليزية الولايات المتحدة
+name.short.region.HK	هونغ كونغ
+name.short.region.MO	مكاو
+name.short.region.PS	فلسطين
+name.variant.1901	التهجئة الألمانية التقليدية
+name.variant.1959ACAD	أكاديمي
+name.variant.1996	التهجئة الألمانية لعام 1996
+name.variant.AREVELA	أرمنية شرقية
+name.variant.AREVMDA	أرمنية غربية
+name.variant.BAKU1926	الأبجدية التركية اللاتينية الموحدة
+name.variant.KKCOR	التهجئة العامة
+name.variant.MONOTON	أحادي النغمة
+name.variant.NEDIS	لهجة ناتيسون
+name.variant.PINYIN	بينيين باللاتينية
+name.variant.POLYTON	متعدد النغمات
+name.variant.POSIX	حاسوب
+name.variant.REVISED	تهجئة تمت مراجعتها
+name.variant.SCOTLAND	الإنجليزية الأسكتلندنية الرسمية
+name.variant.UCCOR	التهجئة الموحدة
+name.variant.UCRCOR	التهجئة المراجعة الموحدة
+name.variant.VALENCIA	بلنسية
+name.variant.WADEGILE	المندرين باللاتينية - ويد–جيلز
+nu	latn|arab
+patterns.arab	#,##0.###|#,##0%|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|{0}–{1}
+patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ¤;‏-#,##0.00 ¤|‏#,##0.00 ¤;‏-#,##0.00 ¤|؜#,##0.00¤;(؜#,##0.00¤)|؜#,##0.00 ¤;(؜#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.long.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.long.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.long.hour.auto	0=الساعة الحالية
+relative.long.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.long.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.long.minute.auto	0=هذه الدقيقة
+relative.long.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.long.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.long.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.long.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.long.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=قبل {0} أشهر|many=قبل {0} شهرًا
+relative.long.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.long.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.long.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.long.second.auto	0=الآن
+relative.long.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.long.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانِ
+relative.long.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.long.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.long.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.long.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.long.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.long.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
+relative.narrow.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.narrow.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.narrow.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.narrow.hour.auto	0=الساعة الحالية
+relative.narrow.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.narrow.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.narrow.minute.auto	0=هذه الدقيقة
+relative.narrow.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.narrow.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.narrow.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.narrow.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.narrow.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=قبل {0} أشهر|many=قبل {0} شهرًا
+relative.narrow.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.narrow.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.narrow.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.narrow.second.auto	0=الآن
+relative.narrow.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.narrow.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانٍ
+relative.narrow.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.narrow.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.narrow.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.narrow.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.narrow.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.narrow.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
+relative.short.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.short.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.short.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.short.hour.auto	0=الساعة الحالية
+relative.short.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.short.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.short.minute.auto	0=هذه الدقيقة
+relative.short.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.short.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.short.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.short.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.short.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=خلال {0} أشهر|many=قبل {0} شهرًا
+relative.short.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.short.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.short.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.short.second.auto	0=الآن
+relative.short.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.short.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانٍ
+relative.short.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.short.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال {0} أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.short.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.short.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.short.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.short.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
+symbols.arab	٫|٬|٪؜|؜+|؜-|~|أس|∞|ليس رقمًا|:||
+symbols.latn	.|,|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+unit.long.acre	فدان||{0} فدان|one=فدان
+unit.long.bit	بت||{0} بت
+unit.long.byte	بايت||{0} بايت
+unit.long.celsius	درجة مئوية||{0} درجة مئوية
+unit.long.centimeter	سنتيمتر|{0}/سنتيمتر|{0} سنتيمتر
+unit.long.day	أيام|{0} في اليوم|{0} يوم|one=يوم|two=يومان|few={0} أيام|many={0} يومًا
+unit.long.degree	درجة||{0} درجة|one=درجة|two=درجتان|few={0} درجات
+unit.long.fahrenheit	درجة فهرنهايت||{0} درجة فهرنهايت
+unit.long.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة سائلة|two=أونصتان سائلتان
+unit.long.foot	قدم|{0} لكل قدم|{0} قدم|one=قدم
+unit.long.gallon	غالون|{0} لكل غالون|{0} غالون|one=غالون
+unit.long.gigabit	غيغابت||{0} غيغابت
+unit.long.gigabyte	غيغابايت||{0} غيغابايت
+unit.long.gram	غرام|{0}/غرام|{0} غرام|one=غرام|two=غرامان|few={0} غرامات|many={0} غرامًا
+unit.long.hectare	هكتار||{0} هكتار
+unit.long.hour	ساعات|{0} في الساعة|{0} ساعة|one=ساعة|two=ساعتان|few={0} ساعات
+unit.long.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.long.kilobit	كيلوبت||{0} كيلوبت
+unit.long.kilobyte	كيلوبايت||{0} كيلوبايت
+unit.long.kilogram	كيلوغرام|{0}/كيلوغرام|{0} كيلوغرام
+unit.long.kilometer	كيلومتر|{0}/كيلومتر|{0} كيلومتر|few={0} كيلومترات|many={0} كيلومترًا
+unit.long.kilometer-per-hour	كيلومتر في الساعة||{0} كيلومتر في الساعة
+unit.long.liter	لتر|{0} لكل لتر|{0} لتر|one=لتر
+unit.long.liter-per-kilometer	لتر لكل كيلومتر||{0} لتر لكل كيلومتر|two=لتران لكل كيلومتر|few={0} لترات لكل كيلومتر|many={0} لترًا لكل كيلومتر
+unit.long.megabit	ميغابت||{0} ميغابت
+unit.long.megabyte	ميغابايت||{0} ميغابايت
+unit.long.meter	متر|{0} لكل متر|{0} متر|one=متر|few={0} أمتار|many={0} مترًا
+unit.long.meter-per-second	متر في الثانية||{0} متر في الثانية
+unit.long.microsecond	ميكروثانية||{0} ميكروثانية
+unit.long.mile	ميل||{0} ميل|one=ميل|two=ميلان|few={0} أميال|many={0} ميلاً
+unit.long.mile-per-gallon	ميل لكل غالون||{0} ميل لكل غالون|two=ميلان لكل غالون|few={0} أميال لكل غالون|many={0} ميلًا لكل غالون
+unit.long.mile-per-hour	ميل في الساعة||{0} ميل في الساعة
+unit.long.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.long.milliliter	مليلتر||{0} مليلتر
+unit.long.millimeter	مليمتر||{0} مليمتر
+unit.long.millisecond	ملي ثانية||{0} ملي ثانية
+unit.long.minute	دقيقة|{0} كل دقيقة|{0} دقيقة|one=دقيقة|two=دقيقتان|few={0} دقائق
+unit.long.month	شهور|{0} في الشهر|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.long.nanosecond	نانو ثانية||{0} نانو ثانية
+unit.long.ounce	أونصة|{0}/أونصة|{0} أونصة
+unit.long.per	{0} لكل {1}
+unit.long.percent	بالمائة||{0} بالمائة|zero={0}٪|two={0}٪|few={0}٪|many={0}٪
+unit.long.petabyte	بيتابايت||{0} بيتابايت
+unit.long.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|many={0} رطلًا
+unit.long.second	ثانية|{0} في الثانية|{0} ثانية|one=ثانية|two=ثانيتان|few={0} ثوان
+unit.long.stone	ستون||{0} ستون
+unit.long.terabit	تيرابت||{0} تيرابت
+unit.long.terabyte	تيرابايت||{0} تيرابايت
+unit.long.week	أسابيع|{0} في الأسبوع|{0} أسبوع|one=أسبوع|two=أسبوعان|few={0} أسابيع|many={0} أسبوعًا
+unit.long.yard	ياردة||{0} ياردة|one=ياردة
+unit.long.year	سنوات|{0} في السنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+unit.narrow.acre	فدان||{0} فدان|one=فدان
+unit.narrow.bit	بت||{0} بت
+unit.narrow.byte	ب||{0} ب
+unit.narrow.celsius	°م||{0}°م
+unit.narrow.centimeter	سم|{0}/سم|{0} سم
+unit.narrow.day	يوم|{0}/ي|{0} ي
+unit.narrow.degree	درجة||{0} درجة|two=درجتان|few={0} درجات
+unit.narrow.fahrenheit	°ف||{0}°ف
+unit.narrow.fluid-ounce	أونصة س||{0} أونصة س|one=أونصة س
+unit.narrow.foot	قدم|{0}/قدم|{0} قدم|one=قدم|many={0} قدمًا
+unit.narrow.gallon	غالون|{0}/غالون|{0} غالون|one=غالون
+unit.narrow.gigabit	غ.بت||{0} غ.بت
+unit.narrow.gigabyte	غ.ب||{0} غ.ب
+unit.narrow.gram	غ|{0} غ|{0} غ
+unit.narrow.hectare	هكتار||{0} هكتار
+unit.narrow.hour	ساعة|{0}/س|{0} س
+unit.narrow.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.narrow.kilobit	ك.بت||{0} ك.بت
+unit.narrow.kilobyte	ك.ب||{0} ك.ب
+unit.narrow.kilogram	كغ|{0}/كغ|{0} كغ
+unit.narrow.kilometer	كم|{0}/كم|{0} كم
+unit.narrow.kilometer-per-hour	كم/س||{0} كم/س
+unit.narrow.liter	لتر|{0}/ل|{0} ل
+unit.narrow.liter-per-kilometer	ل/كم||{0} ل/كم
+unit.narrow.megabit	م.بت||{0} م.بت
+unit.narrow.megabyte	م.ب||{0} م.ب
+unit.narrow.meter	م|{0}/م|{0} م
+unit.narrow.meter-per-second	م/ث||{0} م/ث
+unit.narrow.microsecond	م.ث.||{0} م.ث.
+unit.narrow.mile	ميل||{0} ميل|few={0} أميال|many={0} ميلاً
+unit.narrow.mile-per-gallon	ميل/غالون||{0} ميل/غالون
+unit.narrow.mile-per-hour	ميل/س||{0} ميل/س
+unit.narrow.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.narrow.milliliter	ملتر||{0} ملتر
+unit.narrow.millimeter	مم||{0} مم
+unit.narrow.millisecond	ملي ث.||{0} ملي ث
+unit.narrow.minute	د|{0}/د|{0} د
+unit.narrow.month	شهر|{0}/ش|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.narrow.nanosecond	ن.ث.||{0} ن.ث.
+unit.narrow.ounce	أونصة|{0}/أونصة|{0} أونصة|one=أونصة
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	٪||{0}٪
+unit.narrow.petabyte	بيتابايت||{0} بيتابايت
+unit.narrow.pound	رطل|{0}/رطل|{0} رطل
+unit.narrow.second	ث|{0}/ث|{0} ث
+unit.narrow.stone	ستون||{0} ستون
+unit.narrow.terabit	ت.بت||{0} ت.بت
+unit.narrow.terabyte	ت.ب||{0} ت.ب
+unit.narrow.week	أسبوع|{0}/أ|{0} أ
+unit.narrow.yard	ياردة||{0} ياردة
+unit.narrow.year	سنة|{0}/سنة|{0} سنة
+unit.short.acre	فدان||{0} فدان|one=فدان
+unit.short.bit	بت||{0} بت
+unit.short.byte	بايت||{0} بايت
+unit.short.celsius	درجة مئوية||{0}°م
+unit.short.centimeter	سم|{0}/سم|{0} سم
+unit.short.day	أيام|{0}/ي|{0} يوم|one=يوم|two=يومان|few={0} أيام|many={0} يومًا
+unit.short.degree	درجة||{0} درجة|one=درجة|two=درجتان|few={0} درجات
+unit.short.fahrenheit	درجة فهرنهايت||{0}°ف
+unit.short.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة س|two={0} أونصة س|few={0} أونصات سائلة|many={0} أونصة س
+unit.short.foot	قدم|{0}/قدم|{0} قدم|one=قدم
+unit.short.gallon	غالون|{0}/غالون|{0} غالون|one=غالون
+unit.short.gigabit	غيغابت||{0} غيغابت
+unit.short.gigabyte	غ.ب||{0} غ.ب
+unit.short.gram	غرام|{0}/غرام|{0} غرام|one=غرام
+unit.short.hectare	هكتار||{0} هكتار
+unit.short.hour	ساعة|{0}/س|{0} س
+unit.short.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.short.kilobit	كيلوبت||{0} كيلوبت
+unit.short.kilobyte	كيلوبايت||{0} كيلوبايت
+unit.short.kilogram	كغم|{0}/كغم|{0} كغم
+unit.short.kilometer	كم|{0}/كم|{0} كم
+unit.short.kilometer-per-hour	كم/س||{0} كم/س
+unit.short.liter	لتر|{0}/ل|{0} لتر|one=لتر
+unit.short.liter-per-kilometer	لتر/كم||{0} لتر/كم
+unit.short.megabit	ميغابت||{0} ميغابت
+unit.short.megabyte	ميغابايت||{0} م.ب
+unit.short.meter	م|{0}/م|{0} متر|one=متر|two=متران|few={0} أمتار|many={0} مترًا
+unit.short.meter-per-second	م/ث||{0} م/ث
+unit.short.microsecond	م.ث.||{0} م.ث.
+unit.short.mile	ميل||{0} ميل|one=ميل
+unit.short.mile-per-gallon	ميل/غالون||{0} ميل/غالون
+unit.short.mile-per-hour	ميل/س||{0} ميل/س
+unit.short.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.short.milliliter	ملتر||{0} ملتر
+unit.short.millimeter	مليمتر||{0} مم
+unit.short.millisecond	ملي ثانية||{0} ملي ث
+unit.short.minute	د|{0}/د|{0} د
+unit.short.month	شهور|{0}/ش|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.short.nanosecond	ن.ث.||{0} ن.ث.
+unit.short.ounce	أونصة|{0}/أونصة|{0} أونصة|one=أونصة
+unit.short.per	{0}/{1}
+unit.short.percent	بالمائة||{0}٪
+unit.short.petabyte	بيتابايت||{0} بيتابايت
+unit.short.pound	رطل|{0}/رطل|{0} رطل
+unit.short.second	ثانية|{0}/ث|{0} ث
+unit.short.stone	ستون||{0} ستون
+unit.short.terabit	تيرابت||{0} تيرابت
+unit.short.terabyte	تيرابايت||{0} تيرابايت
+unit.short.week	أسبوع|{0}/أ|{0} أسبوع|one=أسبوع|two=أسبوعان|few={0} أسابيع|many={0} أسبوعًا
+unit.short.yard	ياردة||{0} ياردة|one=ياردة
+unit.short.year	سنة|{0}/سنة|{0} سنة|one=سنة واحدة|two=سنتان|few={0} سنوات
+zone	غرينتش{0}|+HH:mm;-HH:mm|توقيت {0}|{1} ({0})
+zone.meta.Afghanistan	|توقيت أفغانستان||||
+zone.meta.Africa_Central	|توقيت وسط أفريقيا||||
+zone.meta.Africa_Eastern	|توقيت شرق أفريقيا||||
+zone.meta.Africa_Southern	|توقيت جنوب أفريقيا||||
+zone.meta.Africa_Western	|توقيت غرب أفريقيا||||
+zone.meta.Alaska	توقيت ألاسكا|التوقيت الرسمي لألاسكا|توقيت ألاسكا الصيفي|||
+zone.meta.Amazon	توقيت الأمازون|توقيت الأمازون الرسمي|توقيت الأمازون الصيفي|||
+zone.meta.America_Central	التوقيت المركزي لأمريكا الشمالية|التوقيت الرسمي المركزي لأمريكا الشمالية|التوقيت الصيفي المركزي لأمريكا الشمالية|||
+zone.meta.America_Eastern	التوقيت الشرقي لأمريكا الشمالية|التوقيت الرسمي الشرقي لأمريكا الشمالية|التوقيت الصيفي الشرقي لأمريكا الشمالية|||
+zone.meta.America_Mountain	التوقيت الجبلي لأمريكا الشمالية|التوقيت الجبلي الرسمي لأمريكا الشمالية|التوقيت الجبلي الصيفي لأمريكا الشمالية|||
+zone.meta.America_Pacific	توقيت المحيط الهادي|توقيت المحيط الهادي الرسمي|توقيت المحيط الهادي الصيفي|||
+zone.meta.Anadyr	توقيت أنادير|توقيت أنادير الرسمي|التوقيت الصيفي لأنادير|||
+zone.meta.Apia	توقيت آبيا|التوقيت الرسمي لآبيا|التوقيت الصيفي لأبيا|||
+zone.meta.Arabian	التوقيت العربي|التوقيت العربي الرسمي|التوقيت العربي الصيفي|||
+zone.meta.Argentina	توقيت الأرجنتين|توقيت الأرجنتين الرسمي|توقيت الأرجنتين الصيفي|||
+zone.meta.Argentina_Western	توقيت غرب الأرجنتين|توقيت غرب الأرجنتين الرسمي|توقيت غرب الأرجنتين الصيفي|||
+zone.meta.Armenia	توقيت أرمينيا|توقيت أرمينيا الرسمي|توقيت أرمينيا الصيفي|||
+zone.meta.Atlantic	توقيت الأطلسي|التوقيت الرسمي الأطلسي|التوقيت الصيفي الأطلسي|||
+zone.meta.Australia_Central	توقيت وسط أستراليا|توقيت وسط أستراليا الرسمي|توقيت وسط أستراليا الصيفي|||
+zone.meta.Australia_CentralWestern	توقيت غرب وسط أستراليا|توقيت غرب وسط أستراليا الرسمي|توقيت غرب وسط أستراليا الصيفي|||
+zone.meta.Australia_Eastern	توقيت شرق أستراليا|توقيت شرق أستراليا الرسمي|توقيت شرق أستراليا الصيفي|||
+zone.meta.Australia_Western	توقيت غرب أستراليا|توقيت غرب أستراليا الرسمي|توقيت غرب أستراليا الصيفي|||
+zone.meta.Azerbaijan	توقيت أذربيجان|توقيت أذربيجان الرسمي|توقيت أذربيجان الصيفي|||
+zone.meta.Azores	توقيت أزورس|توقيت أزورس الرسمي|توقيت أزورس الصيفي|||
+zone.meta.Bangladesh	توقيت بنغلاديش|توقيت بنغلاديش الرسمي|توقيت بنغلاديش الصيفي|||
+zone.meta.Bhutan	|توقيت بوتان||||
+zone.meta.Bolivia	|توقيت بوليفيا||||
+zone.meta.Brasilia	توقيت برازيليا|توقيت برازيليا الرسمي|توقيت برازيليا الصيفي|||
+zone.meta.Brunei	|توقيت بروناي||||
+zone.meta.Cape_Verde	توقيت الرأس الأخضر|توقيت الرأس الأخضر الرسمي|توقيت الرأس الأخضر الصيفي|||
+zone.meta.Chamorro	|توقيت تشامورو||||
+zone.meta.Chatham	توقيت تشاتام|توقيت تشاتام الرسمي|توقيت تشاتام الصيفي|||
+zone.meta.Chile	توقيت تشيلي|توقيت تشيلي الرسمي|توقيت تشيلي الصيفي|||
+zone.meta.China	توقيت الصين|توقيت الصين الرسمي|توقيت الصين الصيفي|||
+zone.meta.Christmas	|توقيت جزر الكريسماس||||
+zone.meta.Cocos	|توقيت جزر كوكوس||||
+zone.meta.Colombia	توقيت كولومبيا|توقيت كولومبيا الرسمي|توقيت كولومبيا الصيفي|||
+zone.meta.Cook	توقيت جزر كووك|توقيت جزر كوك الرسمي|توقيت جزر كوك الصيفي|||
+zone.meta.Cuba	توقيت كوبا|توقيت كوبا الرسمي|توقيت كوبا الصيفي|||
+zone.meta.Davis	|توقيت دافيز||||
+zone.meta.DumontDUrville	|توقيت دي مونت دو روفيل||||
+zone.meta.East_Timor	|توقيت تيمور الشرقية||||
+zone.meta.Easter	توقيت جزيرة استر|توقيت جزيرة استر الرسمي|توقيت جزيرة استر الصيفي|||
+zone.meta.Ecuador	|توقيت الإكوادور||||
+zone.meta.Europe_Central	توقيت وسط أوروبا|توقيت وسط أوروبا الرسمي|توقيت وسط أوروبا الصيفي|||
+zone.meta.Europe_Eastern	توقيت شرق أوروبا|توقيت شرق أوروبا الرسمي|توقيت شرق أوروبا الصيفي|||
+zone.meta.Europe_Further_Eastern	|التوقيت الأوروبي (أكثر شرقًا)||||
+zone.meta.Europe_Western	توقيت غرب أوروبا|توقيت غرب أوروبا الرسمي|توقيت غرب أوروبا الصيفي|||
+zone.meta.Falkland	توقيت جزر فوكلاند|توقيت جزر فوكلاند الرسمي|توقيت جزر فوكلاند الصيفي|||
+zone.meta.Fiji	توقيت فيجي|توقيت فيجي الرسمي|توقيت فيجي الصيفي|||
+zone.meta.French_Guiana	|توقيت غويانا الفرنسية||||
+zone.meta.French_Southern	|توقيت المقاطعات الفرنسية الجنوبية والأنتارتيكية||||
+zone.meta.GMT	|توقيت غرينتش||||
+zone.meta.Galapagos	|توقيت غلاباغوس||||
+zone.meta.Gambier	|توقيت جامبير||||
+zone.meta.Georgia	توقيت جورجيا|توقيت جورجيا الرسمي|توقيت جورجيا الصيفي|||
+zone.meta.Gilbert_Islands	|توقيت جزر جيلبرت||||
+zone.meta.Greenland_Eastern	توقيت شرق غرينلاند|توقيت شرق غرينلاند الرسمي|توقيت شرق غرينلاند الصيفي|||
+zone.meta.Greenland_Western	توقيت غرب غرينلاند|توقيت غرب غرينلاند الرسمي|توقيت غرب غرينلاند الصيفي|||
+zone.meta.Guam	|توقيت غوام||||
+zone.meta.Gulf	|توقيت الخليج||||
+zone.meta.Guyana	|توقيت غيانا||||
+zone.meta.Hawaii	|توقيت هاواي ألوتيان الرسمي||||
+zone.meta.Hawaii_Aleutian	توقيت هاواي ألوتيان|توقيت هاواي ألوتيان الرسمي|توقيت هاواي ألوتيان الصيفي|||
+zone.meta.Hong_Kong	توقيت هونغ كونغ|توقيت هونغ كونغ الرسمي|توقيت هونغ كونغ الصيفي|||
+zone.meta.Hovd	توقيت هوفد|توقيت هوفد الرسمي|توقيت هوفد الصيفي|||
+zone.meta.India	|توقيت الهند||||
+zone.meta.Indian_Ocean	|توقيت المحيط الهندي||||
+zone.meta.Indochina	|توقيت الهند الصينية||||
+zone.meta.Indonesia_Central	|توقيت وسط إندونيسيا||||
+zone.meta.Indonesia_Eastern	|توقيت شرق إندونيسيا||||
+zone.meta.Indonesia_Western	|توقيت غرب إندونيسيا||||
+zone.meta.Iran	توقيت إيران|توقيت إيران الرسمي|توقيت إيران الصيفي|||
+zone.meta.Irkutsk	توقيت إركوتسك|توقيت إركوتسك الرسمي|توقيت إركوتسك الصيفي|||
+zone.meta.Israel	توقيت إسرائيل|توقيت إسرائيل الرسمي|توقيت إسرائيل الصيفي|||
+zone.meta.Japan	توقيت اليابان|توقيت اليابان الرسمي|توقيت اليابان الصيفي|||
+zone.meta.Kamchatka	توقيت كامشاتكا|توقيت بيتروبافلوفسك-كامتشاتسكي|توقيت بيتروبافلوفسك-كامتشاتسكي الصيفي|||
+zone.meta.Kazakhstan	|توقيت كازاخستان||||
+zone.meta.Kazakhstan_Eastern	|توقيت شرق كازاخستان||||
+zone.meta.Kazakhstan_Western	|توقيت غرب كازاخستان||||
+zone.meta.Korea	توقيت كوريا|توقيت كوريا الرسمي|توقيت كوريا الصيفي|||
+zone.meta.Kosrae	|توقيت كوسرا||||
+zone.meta.Krasnoyarsk	توقيت كراسنويارسك|توقيت كراسنويارسك الرسمي|التوقيت الصيفي لكراسنويارسك|||
+zone.meta.Kyrgystan	|توقيت قيرغيزستان||||
+zone.meta.Line_Islands	|توقيت جزر لاين||||
+zone.meta.Lord_Howe	توقيت لورد هاو|توقيت لورد هاو الرسمي|التوقيت الصيفي للورد هاو|||
+zone.meta.Magadan	توقيت ماغادان|توقيت ماغادان الرسمي|توقيت ماغادان الصيفي|||
+zone.meta.Malaysia	|توقيت ماليزيا||||
+zone.meta.Maldives	|توقيت جزر المالديف||||
+zone.meta.Marquesas	|توقيت ماركيساس||||
+zone.meta.Marshall_Islands	|توقيت جزر مارشال||||
+zone.meta.Mauritius	توقيت موريشيوس|توقيت موريشيوس الرسمي|توقيت موريشيوس الصيفي|||
+zone.meta.Mawson	|توقيت ماوسون||||
+zone.meta.Mexico_Pacific	توقيت المحيط الهادي للمكسيك|توقيت المحيط الهادي الرسمي للمكسيك|توقيت المحيط الهادي الصيفي للمكسيك|||
+zone.meta.Mongolia	توقيت أولان باتور|توقيت أولان باتور الرسمي|توقيت أولان باتور الصيفي|||
+zone.meta.Moscow	توقيت موسكو|توقيت موسكو الرسمي|توقيت موسكو الصيفي|||
+zone.meta.Myanmar	|توقيت ميانمار||||
+zone.meta.Nauru	|توقيت ناورو||||
+zone.meta.Nepal	|توقيت نيبال||||
+zone.meta.New_Caledonia	توقيت كاليدونيا الجديدة|توقيت كاليدونيا الجديدة الرسمي|توقيت كاليدونيا الجديدة الصيفي|||
+zone.meta.New_Zealand	توقيت نيوزيلندا|توقيت نيوزيلندا الرسمي|توقيت نيوزيلندا الصيفي|||
+zone.meta.Newfoundland	توقيت نيوفاوندلاند|توقيت نيوفاوندلاند الرسمي|توقيت نيوفاوندلاند الصيفي|||
+zone.meta.Niue	|توقيت نيوي||||
+zone.meta.Norfolk	توقيت جزيرة نورفولك|توقيت جزيرة نورفولك الرسمي|توقيت جزيرة نورفولك الصيفي|||
+zone.meta.Noronha	توقيت فيرناندو دي نورونها|توقيت فرناندو دي نورونها الرسمي|توقيت فرناندو دي نورونها الصيفي|||
+zone.meta.North_Mariana	|توقيت جزر ماريانا الشمالية||||
+zone.meta.Novosibirsk	توقيت نوفوسيبيرسك|توقيت نوفوسيبيرسك الرسمي|توقيت نوفوسيبيرسك الصيفي|||
+zone.meta.Omsk	توقيت أومسك|توقيت أومسك الرسمي|توقيت أومسك الصيفي|||
+zone.meta.Pakistan	توقيت باكستان|توقيت باكستان الرسمي|توقيت باكستان الصيفي|||
+zone.meta.Palau	|توقيت بالاو||||
+zone.meta.Papua_New_Guinea	|توقيت بابوا غينيا الجديدة||||
+zone.meta.Paraguay	توقيت باراغواي|توقيت باراغواي الرسمي|توقيت باراغواي الصيفي|||
+zone.meta.Peru	توقيت بيرو|توقيت بيرو الرسمي|توقيت بيرو الصيفي|||
+zone.meta.Philippines	توقيت الفيلبين|توقيت الفيلبين الرسمي|توقيت الفيلبين الصيفي|||
+zone.meta.Phoenix_Islands	|توقيت جزر فينكس||||
+zone.meta.Pierre_Miquelon	توقيت سانت بيير وميكولون|توقيت سانت بيير وميكولون الرسمي|توقيت سانت بيير وميكولون الصيفي|||
+zone.meta.Pitcairn	|توقيت بيتكيرن||||
+zone.meta.Ponape	|توقيت بونابي||||
+zone.meta.Pyongyang	|توقيت بيونغ يانغ||||
+zone.meta.Reunion	|توقيت روينيون||||
+zone.meta.Rothera	|توقيت روثيرا||||
+zone.meta.Sakhalin	توقيت ساخالين|توقيت ساخالين الرسمي|توقيت ساخالين الصيفي|||
+zone.meta.Samara	توقيت سامارا|توقيت سمارا|توقيت سمارا الصيفي|||
+zone.meta.Samoa	توقيت ساموا|توقيت ساموا الرسمي|توقيت ساموا الصيفي|||
+zone.meta.Seychelles	|توقيت سيشل||||
+zone.meta.Singapore	|توقيت سنغافورة||||
+zone.meta.Solomon	|توقيت جزر سليمان||||
+zone.meta.South_Georgia	|توقيت جنوب جورجيا||||
+zone.meta.Suriname	|توقيت سورينام||||
+zone.meta.Syowa	|توقيت سايووا||||
+zone.meta.Tahiti	|توقيت تاهيتي||||
+zone.meta.Taipei	توقيت تايبيه|توقيت تايبيه الرسمي|توقيت تايبيه الصيفي|||
+zone.meta.Tajikistan	|توقيت طاجكستان||||
+zone.meta.Tokelau	|توقيت توكيلاو||||
+zone.meta.Tonga	توقيت تونغا|توقيت تونغا الرسمي|توقيت تونغا الصيفي|||
+zone.meta.Truk	|توقيت شوك||||
+zone.meta.Turkmenistan	توقيت تركمانستان|توقيت تركمانستان الرسمي|توقيت تركمانستان الصيفي|||
+zone.meta.Tuvalu	|توقيت توفالو||||
+zone.meta.Uruguay	توقيت أوروغواي|توقيت أوروغواي الرسمي|توقيت أوروغواي الصيفي|||
+zone.meta.Uzbekistan	توقيت أوزبكستان|توقيت أوزبكستان الرسمي|توقيت أوزبكستان الصيفي|||
+zone.meta.Vanuatu	توقيت فانواتو|توقيت فانواتو الرسمي|توقيت فانواتو الصيفي|||
+zone.meta.Venezuela	|توقيت فنزويلا||||
+zone.meta.Vladivostok	توقيت فلاديفوستوك|توقيت فلاديفوستوك الرسمي|توقيت فلاديفوستوك الصيفي|||
+zone.meta.Volgograd	توقيت فولغوغراد|توقيت فولغوغراد الرسمي|توقيت فولغوغراد الصيفي|||
+zone.meta.Vostok	|توقيت فوستوك||||
+zone.meta.Wake	|توقيت جزيرة ويك||||
+zone.meta.Wallis	|توقيت واليس و فوتونا||||
+zone.meta.Yakutsk	توقيت ياكوتسك|توقيت ياكوتسك الرسمي|توقيت ياكوتسك الصيفي|||
+zone.meta.Yekaterinburg	توقيت يكاترينبورغ|توقيت يكاترينبورغ الرسمي|توقيت يكاترينبورغ الصيفي|||
+zone.meta.Yukon	|توقيت يوكون||||
+zone.name.Africa/Abidjan	أبيدجان||||||
+zone.name.Africa/Accra	أكرا||||||
+zone.name.Africa/Addis_Ababa	أديس أبابا||||||
+zone.name.Africa/Algiers	الجزائر||||||
+zone.name.Africa/Asmara	أسمرة||||||
+zone.name.Africa/Bamako	باماكو||||||
+zone.name.Africa/Bangui	بانغوي||||||
+zone.name.Africa/Banjul	بانجول||||||
+zone.name.Africa/Bissau	بيساو||||||
+zone.name.Africa/Blantyre	بلانتاير||||||
+zone.name.Africa/Brazzaville	برازافيل||||||
+zone.name.Africa/Bujumbura	بوجومبورا||||||
+zone.name.Africa/Cairo	القاهرة||||||
+zone.name.Africa/Casablanca	الدار البيضاء||||||
+zone.name.Africa/Ceuta	سيتا||||||
+zone.name.Africa/Conakry	كوناكري||||||
+zone.name.Africa/Dakar	داكار||||||
+zone.name.Africa/Dar_es_Salaam	دار السلام||||||
+zone.name.Africa/Djibouti	جيبوتي||||||
+zone.name.Africa/Douala	دوالا||||||
+zone.name.Africa/El_Aaiun	العيون||||||
+zone.name.Africa/Freetown	فري تاون||||||
+zone.name.Africa/Gaborone	غابورون||||||
+zone.name.Africa/Harare	هراري||||||
+zone.name.Africa/Johannesburg	جوهانسبرغ||||||
+zone.name.Africa/Juba	جوبا||||||
+zone.name.Africa/Kampala	كامبالا||||||
+zone.name.Africa/Khartoum	الخرطوم||||||
+zone.name.Africa/Kigali	كيغالي||||||
+zone.name.Africa/Kinshasa	كينشاسا||||||
+zone.name.Africa/Lagos	لاغوس||||||
+zone.name.Africa/Libreville	ليبرفيل||||||
+zone.name.Africa/Lome	لومي||||||
+zone.name.Africa/Luanda	لواندا||||||
+zone.name.Africa/Lubumbashi	لومبباشا||||||
+zone.name.Africa/Lusaka	لوساكا||||||
+zone.name.Africa/Malabo	مالابو||||||
+zone.name.Africa/Maputo	مابوتو||||||
+zone.name.Africa/Maseru	ماسيرو||||||
+zone.name.Africa/Mbabane	مباباني||||||
+zone.name.Africa/Mogadishu	مقديشيو||||||
+zone.name.Africa/Monrovia	مونروفيا||||||
+zone.name.Africa/Nairobi	نيروبي||||||
+zone.name.Africa/Ndjamena	نجامينا||||||
+zone.name.Africa/Niamey	نيامي||||||
+zone.name.Africa/Nouakchott	نواكشوط||||||
+zone.name.Africa/Ouagadougou	واغادوغو||||||
+zone.name.Africa/Porto-Novo	بورتو نوفو||||||
+zone.name.Africa/Sao_Tome	ساو تومي||||||
+zone.name.Africa/Tripoli	طرابلس||||||
+zone.name.Africa/Tunis	تونس||||||
+zone.name.Africa/Windhoek	ويندهوك||||||
+zone.name.America/Adak	أداك||||||
+zone.name.America/Anchorage	أنشوراج||||||
+zone.name.America/Anguilla	أنغويلا||||||
+zone.name.America/Antigua	أنتيغوا||||||
+zone.name.America/Araguaina	أروجوانيا||||||
+zone.name.America/Argentina/Buenos_Aires	بوينوس أيرس||||||
+zone.name.America/Argentina/Catamarca	كاتاماركا||||||
+zone.name.America/Argentina/Cordoba	كوردوبا||||||
+zone.name.America/Argentina/Jujuy	جوجو||||||
+zone.name.America/Argentina/La_Rioja	لا ريوجا||||||
+zone.name.America/Argentina/Mendoza	ميندوزا||||||
+zone.name.America/Argentina/Rio_Gallegos	ريو جالييوس||||||
+zone.name.America/Argentina/Salta	سالطا||||||
+zone.name.America/Argentina/San_Juan	سان خوان||||||
+zone.name.America/Argentina/San_Luis	سان لويس||||||
+zone.name.America/Argentina/Tucuman	تاكمان||||||
+zone.name.America/Argentina/Ushuaia	أشوا||||||
+zone.name.America/Aruba	أروبا||||||
+zone.name.America/Asuncion	أسونسيون||||||
+zone.name.America/Atikokan	كورال هاربر||||||
+zone.name.America/Bahia	باهيا||||||
+zone.name.America/Bahia_Banderas	باهيا بانديراس||||||
+zone.name.America/Barbados	بربادوس||||||
+zone.name.America/Belem	بلم||||||
+zone.name.America/Belize	بليز||||||
+zone.name.America/Blanc-Sablon	بلانك-سابلون||||||
+zone.name.America/Boa_Vista	باو فيستا||||||
+zone.name.America/Bogota	بوغوتا||||||
+zone.name.America/Boise	بويس||||||
+zone.name.America/Cambridge_Bay	كامبرديج باي||||||
+zone.name.America/Campo_Grande	كومبو جراند||||||
+zone.name.America/Cancun	كانكون||||||
+zone.name.America/Caracas	كاراكاس||||||
+zone.name.America/Cayenne	كايين||||||
+zone.name.America/Cayman	كايمان||||||
+zone.name.America/Chicago	شيكاغو||||||
+zone.name.America/Chihuahua	تشيواوا||||||
+zone.name.America/Ciudad_Juarez	سيوداد خواريز||||||
+zone.name.America/Costa_Rica	كوستاريكا||||||
+zone.name.America/Coyhaique	كويهايكيو||||||
+zone.name.America/Creston	كريستون||||||
+zone.name.America/Cuiaba	كيابا||||||
+zone.name.America/Curacao	كوراساو||||||
+zone.name.America/Danmarkshavn	دانمرك شافن||||||
+zone.name.America/Dawson	داوسان||||||
+zone.name.America/Dawson_Creek	داوسن كريك||||||
+zone.name.America/Denver	دنفر||||||
+zone.name.America/Detroit	ديترويت||||||
+zone.name.America/Dominica	دومينيكا||||||
+zone.name.America/Edmonton	ايدمونتون||||||
+zone.name.America/Eirunepe	ايرونبي||||||
+zone.name.America/El_Salvador	السلفادور||||||
+zone.name.America/Fort_Nelson	فورت نيلسون||||||
+zone.name.America/Fortaleza	فورتاليزا||||||
+zone.name.America/Glace_Bay	جلاس باي||||||
+zone.name.America/Goose_Bay	جوس باي||||||
+zone.name.America/Grand_Turk	غراند ترك||||||
+zone.name.America/Grenada	غرينادا||||||
+zone.name.America/Guadeloupe	غوادلوب||||||
+zone.name.America/Guatemala	غواتيمالا||||||
+zone.name.America/Guayaquil	غواياكويل||||||
+zone.name.America/Guyana	غيانا||||||
+zone.name.America/Halifax	هاليفاكس||||||
+zone.name.America/Havana	هافانا||||||
+zone.name.America/Hermosillo	هيرموسيلو||||||
+zone.name.America/Indiana/Indianapolis	إنديانابوليس||||||
+zone.name.America/Indiana/Knox	كونكس||||||
+zone.name.America/Indiana/Marengo	مارنجو||||||
+zone.name.America/Indiana/Petersburg	بيترسبرغ||||||
+zone.name.America/Indiana/Tell_City	مدينة تل، إنديانا||||||
+zone.name.America/Indiana/Vevay	فيفاي||||||
+zone.name.America/Indiana/Vincennes	فينسينس||||||
+zone.name.America/Indiana/Winamac	ويناماك||||||
+zone.name.America/Inuvik	اينوفيك||||||
+zone.name.America/Iqaluit	اكويلت||||||
+zone.name.America/Jamaica	جامايكا||||||
+zone.name.America/Juneau	جوني||||||
+zone.name.America/Kentucky/Louisville	لويس فيل||||||
+zone.name.America/Kentucky/Monticello	مونتيسيلو||||||
+zone.name.America/Kralendijk	كرالنديك||||||
+zone.name.America/La_Paz	لا باز||||||
+zone.name.America/Lima	ليما||||||
+zone.name.America/Los_Angeles	لوس انجلوس||||||
+zone.name.America/Lower_Princes	حي الأمير السفلي||||||
+zone.name.America/Maceio	ماشيو||||||
+zone.name.America/Managua	ماناغوا||||||
+zone.name.America/Manaus	ماناوس||||||
+zone.name.America/Marigot	ماريغوت||||||
+zone.name.America/Martinique	المارتينيك||||||
+zone.name.America/Matamoros	ماتاموروس||||||
+zone.name.America/Mazatlan	مازاتلان||||||
+zone.name.America/Menominee	مينوميني||||||
+zone.name.America/Merida	ميريدا||||||
+zone.name.America/Metlakatla	ميتلاكاتلا||||||
+zone.name.America/Mexico_City	مكسيكو سيتي||||||
+zone.name.America/Miquelon	مكويلون||||||
+zone.name.America/Moncton	وينكتون||||||
+zone.name.America/Monterrey	مونتيري||||||
+zone.name.America/Montevideo	مونتفيديو||||||
+zone.name.America/Montserrat	مونتسيرات||||||
+zone.name.America/Nassau	ناسو||||||
+zone.name.America/New_York	نيويورك||||||
+zone.name.America/Nome	نوم||||||
+zone.name.America/Noronha	نوروناه||||||
+zone.name.America/North_Dakota/Beulah	بيولا، داكوتا الشمالية||||||
+zone.name.America/North_Dakota/Center	سنتر||||||
+zone.name.America/North_Dakota/New_Salem	نيو ساليم||||||
+zone.name.America/Nuuk	غودثاب||||||
+zone.name.America/Ojinaga	أوجيناجا||||||
+zone.name.America/Panama	بنما||||||
+zone.name.America/Paramaribo	باراماريبو||||||
+zone.name.America/Phoenix	فينكس||||||
+zone.name.America/Port-au-Prince	بورت أو برنس||||||
+zone.name.America/Port_of_Spain	بورت أوف سبين||||||
+zone.name.America/Porto_Velho	بورتو فيلو||||||
+zone.name.America/Puerto_Rico	بورتوريكو||||||
+zone.name.America/Punta_Arenas	بونتا أريناز||||||
+zone.name.America/Rankin_Inlet	رانكن انلت||||||
+zone.name.America/Recife	ريسيف||||||
+zone.name.America/Regina	ريجينا||||||
+zone.name.America/Resolute	ريزولوت||||||
+zone.name.America/Rio_Branco	ريوبرانكو||||||
+zone.name.America/Santarem	سانتاريم||||||
+zone.name.America/Santiago	سانتياغو||||||
+zone.name.America/Santo_Domingo	سانتو دومينغو||||||
+zone.name.America/Sao_Paulo	ساو باولو||||||
+zone.name.America/Scoresbysund	سكورسبيسند||||||
+zone.name.America/Sitka	سيتكا||||||
+zone.name.America/St_Barthelemy	سانت بارتيليمي||||||
+zone.name.America/St_Johns	سانت جونس||||||
+zone.name.America/St_Kitts	سانت كيتس||||||
+zone.name.America/St_Lucia	سانت لوشيا||||||
+zone.name.America/St_Thomas	سانت توماس||||||
+zone.name.America/St_Vincent	سانت فنسنت||||||
+zone.name.America/Swift_Current	سوفت كارنت||||||
+zone.name.America/Tegucigalpa	تيغوسيغالبا||||||
+zone.name.America/Thule	ثيل||||||
+zone.name.America/Tijuana	تيخوانا||||||
+zone.name.America/Toronto	تورونتو||||||
+zone.name.America/Tortola	تورتولا||||||
+zone.name.America/Vancouver	فانكوفر||||||
+zone.name.America/Whitehorse	وايت هورس||||||
+zone.name.America/Winnipeg	وينيبيج||||||
+zone.name.America/Yakutat	ياكوتات||||||
+zone.name.Antarctica/Casey	كاساي||||||
+zone.name.Antarctica/Davis	دافيز||||||
+zone.name.Antarctica/DumontDUrville	دي مونت دو روفيل||||||
+zone.name.Antarctica/Macquarie	ماكواري||||||
+zone.name.Antarctica/Mawson	ماوسون||||||
+zone.name.Antarctica/McMurdo	ماك موردو||||||
+zone.name.Antarctica/Palmer	بالمير||||||
+zone.name.Antarctica/Rothera	روثيرا||||||
+zone.name.Antarctica/Syowa	سايووا||||||
+zone.name.Antarctica/Troll	ترول||||||
+zone.name.Antarctica/Vostok	فوستوك||||||
+zone.name.Arctic/Longyearbyen	لونجيربين||||||
+zone.name.Asia/Aden	عدن||||||
+zone.name.Asia/Almaty	ألماتي||||||
+zone.name.Asia/Amman	عمّان||||||
+zone.name.Asia/Anadyr	أندير||||||
+zone.name.Asia/Aqtau	أكتاو||||||
+zone.name.Asia/Aqtobe	أكتوب||||||
+zone.name.Asia/Ashgabat	عشق آباد||||||
+zone.name.Asia/Atyrau	أتيراو||||||
+zone.name.Asia/Baghdad	بغداد||||||
+zone.name.Asia/Bahrain	البحرين||||||
+zone.name.Asia/Baku	باكو||||||
+zone.name.Asia/Bangkok	بانكوك||||||
+zone.name.Asia/Barnaul	بارناول||||||
+zone.name.Asia/Beirut	بيروت||||||
+zone.name.Asia/Bishkek	بشكيك||||||
+zone.name.Asia/Brunei	بروناي||||||
+zone.name.Asia/Chita	تشيتا||||||
+zone.name.Asia/Colombo	كولومبو||||||
+zone.name.Asia/Damascus	دمشق||||||
+zone.name.Asia/Dhaka	دكا||||||
+zone.name.Asia/Dili	ديلي||||||
+zone.name.Asia/Dubai	دبي||||||
+zone.name.Asia/Dushanbe	دوشانبي||||||
+zone.name.Asia/Famagusta	فاماغوستا||||||
+zone.name.Asia/Gaza	غزة||||||
+zone.name.Asia/Hebron	هيبرون (مدينة الخليل)||||||
+zone.name.Asia/Ho_Chi_Minh	مدينة هو تشي منة||||||
+zone.name.Asia/Hong_Kong	هونغ كونغ||||||
+zone.name.Asia/Hovd	هوفد||||||
+zone.name.Asia/Irkutsk	ايركيتسك||||||
+zone.name.Asia/Jakarta	جاكرتا||||||
+zone.name.Asia/Jayapura	جايابيورا||||||
+zone.name.Asia/Jerusalem	القدس||||||
+zone.name.Asia/Kabul	كابول||||||
+zone.name.Asia/Kamchatka	كامتشاتكا||||||
+zone.name.Asia/Karachi	كراتشي||||||
+zone.name.Asia/Kathmandu	كاتماندو||||||
+zone.name.Asia/Khandyga	خانديجا||||||
+zone.name.Asia/Kolkata	كالكتا||||||
+zone.name.Asia/Krasnoyarsk	كراسنويارسك||||||
+zone.name.Asia/Kuala_Lumpur	كوالا لامبور||||||
+zone.name.Asia/Kuching	كيشينج||||||
+zone.name.Asia/Kuwait	الكويت||||||
+zone.name.Asia/Macau	ماكاو||||||
+zone.name.Asia/Magadan	مجادن||||||
+zone.name.Asia/Makassar	ماكسار||||||
+zone.name.Asia/Manila	مانيلا||||||
+zone.name.Asia/Muscat	مسقط||||||
+zone.name.Asia/Nicosia	نيقوسيا||||||
+zone.name.Asia/Novokuznetsk	نوفوكوزنتسك||||||
+zone.name.Asia/Novosibirsk	نوفوسبيرسك||||||
+zone.name.Asia/Omsk	أومسك||||||
+zone.name.Asia/Oral	أورال||||||
+zone.name.Asia/Phnom_Penh	بنوم بنه||||||
+zone.name.Asia/Pontianak	بونتيانك||||||
+zone.name.Asia/Pyongyang	بيونغ يانغ||||||
+zone.name.Asia/Qatar	قطر||||||
+zone.name.Asia/Qostanay	قوستاناي||||||
+zone.name.Asia/Qyzylorda	كيزيلوردا||||||
+zone.name.Asia/Riyadh	الرياض||||||
+zone.name.Asia/Sakhalin	سكالين||||||
+zone.name.Asia/Samarkand	سمرقند||||||
+zone.name.Asia/Seoul	سول||||||
+zone.name.Asia/Shanghai	شنغهاي||||||
+zone.name.Asia/Singapore	سنغافورة||||||
+zone.name.Asia/Srednekolymsk	سريدنكوليمسك||||||
+zone.name.Asia/Taipei	تايبيه||||||
+zone.name.Asia/Tashkent	طشقند||||||
+zone.name.Asia/Tbilisi	تبليسي||||||
+zone.name.Asia/Tehran	طهران||||||
+zone.name.Asia/Thimphu	تيمفو||||||
+zone.name.Asia/Tokyo	طوكيو||||||
+zone.name.Asia/Tomsk	تومسك||||||
+zone.name.Asia/Ulaanbaatar	آلانباتار||||||
+zone.name.Asia/Urumqi	أرومكي||||||
+zone.name.Asia/Ust-Nera	أوست نيرا||||||
+zone.name.Asia/Vientiane	فيانتيان||||||
+zone.name.Asia/Vladivostok	فلاديفوستك||||||
+zone.name.Asia/Yakutsk	ياكتسك||||||
+zone.name.Asia/Yangon	رانغون||||||
+zone.name.Asia/Yekaterinburg	يكاترنبيرج||||||
+zone.name.Asia/Yerevan	يريفان||||||
+zone.name.Atlantic/Azores	أزورس||||||
+zone.name.Atlantic/Bermuda	برمودا||||||
+zone.name.Atlantic/Canary	كناري||||||
+zone.name.Atlantic/Cape_Verde	الرأس الأخضر||||||
+zone.name.Atlantic/Faroe	فارو||||||
+zone.name.Atlantic/Madeira	ماديرا||||||
+zone.name.Atlantic/Reykjavik	ريكيافيك||||||
+zone.name.Atlantic/South_Georgia	جورجيا الجنوبية||||||
+zone.name.Atlantic/St_Helena	سانت هيلينا||||||
+zone.name.Atlantic/Stanley	استانلي||||||
+zone.name.Australia/Adelaide	أديليد||||||
+zone.name.Australia/Brisbane	برسيبان||||||
+zone.name.Australia/Broken_Hill	بروكن هيل||||||
+zone.name.Australia/Darwin	دارون||||||
+zone.name.Australia/Eucla	أوكلا||||||
+zone.name.Australia/Hobart	هوبارت||||||
+zone.name.Australia/Lindeman	ليندمان||||||
+zone.name.Australia/Lord_Howe	لورد هاو||||||
+zone.name.Australia/Melbourne	ميلبورن||||||
+zone.name.Australia/Perth	برثا||||||
+zone.name.Australia/Sydney	سيدني||||||
+zone.name.Europe/Amsterdam	أمستردام||||||
+zone.name.Europe/Andorra	أندورا||||||
+zone.name.Europe/Astrakhan	أستراخان||||||
+zone.name.Europe/Athens	أثينا||||||
+zone.name.Europe/Belgrade	بلغراد||||||
+zone.name.Europe/Berlin	برلين||||||
+zone.name.Europe/Bratislava	براتيسلافا||||||
+zone.name.Europe/Brussels	بروكسل||||||
+zone.name.Europe/Bucharest	بوخارست||||||
+zone.name.Europe/Budapest	بودابست||||||
+zone.name.Europe/Busingen	بوسنغن||||||
+zone.name.Europe/Chisinau	تشيسيناو||||||
+zone.name.Europe/Copenhagen	كوبنهاغن||||||
+zone.name.Europe/Dublin	دبلن|||توقيت أيرلندا الرسمي|||
+zone.name.Europe/Gibraltar	جبل طارق||||||
+zone.name.Europe/Guernsey	غيرنزي||||||
+zone.name.Europe/Helsinki	هلسنكي||||||
+zone.name.Europe/Isle_of_Man	جزيرة مان||||||
+zone.name.Europe/Istanbul	إسطنبول||||||
+zone.name.Europe/Jersey	جيرسي||||||
+zone.name.Europe/Kaliningrad	كالينجراد||||||
+zone.name.Europe/Kirov	كيروف||||||
+zone.name.Europe/Kyiv	كييف||||||
+zone.name.Europe/Lisbon	لشبونة||||||
+zone.name.Europe/Ljubljana	ليوبليانا||||||
+zone.name.Europe/London	لندن|||توقيت بريطانيا الصيفي|||
+zone.name.Europe/Luxembourg	لوكسمبورغ||||||
+zone.name.Europe/Madrid	مدريد||||||
+zone.name.Europe/Malta	مالطة||||||
+zone.name.Europe/Mariehamn	ماريهامن||||||
+zone.name.Europe/Minsk	مينسك||||||
+zone.name.Europe/Monaco	موناكو||||||
+zone.name.Europe/Moscow	موسكو||||||
+zone.name.Europe/Oslo	أوسلو||||||
+zone.name.Europe/Paris	باريس||||||
+zone.name.Europe/Podgorica	بودغوريكا||||||
+zone.name.Europe/Prague	براغ||||||
+zone.name.Europe/Riga	ريغا||||||
+zone.name.Europe/Rome	روما||||||
+zone.name.Europe/Samara	سمراء||||||
+zone.name.Europe/San_Marino	سان مارينو||||||
+zone.name.Europe/Sarajevo	سراييفو||||||
+zone.name.Europe/Saratov	ساراتوف||||||
+zone.name.Europe/Simferopol	سيمفروبول||||||
+zone.name.Europe/Skopje	سكوبي||||||
+zone.name.Europe/Sofia	صوفيا||||||
+zone.name.Europe/Stockholm	ستوكهولم||||||
+zone.name.Europe/Tallinn	تالين||||||
+zone.name.Europe/Tirane	تيرانا||||||
+zone.name.Europe/Ulyanovsk	أوليانوفسك||||||
+zone.name.Europe/Vaduz	فادوز||||||
+zone.name.Europe/Vatican	الفاتيكان||||||
+zone.name.Europe/Vienna	فيينا||||||
+zone.name.Europe/Vilnius	فيلنيوس||||||
+zone.name.Europe/Volgograd	فولوجراد||||||
+zone.name.Europe/Warsaw	وارسو||||||
+zone.name.Europe/Zagreb	زغرب||||||
+zone.name.Europe/Zurich	زيورخ||||||
+zone.name.Indian/Antananarivo	أنتاناناريفو||||||
+zone.name.Indian/Chagos	تشاغوس||||||
+zone.name.Indian/Christmas	كريسماس||||||
+zone.name.Indian/Cocos	كوكوس||||||
+zone.name.Indian/Comoro	جزر القمر||||||
+zone.name.Indian/Kerguelen	كيرغويلين||||||
+zone.name.Indian/Mahe	ماهي||||||
+zone.name.Indian/Maldives	المالديف||||||
+zone.name.Indian/Mauritius	موريشيوس||||||
+zone.name.Indian/Mayotte	مايوت||||||
+zone.name.Indian/Reunion	ريونيون||||||
+zone.name.Pacific/Apia	أبيا||||||
+zone.name.Pacific/Auckland	أوكلاند||||||
+zone.name.Pacific/Bougainville	بوغانفيل||||||
+zone.name.Pacific/Chatham	تشاثام||||||
+zone.name.Pacific/Chuuk	ترك||||||
+zone.name.Pacific/Easter	استر||||||
+zone.name.Pacific/Efate	إيفات||||||
+zone.name.Pacific/Fakaofo	فاكاوفو||||||
+zone.name.Pacific/Fiji	فيجي||||||
+zone.name.Pacific/Funafuti	فونافوتي||||||
+zone.name.Pacific/Galapagos	جلاباجوس||||||
+zone.name.Pacific/Gambier	جامبير||||||
+zone.name.Pacific/Guadalcanal	غوادالكانال||||||
+zone.name.Pacific/Guam	غوام||||||
+zone.name.Pacific/Honolulu	هونولولو||||||
+zone.name.Pacific/Kanton	كانتون||||||
+zone.name.Pacific/Kiritimati	كيريتي ماتي||||||
+zone.name.Pacific/Kosrae	كوسرا||||||
+zone.name.Pacific/Kwajalein	كواجالين||||||
+zone.name.Pacific/Majuro	ماجورو||||||
+zone.name.Pacific/Marquesas	ماركيساس||||||
+zone.name.Pacific/Midway	ميدواي||||||
+zone.name.Pacific/Nauru	ناورو||||||
+zone.name.Pacific/Niue	نيوي||||||
+zone.name.Pacific/Norfolk	نورفولك||||||
+zone.name.Pacific/Noumea	نوميا||||||
+zone.name.Pacific/Pago_Pago	باغو باغو||||||
+zone.name.Pacific/Palau	بالاو||||||
+zone.name.Pacific/Pitcairn	بيتكيرن||||||
+zone.name.Pacific/Pohnpei	باناب||||||
+zone.name.Pacific/Port_Moresby	بور مورسبي||||||
+zone.name.Pacific/Rarotonga	راروتونغا||||||
+zone.name.Pacific/Saipan	سايبان||||||
+zone.name.Pacific/Tahiti	تاهيتي||||||
+zone.name.Pacific/Tarawa	تاراوا||||||
+zone.name.Pacific/Tongatapu	تونغاتابو||||||
+zone.name.Pacific/Wake	واك||||||
+zone.name.Pacific/Wallis	واليس||||||
+zone.name.UTC	||التوقيت العالمي المنسق|||UTC|
+=ar-AE
+currency.BND	دولار بروناي||$
+relative.long.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
+relative.narrow.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
+relative.short.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
+=ar-BH
+nu	arab|arab
+=ar-DJ
+currency.DJF	فرنك جيبوتي|Fdj|
+nu	arab|arab
+=ar-DZ
+date.buddhist.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.buddhist.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.buddhist.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.gregorian.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.japanese.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.roc.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-EG
+name.language.da	الدنماركية
+nu	arab|arab
+=ar-EH
+=ar-ER
+currency.ERN	ناكفا أريتري|Nfk|
+nu	arab|arab
+=ar-IL
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
+nu	arab|arab
+=ar-IQ
+date.buddhist.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.buddhist.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.sa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.gregorian.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.sa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.japanese.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.sa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.roc.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.sa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+nu	arab|arab
+=ar-JO
+date.buddhist.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.buddhist.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.gregorian.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.japanese.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.roc.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+nu	arab|arab
+=ar-KM
+currency.KMF	فرنك جزر القمر|CF|
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+nu	arab|arab
+=ar-KW
+nu	arab|arab
+=ar-LB
+currency.SDG	جنيه سوداني|||جنيه سوداني|few=جنيهات سودانية|many=جنيهًا سودانيًا
+date.buddhist.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.buddhist.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.gregorian.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.japanese.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.roc.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+nu	arab|arab
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-LY
+date.gregorian.period.fa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=في المساء|night2=ل
+name.language.arn	المابودونجونية
+name.language.gn	الغورانية
+name.language.hsb	صوربيا العليا
+name.language.lo	اللاوو
+name.language.sh	الكرواتية الصربية
+name.language.sma	سامي الجنوبية
+name.language.sw	السواحيلية
+name.language.sw-CD	السواحيلية الكونغولية
+name.language.ti	التيغرينية
+name.region.EA	سبتة ومليلية
+name.region.MS	مونتيسيرات
+name.region.UY	أوروغواي
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-MA
+date.buddhist.month.fa	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.buddhist.month.fn	ي|ف|م|أ|م|ن|ل|غ|ش|ك|ب|د
+date.buddhist.month.fw	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.gregorian.month.fa	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.gregorian.month.fn	ي|ف|م|أ|م|ن|ل|غ|ش|ك|ب|د
+date.gregorian.month.fw	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.japanese.month.fa	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.japanese.month.fn	ي|ف|م|أ|م|ن|ل|غ|ش|ك|ب|د
+date.japanese.month.fw	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.roc.month.fa	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+date.roc.month.fn	ي|ف|م|أ|م|ن|ل|غ|ش|ك|ب|د
+date.roc.month.fw	يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-MR
+date.buddhist.month.fa	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.buddhist.month.fn	ي|ف|م|إ|و|ن|ل|غ|ش|ك|ب|د
+date.buddhist.month.fw	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.gregorian.month.fa	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.gregorian.month.fn	ي|ف|م|إ|و|ن|ل|غ|ش|ك|ب|د
+date.gregorian.month.fw	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.japanese.month.fa	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.japanese.month.fn	ي|ف|م|إ|و|ن|ل|غ|ش|ك|ب|د
+date.japanese.month.fw	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.roc.month.fa	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+date.roc.month.fn	ي|ف|م|إ|و|ن|ل|غ|ش|ك|ب|د
+date.roc.month.fw	يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
+nu	arab|arab
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-OM
+nu	arab|arab
+=ar-PS
+date.buddhist.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.buddhist.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.gregorian.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.japanese.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.roc.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+nu	arab|arab
+=ar-QA
+nu	arab|arab
+=ar-SA
+date.gregorian.period.fa	am=ص|pm=م|morning1=فجرًا|morning2=ص|afternoon1=ظهرًا|afternoon2=بعد الظهر|evening1=مساءً|night1=في المساء|night2=ل
+name.language.ar-001	العربية الرسمية الحديثة
+name.language.arn	المابودونجونية
+name.language.gn	الغورانية
+name.language.hsb	صوربيا العليا
+name.language.lo	اللاوو
+name.language.sh	الكرواتية الصربية
+name.language.sma	سامي الجنوبية
+name.language.sw	السواحيلية
+name.language.sw-CD	السواحيلية الكونغولية
+name.language.te	التيلوجو
+name.language.ti	التيغرينية
+name.region.AC	جزيرة أسينشين
+name.region.EA	سبتة ومليلية
+name.region.MO	ماكاو الصينية (منطقة إدارية خاصة)
+name.region.MS	مونتيسيرات
+name.region.UY	أوروغواي
+name.short.region.MO	ماكاو
+nu	arab|arab
+symbols.latn	.|,|٪|‎+|‎-|~|E|∞|ليس رقمًا|:||
+unit.long.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.long.centimeter	سنتيمتر|{0}/سنتيمتر|{0} سنتيمتر|two=سنتيمتران|few={0} سنتيمترات|many={0} سنتيمترًا
+unit.long.foot	قدم|{0} لكل قدم|{0} قدم|one=قدم|two=قدمان|few={0} أقدام|many={0} قدمًا
+unit.long.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.long.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.long.kilogram	كيلوغرام|{0}/كيلوغرام|{0} كيلوغرام|two=كيلوغرامان|few={0} كيلوغرامات|many={0} كيلوغرامًا
+unit.long.kilometer	كيلومتر|{0}/كيلومتر|{0} كيلومتر|two=كيلومتران|few={0} كيلومترات|many={0} كيلومترًا
+unit.long.kilometer-per-hour	كيلومتر في الساعة||{0} كيلومتر في الساعة|two=كيلومتران في الساعة|few={0} كيلومترات في الساعة|many={0} كيلومترًا في الساعة
+unit.long.liter	لتر|{0} لكل لتر|{0} لتر|one=لتر|two=لتران|few={0} لترات|many={0} لترًا
+unit.long.meter	متر|{0} لكل متر|{0} متر|one=متر|two=متران|few={0} أمتار|many={0} مترًا
+unit.long.meter-per-second	متر في الثانية||{0} متر في الثانية|two=متران في الثانية|few={0} أمتار في الثانية|many={0} مترًا في الثانية
+unit.long.mile-per-gallon	ميل لكل غالون||{0} ميل لكل غالون|two={0} ميلان لكل غالون|few={0} أميال لكل غالون|many={0} ميلًا لكل غالون
+unit.long.mile-per-hour	ميل في الساعة||{0} ميل في الساعة|two=ميلان في الساعة|few={0} أميال في الساعة|many={0} ميلًا في الساعة
+unit.long.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.long.millimeter	مليمتر||{0} مليمتر|two=مليمتران|many={0} مليمترًا
+unit.long.second	ثانية|{0} في الثانية|{0} ثانية|one=ثانية|two=ثانيتان|few={0} ثوانٍ
+unit.long.yard	ياردة||{0} ياردة|one=ياردة|two=ياردتان|few={0} ياردات
+unit.narrow.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.narrow.gram	غم|{0} غ|{0} غم
+unit.narrow.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.narrow.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.narrow.kilogram	كغم|{0}/كغ|{0} كغم
+unit.narrow.meter	متر|{0}/م|{0} م
+unit.narrow.mile-per-gallon	ميل/غالون||{0} ميل/غالون|two=ميلان/غالون|few={0} أميال/غالون|many={0} ميلًا/غالون
+unit.narrow.mile-per-hour	ميل/س||{0} ميل/س|two=ميلان/س|few={0} أميال/س|many={0} ميلًا/س
+unit.narrow.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.narrow.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|few={0} أرطال|many={0} رطلُا
+unit.narrow.year	سنوات|{0}/سنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+unit.short.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.short.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة س|two=أونصتان سائلتان|few={0} أونصات سائلة|many={0} أونصة س
+unit.short.foot	قدم|{0}/قدم|{0} قدم|one=قدم|two=قدمان|few={0} أقدام|many={0} قدمًا
+unit.short.gram	غرام|{0}/غرام|{0} غرام|one=غرام|two=غرامان|few={0} غرامات|many={0} غرامًا
+unit.short.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.short.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.short.liter	لتر|{0}/ل|{0} لتر|one=لتر|two=لتران|few={0} لترات|many={0} لترًا
+unit.short.liter-per-kilometer	لتر/كم||{0} لتر/كم|two=لتران/كم|few={0} لترات/كم|many={0} لترًا/كم
+unit.short.mile	ميل||{0} ميل|one=ميل|two=ميلان|few={0} أميال
+unit.short.mile-per-gallon	ميل/غالون||{0} ميل/غالون|two=ميلان/غالون|few={0} أميال/غالون|many={0} ميلًا/غالون
+unit.short.mile-per-hour	ميل/س||{0} ميل/س|two=ميلان/س|few={0} أميال/س|many={0} ميلًا/س
+unit.short.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.short.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|few={0} أرطال|many={0} رطلُا
+unit.short.yard	ياردة||{0} ياردة|one=ياردة|two=ياردتان|few={0} ياردات
+unit.short.year	سنوات|{0}/سنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+=ar-SD
+nu	arab|arab
+=ar-SO
+currency.SOS	شلن صومالي|S|
+nu	arab|arab
+symbols.latn	.|,|٪|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-SS
+currency.GBP	جنيه إسترليني|GB£|UK£
+currency.SSP	جنيه جنوب السودان|£||جنيه جنوب السودان|two=جنيهان جنوب السودان|few=جنيهات جنوب السودان|many=جنيهًا جنوب السودان
+nu	arab|arab
+=ar-SY
+date.buddhist.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.buddhist.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.buddhist.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.gregorian.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.gregorian.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.japanese.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.japanese.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fa	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+date.roc.month.fn	ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
+date.roc.month.fw	كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
+nu	arab|arab
+=ar-TD
+nu	arab|arab
+=ar-TN
+date.buddhist.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.buddhist.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.buddhist.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.gregorian.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.gregorian.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.japanese.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.japanese.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.month.fa	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+date.roc.month.fn	ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+date.roc.month.fw	جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-YE
+nu	arab|arab

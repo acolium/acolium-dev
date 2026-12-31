@@ -1,0 +1,1 @@
+function run(){const a=[];for(let i=0;i<6000;i++)a.push({id:i,name:'row '+i,values:[i,i/2,null,true]});const t=JSON.stringify(a);const b=JSON.parse(t);globalThis.held=b;return t.length+b.length;}run()

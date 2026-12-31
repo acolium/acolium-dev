@@ -4879,14 +4879,13 @@ fn parse_flex_flow_shorthand(source: &str) -> Option<Property> {
             }
             direction = parsed;
             direction_seen = true;
-        } else if let Some(parsed) = parse_flex_wrap(value) {
+        } else {
+            let parsed = parse_flex_wrap(value)?;
             if wrap_seen {
                 return None;
             }
             wrap = parsed;
             wrap_seen = true;
-        } else {
-            return None;
         }
     }
 
@@ -6132,14 +6131,13 @@ fn parse_outline_components(source: &str) -> Option<OutlineShorthandValue> {
             }
             style = parsed_style;
             saw_style = true;
-        } else if let Some(parsed_color) = parse_border_color(component) {
+        } else {
+            let parsed_color = parse_border_color(component)?;
             if saw_color {
                 return None;
             }
             color = parsed_color;
             saw_color = true;
-        } else {
-            return None;
         }
     }
 
@@ -6239,14 +6237,13 @@ fn parse_border_components(source: &str) -> Option<(SpacingLength, BorderStyle, 
                 BorderStyle::Solid
             };
             saw_style = true;
-        } else if let Some(parsed_color) = parse_border_color(component) {
+        } else {
+            let parsed_color = parse_border_color(component)?;
             if saw_color {
                 return None;
             }
             color = Some(parsed_color);
             saw_color = true;
-        } else {
-            return None;
         }
     }
 

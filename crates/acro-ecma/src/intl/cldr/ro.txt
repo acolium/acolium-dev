@@ -1,0 +1,2185 @@
+=ro
+compact.currency.latn.03	0 K ¤
+compact.currency.latn.04	00 K ¤
+compact.currency.latn.05	000 K ¤
+compact.currency.latn.06	0 mil. ¤
+compact.currency.latn.07	00 mil. ¤
+compact.currency.latn.08	000 mil. ¤
+compact.currency.latn.09	0 mld. ¤
+compact.currency.latn.10	00 mld. ¤
+compact.currency.latn.11	000 mld. ¤
+compact.currency.latn.12	0 tril. ¤
+compact.currency.latn.13	00 tril. ¤
+compact.currency.latn.14	000 tril. ¤
+compact.long.latn.03	0 de mii|one=0 mie|few=0 mii
+compact.long.latn.04	00 de mii|one=00 mie|few=00 mii
+compact.long.latn.05	000 de mii|one=000 mie|few=000 mii
+compact.long.latn.06	0 de milioane|one=0 milion|few=0 milioane
+compact.long.latn.07	00 de milioane|one=00 milion|few=00 milioane
+compact.long.latn.08	000 de milioane|one=000 milion|few=000 milioane
+compact.long.latn.09	0 de miliarde|one=0 miliard|few=0 miliarde
+compact.long.latn.10	00 de miliarde|one=00 miliard|few=00 miliarde
+compact.long.latn.11	000 de miliarde|one=000 miliard|few=000 miliarde
+compact.long.latn.12	0 de trilioane|one=0 trilion|few=0 trilioane
+compact.long.latn.13	00 de trilioane|one=00 trilion|few=00 trilioane
+compact.long.latn.14	000 de trilioane|one=000 trilion|few=000 trilioane
+compact.short.latn.03	0 K
+compact.short.latn.04	00 K
+compact.short.latn.05	000 K
+compact.short.latn.06	0 mil.
+compact.short.latn.07	00 mil.
+compact.short.latn.08	000 mil.
+compact.short.latn.09	0 mld.
+compact.short.latn.10	00 mld.
+compact.short.latn.11	000 mld.
+compact.short.latn.12	0 tril.
+compact.short.latn.13	00 tril.
+compact.short.latn.14	000 tril.
+currency-name.latn	{0} de {1}|one={0} {1}|few={0} {1}
+currency.AED	dirham din Emiratele Arabe Unite|||dirhami din Emiratele Arabe Unite|one=dirham din Emiratele Arabe Unite
+currency.AFN	afgani afgan||؋|afgani afgani|one=afgani afgan
+currency.ALL	lek||
+currency.AMD	dram armenesc||֏|drami armenești|one=dram armenesc
+currency.AOA	kwanza angoleză||Kz|kwanze angoleze|one=kwanza angoleză
+currency.ARS	peso argentinian||$|pesos argentinieni|one=peso argentinian
+currency.AUD	dolar australian||$|dolari australieni|one=dolar australian
+currency.AWG	florin aruban|||florini arubani|one=florin aruban
+currency.AZN	manat azer||₼|manați azeri|one=manat azer
+currency.BAM	marcă convertibilă||KM|mărci convertibile|one=marcă convertibilă
+currency.BBD	dolar din Barbados||$|dolari din Barbados|one=dolar din Barbados
+currency.BDT	taka din Bangladesh||৳
+currency.BHD	dinar din Bahrain|||dinari din Bahrain|one=dinar din Bahrain
+currency.BIF	franc burundez|||franci burundezi|one=franc burundez
+currency.BMD	dolar din Bermuda||$|dolari din Bermuda|one=dolar din Bermuda
+currency.BND	dolar din Brunei||$|dolari Brunei|one=dolar din Brunei|few=dolari din Brunei
+currency.BOB	boliviano||Bs
+currency.BRL	real||R$|reali|one=real
+currency.BSD	dolar din Bahamas||$|dolari din Bahamas|one=dolar din Bahamas
+currency.BTN	ngultrum din Bhutan||
+currency.BWP	pula Botswana||P
+currency.BYN	rublă belarusă||р.|ruble belaruse|one=rublă belarusă
+currency.BZD	dolar din Belize||$|dolari din Belize|one=dolar din Belize
+currency.CAD	dolar canadian||$|dolari canadieni|one=dolar canadian
+currency.CDF	franc congolez|||franci congolezi|one=franc congolez
+currency.CHF	franc elvețian|||franci elvețieni|one=franc elvețian
+currency.CLP	peso chilian||$|pesos chilieni|one=peso chilian
+currency.CNY	yuan chinezesc||¥|yuani chinezești|one=yuan chinezesc
+currency.COP	peso columbian||$|pesos columbieni|one=peso columbian
+currency.CRC	colón costarican||₡|colóni costaricani|one=colón costarican
+currency.CUP	peso cubanez||$|pesos cubanezi|one=peso cubanez
+currency.CVE	escudo caboverdian|||escudo caboverdieni|one=escudo caboverdian
+currency.CZK	coroană cehă||Kč|coroane cehe|one=coroană cehă
+currency.DJF	franc djiboutian|||franci djiboutieni|one=franc djiboutian
+currency.DKK	coroană daneză||kr|coroane daneze|one=coroană daneză
+currency.DOP	peso dominican||$|pesos dominicani|one=peso dominican
+currency.DZD	dinar algerian|||dinari algerieni|one=dinar algerian
+currency.EGP	liră egipteană||E£|lire egiptene|one=liră egipteană
+currency.ERN	nakfa eritreeană|||nakfa eritreene|one=nakfa eritreeană
+currency.ETB	birr etiopian|||birri etiopieni|one=birr etiopian
+currency.EUR	euro||€
+currency.FJD	dolar fijian||$|dolari fijieni|one=dolar fijian
+currency.FKP	liră din Insulele Falkland||£|lire din Insulele Falkland|one=liră din Insulele Falkland
+currency.GBP	liră sterlină||£|lire sterline|one=liră sterlină
+currency.GEL	lari georgian||₾|lari georgieni|one=lari georgian
+currency.GHS	cedi ghanez||GH₵|cedi ghanezi|one=cedi ghanez
+currency.GIP	liră din Gibraltar||£|lire Gibraltar|one=liră din Gibraltar|few=lire din Gibraltar
+currency.GMD	dalasi din Gambia||
+currency.GNF	franc guineean||FG|franci guineeni|one=franc guineean
+currency.GTQ	quetzal guatemalez||Q|quetzali guatemalezi|one=quetzal guatemalez
+currency.GYD	dolar guyanez||$|dolari guyanezi|one=dolar guyanez
+currency.HKD	dolar din Hong Kong||$|dolari din Hong Kong|one=dolar din Hong Kong
+currency.HNL	lempira honduriană||L|lempire honduriene|one=lempiră honduriană
+currency.HTG	gourde din Haiti||
+currency.HUF	forint||Ft|forinți|one=forint
+currency.IDR	rupie indoneziană||Rp|rupii indoneziene|one=rupie indoneziană
+currency.ILS	shekel israelian nou||₪|shekeli israelieni noi|one=shekel israelian nou
+currency.INR	rupie indiană||₹|rupii indiene|one=rupie indiană
+currency.IQD	dinar irakian|||dinari irakieni|one=dinar irakian
+currency.IRR	rial iranian|||riali iranieni|one=rial iranian
+currency.ISK	coroană islandeză||kr|coroane islandeze|one=coroană islandeză
+currency.JMD	dolar jamaican||$|dolari jamaicani|one=dolar jamaican
+currency.JOD	dinar iordanian|||dinari iordanieni|one=dinar iordanian
+currency.JPY	yen japonez||¥|yeni japonezi|one=yen japonez
+currency.KES	șiling kenyan|||șilingi kenyeni|one=șiling kenyan
+currency.KGS	som kârgâz||⃀|somi kârgâzi|one=som kârgâz
+currency.KHR	riel cambodgian||៛|rieli cambodgieni|one=riel cambodgian
+currency.KMF	franc comorian||CF|franci comorieni|one=franc comorian
+currency.KPW	won nord-coreean||₩|woni nord-coreeni|one=won nord-coreean
+currency.KRW	won sud-coreean||₩|woni sud-coreeni|one=won sud-coreean
+currency.KWD	dinar kuweitian|||dinari kuweitieni|one=dinar kuweitian
+currency.KYD	dolar din Insulele Cayman||$|dolari din Insulele Cayman|one=dolar din Insulele Cayman
+currency.KZT	tenge kazahă||₸|tenge kazahe|one=tenge kazahă
+currency.LAK	kip laoțian||₭|kipi laoțieni|one=kip laoțian
+currency.LBP	liră libaneză||L£|lire libaneze|one=liră libaneză
+currency.LKR	rupie srilankeză||Rs|rupii srilankeze|one=rupie srilankeză
+currency.LRD	dolar liberian||$|dolari liberieni|one=dolar liberian
+currency.LSL	loti lesothian|||maloti lesothieni|one=loti lesothian
+currency.LYD	dinar libian|||dinari libieni|one=dinar libian
+currency.MAD	dirham marocan|||dirhami marocani|one=dirham marocan
+currency.MDL	leu moldovenesc|||lei moldovenești|one=leu moldovenesc
+currency.MGA	ariary malgaș||Ar|ariary malgași|one=ariary malgaș
+currency.MKD	denar|||denari|one=denar
+currency.MMK	kyat din Myanmar||K|kyați din Myanmar|one=kyat din Myanmar
+currency.MNT	tugrik mongol||₮|tugrici mongoli|one=tugrik mongol
+currency.MOP	pataca din Macao||
+currency.MRU	ouguiya mauritană|||ouguiya mauritane|one=ouguiya mauritană
+currency.MUR	rupie mauritiană||Rs|rupii mauritiene|one=rupie mauritiană
+currency.MVR	rufiyaa maldiviană|||rufiyaa maldiviene|one=rufiyaa maldiviană
+currency.MWK	kwacha malawiană|||kwache malawiene|one=kwacha malawiană
+currency.MXN	peso mexican||$|pesos mexicani|one=peso mexican
+currency.MYR	ringgit malaiezian||RM|ringgit malaiezieni|one=ringgit malaiezian
+currency.MZN	metical mozambican|||meticali mozambicani|one=metical mozambican
+currency.NAD	dolar namibian||$|dolari namibieni|one=dolar namibian
+currency.NGN	naira nigeriană||₦|naire nigeriene|one=naira nigeriană
+currency.NIO	córdoba oro||C$|córdobe oro|one=córdoba oro
+currency.NOK	coroană norvegiană||kr|coroane norvegiene|one=coroană norvegiană
+currency.NPR	rupie nepaleză||Rs|rupii nepaleze|one=rupie nepaleză
+currency.NZD	dolar neozeelandez||$|dolari neozeelandezi|one=dolar neozeelandez
+currency.OMR	rial omanez|||riali omanezi|one=rial omanez
+currency.PAB	balboa panameză|||balboa panameze|one=balboa panameză
+currency.PEN	sol|||soli|one=sol
+currency.PGK	kina din Papua-Noua Guinee||
+currency.PHP	peso filipinez||₱|pesos filipinezi|one=peso filipinez
+currency.PKR	rupie pakistaneză||Rs|rupii pakistaneze|one=rupie pakistaneză
+currency.PLN	zlot||zł|zloți|one=zlot
+currency.PYG	guarani||₲
+currency.QAR	rial qatarian|||riali qatarieni|one=rial qatarian
+currency.RON	leu românesc||lei|lei românești|one=leu românesc
+currency.RSD	dinar sârbesc|||dinari sârbești|one=dinar sârbesc
+currency.RUB	rublă rusească||₽|ruble rusești|one=rublă rusească
+currency.RWF	franc rwandez||RF|franci rwandezi|one=franc rwandez
+currency.SAR	rial saudit|||riali saudiți|one=rial saudit
+currency.SBD	dolar din Insulele Solomon||$|dolari din Insulele Solomon|one=dolar din Insulele Solomon
+currency.SCR	rupie seychelleză|||rupii seychelleze|one=rupie seychelleză
+currency.SDG	liră sudaneză|||lire sudaneze|one=liră sudaneză
+currency.SEK	coroană suedeză||kr|coroane suedeze|one=coroană suedeză
+currency.SGD	dolar singaporez||$|dolari singaporezi|one=dolar singaporez
+currency.SHP	liră din Sfânta Elena (Sfânta Elena și Ascension)||£|lire din Sfânta Elena (Sfânta Elena și Ascension)|one=liră din Sfânta Elena (Sfânta Elena și Ascension)
+currency.SLE	leone din Sierra Leone|||leoni din Sierra Leone|one=leone din Sierra Leone
+currency.SOS	șiling somalez|||șilingi somalezi|one=șiling somalez
+currency.SRD	dolar surinamez||$|dolari surinamezi|one=dolar surinamez
+currency.SSP	liră din Sudanul de Sud||£|lire din Sudanul de Sud|one=liră din Sudanul de Sud
+currency.STN	dobra din São Tomé și Príncipe||Db|dobre din São Tomé și Príncipe|one=dobra din São Tomé și Príncipe
+currency.SYP	liră siriană||£|lire siriene|one=liră siriană
+currency.SZL	lilangeni din Swaziland|||emalangeni din Swaziland|one=lilangeni din Swaziland
+currency.THB	baht thailandez||฿|bahți thailandezi|one=baht thailandez
+currency.TJS	somoni tadjic|||somoni tadjici|one=somoni tajdic
+currency.TMT	manat turkmen|||manat turkmeni|one=manat turkmen
+currency.TND	dinar tunisian|||dinari tunisieni|one=dinar tunisian
+currency.TOP	pa’anga tongană||T$|pa’anga tongane|one=pa’anga tongană
+currency.TRY	liră turcească||₺|lire turcești|one=liră turcească
+currency.TTD	dolar din Trinidad și Tobago||$|dolari din Trinidad și Tobago|one=dolar din Trinidad și Tobago
+currency.TWD	dolar nou din Taiwan||NT$|dolari noi Taiwan|one=dolar nou din Taiwan|few=dolari noi din Taiwan
+currency.TZS	șiling tanzanian|||șilingi tanzanieni|one=șiling tanzanian
+currency.UAH	grivnă||₴|grivne|one=grivnă
+currency.UGX	șiling ugandez|||șilingi ugandezi|one=șiling ugandez
+currency.USD	dolar american||$|dolari americani|one=dolar american
+currency.UYU	peso uruguayan||$|pesos uruguayeni|one=peso uruguayan
+currency.UZS	sum Uzbekistan||
+currency.VES	bolívar soberano|||bolívari soberano|one=bolívar soberano
+currency.VND	dong vietnamez||₫|dongi vietnamezi|one=dong vietnamez
+currency.VUV	vatu din Vanuatu||
+currency.WST	tala samoană|||tala samoană|few=tala samoane
+currency.XAF	franc CFA BEAC|FCFA||franci CFA central-africani|one=franc CFA BEAC|few=franci CFA BEAC
+currency.XCD	dolar est-caraib||$|dolari est-caraibi|one=dolar est-caraib
+currency.XCG	gulden caraib|Cg.||guldeni caraibi|one=gulden caraib
+currency.XOF	franc CFA BCEAO|F CFA||franci CFA BCEAO|one=franc CFA BCEAO
+currency.XPF	franc CFP|CFPF||franci CFP|one=franc CFP
+currency.XXX	monedă necunoscută|¤||(monedă necunoscută)|one=(unitate monetară necunoscută)
+currency.YER	rial yemenit|||riali yemeniți|one=rial yemenit
+currency.ZAR	rand sud-african||R|ranzi sud-africani|one=rand sud-african
+currency.ZMW	kwacha zambian||ZK|kwache zambiene|one=kwacha zambian
+currency.ZWG	Zimbabwe Gold||
+date.buddhist.era.a	e.b.
+date.buddhist.era.w	era budistă
+date.buddhist.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.buddhist.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.buddhist.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	A.M.
+date.coptic.era.w	după Anno Martyrum
+date.coptic.month.fa	Thout|Paopi|Hathor|Koiak|Tobi|Meshir|Paremhat|Paremoude|Pashons|Paoni|Epip|Mesori|Pi Kogi Enavot
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Thout|Paopi|Hathor|Koiak|Tobi|Meshir|Paremhat|Paremoude|Pashons|Paoni|Epip|Mesori|Pi Kogi Enavot
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	meskerem|taqemt|hedar|tahsas|ter|yekatit|megabit|miazia|genbot|sene|hamle|nehase|pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	meskerem|taqemt|hedar|tahsas|ter|yekatit|megabit|miazia|genbot|sene|hamle|nehase|pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	MM.y G
+date.generic.format.yyyyMEd	E, dd.MM.y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	dd.MM.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM.y – MM.y G|y=MM.y – MM.y G
+date.generic.range.yMEd	d=E, dd.MM.y – E, dd.MM.y G|M=E, dd.MM.y – E, dd.MM.y G|y=E, dd.MM.y – E, dd.MM.y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=dd.MM.y – dd.MM.y G|M=dd.MM.y – dd.MM.y G|y=dd.MM.y – dd.MM.y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|dd.MM.y G|dd.MM.y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	dum.|lun.|mar.|mie.|joi|vin.|sâm.
+date.gregorian.day.fn	D|L|M|M|J|V|S
+date.gregorian.day.fw	duminică|luni|marți|miercuri|joi|vineri|sâmbătă
+date.gregorian.era.a	î.Hr.|d.Hr.
+date.gregorian.era.w	înainte de Hristos|după Hristos
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MM.y G
+date.gregorian.format.GyMEd	E, dd.MM.y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	dd.MM.y G
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, dd.MM
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd.MM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	E, dd.MM.y
+date.gregorian.format.yMM	MM.y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'la' {0}|{1} 'la' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.gregorian.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.gregorian.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.gregorian.period.fa	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.period.fn	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.period.fw	midnight=la miezul nopții|am=a.m.|noon=la amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=MM.y GGGGG – MM.y GGGGG|M=MM.y – MM.y GGGGG|y=MM.y – MM.y GGGGG
+date.gregorian.range.GyMEd	d=E, dd.MM.y – E, dd.MM.y GGGGG|G=E, dd.MM.y GGGGG – E, dd.MM.y GGGGG|M=E, dd.MM.y – E, dd.MM.y GGGGG|y=E, dd.MM.y – E, dd.MM.y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=dd.MM.y – dd.MM.y GGGGG|G=dd.MM.y GGGGG – dd.MM.y GGGGG|M=dd.MM.y – dd.MM.y GGGGG|y=dd.MM.y – dd.MM.y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, dd.MM – E, dd.MM|M=E, dd.MM – E, dd.MM
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM – dd.MM|M=dd.MM – dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=E, dd.MM.y – E, dd.MM.y|M=E, dd.MM.y – E, dd.MM.y|y=E, dd.MM.y – E, dd.MM.y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd.MM.y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	A.M.
+date.hebrew.month.fa	Tișrei|Heșvan|Kislev|Tevet|Șevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tammuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tișrei|Heșvan|Kislev|Tevet|Șevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tammuz|Av|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyeshta|Aashaadha|Shraavana|Bhadrapada|Ashwin|Kartik|Margashirsha|Pausha|Magh|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyeshta|Aashaadha|Shraavana|Bhadrapada|Ashwin|Kartik|Margashirsha|Pausha|Magh|Phalguna
+date.islamic.era.a	AH|BH
+date.islamic.era.w	A.H.|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.japanese.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.japanese.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.persian.era.a	A.P.
+date.persian.era.w	Anno Persico
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|A-Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|A-Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.roc.era.a	î.R.C.|R.C.
+date.roc.era.w	înainte de Republica China|Republica China
+date.roc.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.roc.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.roc.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+grouping	1
+list.conjunction.long	{0} și {1}|{0}, {1}|{0}, {1}|{0} și {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} și {1}|{0}, {1}|{0}, {1}|{0} și {1}
+list.disjunction.long	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.disjunction.narrow	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.disjunction.short	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.unit.long	{0} și {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	calendar budist
+name.calendar.chinese	calendar chinezesc
+name.calendar.coptic	calendar copt
+name.calendar.dangi	calendar dangi
+name.calendar.ethioaa	calendar etiopian amete alem
+name.calendar.ethiopic	calendar etiopian
+name.calendar.gregory	calendar gregorian
+name.calendar.hebrew	calendar ebraic
+name.calendar.indian	calendar național indian
+name.calendar.islamic	calendarul hegirei
+name.calendar.islamic-civil	calendarul hegirei (tabular, civil)
+name.calendar.islamic-umalqura	calendarul hegirei (Umm al-Qura)
+name.calendar.iso8601	calendar ISO-8601
+name.calendar.japanese	calendar japonez
+name.calendar.persian	calendar persan
+name.calendar.roc	calendarul Republicii Chineze
+name.language.aa	afar
+name.language.ab	abhază
+name.language.ace	aceh
+name.language.ach	acoli
+name.language.ada	adangme
+name.language.ady	adyghe
+name.language.ae	avestană
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkadiană
+name.language.ale	aleută
+name.language.am	amharică
+name.language.an	aragoneză
+name.language.ang	engleză veche
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabă
+name.language.ar-001	arabă standard modernă
+name.language.arc	aramaică
+name.language.arn	mapuche
+name.language.arp	arapaho
+name.language.ars	arabă najdi
+name.language.arw	arawak
+name.language.as	asameză
+name.language.asa	asu
+name.language.ast	asturiană
+name.language.atj	atikamekw
+name.language.av	avară
+name.language.awa	awadhi
+name.language.ay	aymara
+name.language.az	azeră
+name.language.ba	bașkiră
+name.language.bal	baluchi
+name.language.ban	balineză
+name.language.bas	basaa
+name.language.bax	bamun
+name.language.bbj	ghomala
+name.language.be	belarusă
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bulgară
+name.language.bgc	haryanvi
+name.language.bgn	baluchi occidentală
+name.language.bho	bhojpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengaleză
+name.language.bo	tibetană
+name.language.br	bretonă
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosniacă
+name.language.bss	akoose
+name.language.bua	buriat
+name.language.bug	bugineză
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	catalană
+name.language.cad	caddo
+name.language.car	carib
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	chakma
+name.language.ce	cecenă
+name.language.ceb	cebuană
+name.language.cgg	chiga
+name.language.ch	chamorro
+name.language.chb	chibcha
+name.language.chg	chagatai
+name.language.chk	chuukese
+name.language.chm	mari
+name.language.chn	jargon chinook
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	cherokee
+name.language.chy	cheyenne
+name.language.ckb	kurdă centrală
+name.language.clc	chilcotin
+name.language.co	corsicană
+name.language.cop	coptă
+name.language.cr	cree
+name.language.crg	michif
+name.language.crh	turcă crimeeană
+name.language.crj	cree de sud-est
+name.language.crk	cree (Prerii)
+name.language.crl	cree de nord-est
+name.language.crm	cree (Moose)
+name.language.crr	algonquiană Carolina
+name.language.crs	creolă franceză seselwa
+name.language.cs	cehă
+name.language.csb	cașubiană
+name.language.csw	cree (Mlaștini)
+name.language.cu	slavonă
+name.language.cv	ciuvașă
+name.language.cy	galeză
+name.language.da	daneză
+name.language.dak	dakota
+name.language.dar	dargwa
+name.language.dav	taita
+name.language.de	germană
+name.language.de-CH	germană standard (Elveția)
+name.language.del	delaware
+name.language.den	slave
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	sorabă de jos
+name.language.dua	duala
+name.language.dum	neerlandeză medie
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	dyula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	ewe
+name.language.efi	efik
+name.language.egy	egipteană veche
+name.language.eka	ekajuk
+name.language.el	greacă
+name.language.elx	elamită
+name.language.en	engleză
+name.language.enm	engleză medie
+name.language.eo	esperanto
+name.language.es	spaniolă
+name.language.es-ES	spaniolă (Europa)
+name.language.et	estonă
+name.language.eu	bască
+name.language.ewo	ewondo
+name.language.fa	persană
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulah
+name.language.fi	finlandeză
+name.language.fil	filipineză
+name.language.fj	fijiană
+name.language.fo	feroeză
+name.language.fr	franceză
+name.language.frc	franceză cajun
+name.language.frm	franceză medie
+name.language.fro	franceză veche
+name.language.frr	frizonă nordică
+name.language.frs	frizonă orientală
+name.language.fur	friulană
+name.language.fy	frizonă occidentală
+name.language.ga	irlandeză
+name.language.gaa	ga
+name.language.gag	găgăuză
+name.language.gan	chineză gan
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gd	gaelică scoțiană
+name.language.gez	geez
+name.language.gil	gilbertină
+name.language.gl	galiciană
+name.language.gmh	germană înaltă medie
+name.language.gn	guarani
+name.language.goh	germană înaltă veche
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotică
+name.language.grb	grebo
+name.language.grc	greacă veche
+name.language.gsw	germană (Elveția)
+name.language.gu	gujarati
+name.language.guz	gusii
+name.language.gv	manx
+name.language.gwi	gwichʼin
+name.language.ha	hausa
+name.language.hai	haida
+name.language.hak	chineză hakka
+name.language.haw	hawaiiană
+name.language.hax	haida de sud
+name.language.he	ebraică
+name.language.hi	hindi
+name.language.hil	hiligaynon
+name.language.hit	hitită
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	croată
+name.language.hsb	sorabă de sus
+name.language.hsn	chineză xiang
+name.language.ht	haitiană
+name.language.hu	maghiară
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	armeană
+name.language.hz	herero
+name.language.ia	interlingua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indoneziană
+name.language.ie	interlingue
+name.language.ig	igbo
+name.language.ii	yi din Sichuan
+name.language.ik	inupiak
+name.language.ikt	inuktitut canadiană occidentală
+name.language.ilo	iloko
+name.language.inh	ingușă
+name.language.io	ido
+name.language.is	islandeză
+name.language.it	italiană
+name.language.iu	inuktitut
+name.language.ja	japoneză
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	iudeo-persană
+name.language.jrb	iudeo-arabă
+name.language.jv	javaneză
+name.language.ka	georgiană
+name.language.kaa	karakalpak
+name.language.kab	kabyle
+name.language.kac	kachin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardian
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	congoleză
+name.language.kgp	kaingang
+name.language.kha	khasi
+name.language.kho	khotaneză
+name.language.khq	koyra chiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	kazahă
+name.language.kkj	kako
+name.language.kl	kalaallisut
+name.language.kln	kalenjin
+name.language.km	khmeră
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	coreeană
+name.language.koi	komi-permiak
+name.language.kok	konkani
+name.language.kos	kosrae
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karaceai-balkar
+name.language.krl	kareliană
+name.language.kru	kurukh
+name.language.ks	cașmiră
+name.language.ksb	shambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurdă
+name.language.kum	kumyk
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	cornică
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kârgâză
+name.language.la	latină
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxemburgheză
+name.language.lez	lezghian
+name.language.lg	ganda
+name.language.li	limburgheză
+name.language.lij	liguriană
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombardă
+name.language.ln	lingala
+name.language.lo	laoțiană
+name.language.lol	mongo
+name.language.lou	creolă (Louisiana)
+name.language.loz	lozi
+name.language.lrc	luri de nord
+name.language.lsm	saamia
+name.language.lt	lituaniană
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	mizo
+name.language.luy	luyia
+name.language.lv	letonă
+name.language.mad	madureză
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makasar
+name.language.man	mandingo
+name.language.mas	masai
+name.language.mde	maba
+name.language.mdf	moksha
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisyen
+name.language.mg	malgașă
+name.language.mga	irlandeză medie
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mh	marshalleză
+name.language.mi	maori
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	macedoneană
+name.language.ml	malayalam
+name.language.mn	mongolă
+name.language.mnc	manciuriană
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	mossi
+name.language.mr	marathi
+name.language.ms	malaeză
+name.language.mt	malteză
+name.language.mua	mundang
+name.language.mul	mai multe limbi
+name.language.mus	creek
+name.language.mwl	mirandeză
+name.language.mwr	marwari
+name.language.my	birmană
+name.language.mye	myene
+name.language.myv	erzya
+name.language.mzn	mazanderani
+name.language.na	nauru
+name.language.nan	chineză min nan
+name.language.nap	napolitană
+name.language.naq	nama
+name.language.nb	norvegiană bokmål
+name.language.nd	ndebele de nord
+name.language.nds	germana de jos
+name.language.nds-NL	saxona de jos
+name.language.ne	nepaleză
+name.language.new	newari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niueană
+name.language.nl	neerlandeză
+name.language.nl-BE	flamandă
+name.language.nmg	kwasio
+name.language.nn	norvegiană nynorsk
+name.language.nnh	ngiemboon
+name.language.no	norvegiană
+name.language.nog	nogai
+name.language.non	nordică veche
+name.language.nqo	n’ko
+name.language.nr	ndebele de sud
+name.language.nso	sotho de nord
+name.language.nus	nuer
+name.language.nv	navajo
+name.language.nwc	newari clasică
+name.language.ny	nyanja
+name.language.nym	nyamwezi
+name.language.nyn	nyankole
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	occitană
+name.language.oj	ojibwa
+name.language.ojb	ojibwa de nord-vest
+name.language.ojc	ojibwa centrală
+name.language.ojs	oji-cree
+name.language.ojw	ojibwa de vest
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	odia
+name.language.os	osetă
+name.language.osa	osage
+name.language.ota	turcă otomană
+name.language.pa	punjabi
+name.language.pag	pangasinan
+name.language.pal	pahlavi
+name.language.pam	pampanga
+name.language.pap	papiamento
+name.language.pau	palauană
+name.language.pcm	pidgin nigerian
+name.language.peo	persană veche
+name.language.phn	feniciană
+name.language.pi	pali
+name.language.pis	pijin
+name.language.pl	poloneză
+name.language.pon	pohnpeiană
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	prusacă
+name.language.pro	provensală veche
+name.language.ps	paștună
+name.language.pt	portugheză
+name.language.pt-PT	portugheză (Europa)
+name.language.qu	quechua
+name.language.quc	quiché
+name.language.raj	rajasthani
+name.language.rap	rapanui
+name.language.rar	rarotongan
+name.language.rhg	rohingya
+name.language.rm	romanșă
+name.language.rn	kirundi
+name.language.ro	română
+name.language.rof	rombo
+name.language.rom	romani
+name.language.ru	rusă
+name.language.rup	aromână
+name.language.rw	kinyarwanda
+name.language.rwk	rwa
+name.language.sa	sanscrită
+name.language.sad	sandawe
+name.language.sah	sakha
+name.language.sam	aramaică samariteană
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.sba	ngambay
+name.language.sbp	sangu
+name.language.sc	sardiniană
+name.language.scn	siciliană
+name.language.sco	scots
+name.language.sd	sindhi
+name.language.sdh	kurdă de sud
+name.language.se	sami de nord
+name.language.see	seneca
+name.language.seh	sena
+name.language.sel	selkup
+name.language.ses	koyraboro Senni
+name.language.sg	sango
+name.language.sga	irlandeză veche
+name.language.sh	sârbo-croată
+name.language.shi	tachelhit
+name.language.shn	shan
+name.language.shu	arabă ciadiană
+name.language.si	singhaleză
+name.language.sid	sidamo
+name.language.sk	slovacă
+name.language.sl	slovenă
+name.language.slh	lushootseed de usd
+name.language.sm	samoană
+name.language.sma	sami de sud
+name.language.smj	sami lule
+name.language.smn	sami inari
+name.language.sms	sami skolt
+name.language.sn	shona
+name.language.snk	soninke
+name.language.so	somaleză
+name.language.sog	sogdien
+name.language.sq	albaneză
+name.language.sr	sârbă
+name.language.srn	sranan tongo
+name.language.srr	serer
+name.language.ss	swati
+name.language.ssy	saho
+name.language.st	sesotho
+name.language.str	salish (Strâmtori)
+name.language.su	sundaneză
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumeriană
+name.language.sv	suedeză
+name.language.sw	swahili
+name.language.sw-CD	swahili (R.D. Congo)
+name.language.swb	comoreză
+name.language.syc	siriacă clasică
+name.language.syr	siriacă
+name.language.szl	sileziană
+name.language.ta	tamilă
+name.language.tce	tutchone de sud
+name.language.te	telugu
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadjică
+name.language.tgx	tagish
+name.language.th	thailandeză
+name.language.tht	tahltan
+name.language.ti	tigrină
+name.language.tig	tigre
+name.language.tk	turkmenă
+name.language.tkl	tokelau
+name.language.tl	tagalog
+name.language.tlh	klingoniană
+name.language.tli	tlingit
+name.language.tmh	tamashek
+name.language.tn	setswana
+name.language.to	tongană
+name.language.tog	nyasa tonga
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turcă
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsi	tsimshian
+name.language.tt	tătară
+name.language.ttm	tutchone de nord
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitiană
+name.language.tyv	tuvană
+name.language.tzm	tamazight din Atlasul Central
+name.language.udm	udmurt
+name.language.ug	uigură
+name.language.uga	ugaritică
+name.language.uk	ucraineană
+name.language.umb	umbundu
+name.language.und	limbă necunoscută
+name.language.ur	urdu
+name.language.uz	uzbecă
+name.language.ve	venda
+name.language.vec	venetă
+name.language.vi	vietnameză
+name.language.vmw	makhuwa
+name.language.vo	volapuk
+name.language.vot	votică
+name.language.vun	vunjo
+name.language.wa	valonă
+name.language.wae	walser
+name.language.wal	wolaita
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	warlpiri
+name.language.wo	wolof
+name.language.wuu	chineză wu
+name.language.xal	calmucă
+name.language.xh	xhosa
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yap	yapeză
+name.language.yav	yangben
+name.language.ybb	yemba
+name.language.yi	idiș
+name.language.yo	yoruba
+name.language.yrl	nheengatu
+name.language.yue	cantoneză
+name.language.za	zhuang
+name.language.zap	zapotecă
+name.language.zbl	simboluri Bilss
+name.language.zen	zenaga
+name.language.zgh	tamazight standard marocană
+name.language.zh	chineză
+name.language.zh-Hans	chineză simplificată
+name.language.zh-Hant	chineză tradițională
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	fară conținut lingvistic
+name.language.zza	zaza
+name.long.field.day	zi
+name.long.field.dayPeriod	a.m./p.m.
+name.long.field.era	eră
+name.long.field.hour	oră
+name.long.field.minute	minut
+name.long.field.month	lună
+name.long.field.quarter	trimestru
+name.long.field.second	secundă
+name.long.field.timeZoneName	fus orar
+name.long.field.weekOfYear	săptămână
+name.long.field.weekday	ziua din săptămână
+name.long.field.year	an
+name.narrow.field.day	zi
+name.narrow.field.dayPeriod	a.m./p.m.
+name.narrow.field.era	eră
+name.narrow.field.hour	h
+name.narrow.field.minute	m
+name.narrow.field.month	lună
+name.narrow.field.quarter	trim.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	fus
+name.narrow.field.weekOfYear	săpt.
+name.narrow.field.weekday	ziua din săpt.
+name.narrow.field.year	an
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Lume
+name.region.002	Africa
+name.region.003	America de Nord
+name.region.005	America de Sud
+name.region.009	Oceania
+name.region.011	Africa Occidentală
+name.region.013	America Centrală
+name.region.014	Africa Orientală
+name.region.015	Africa Septentrională
+name.region.017	Africa Centrală
+name.region.018	Africa Meridională
+name.region.019	Americi
+name.region.021	America Septentrională
+name.region.029	Caraibe
+name.region.030	Asia Orientală
+name.region.034	Asia Meridională
+name.region.035	Asia de Sud-Est
+name.region.039	Europa Meridională
+name.region.053	Australasia
+name.region.054	Melanezia
+name.region.057	Regiunea Micronezia
+name.region.061	Polinezia
+name.region.142	Asia
+name.region.143	Asia Centrală
+name.region.145	Asia Occidentală
+name.region.150	Europa
+name.region.151	Europa Orientală
+name.region.154	Europa Septentrională
+name.region.155	Europa Occidentală
+name.region.202	Africa Subsahariană
+name.region.419	America Latină
+name.region.AC	Insula Ascension
+name.region.AD	Andorra
+name.region.AE	Emiratele Arabe Unite
+name.region.AF	Afganistan
+name.region.AG	Antigua și Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albania
+name.region.AM	Armenia
+name.region.AO	Angola
+name.region.AQ	Antarctica
+name.region.AR	Argentina
+name.region.AS	Samoa Americană
+name.region.AT	Austria
+name.region.AU	Australia
+name.region.AW	Aruba
+name.region.AX	Insulele Åland
+name.region.AZ	Azerbaidjan
+name.region.BA	Bosnia și Herțegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Belgia
+name.region.BF	Burkina Faso
+name.region.BG	Bulgaria
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint-Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Insulele Caraibe Olandeze
+name.region.BR	Brazilia
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Insula Bouvet
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Insulele Cocos (Keeling)
+name.region.CD	Congo - Kinshasa
+name.region.CF	Republica Centrafricană
+name.region.CG	Congo - Brazzaville
+name.region.CH	Elveția
+name.region.CI	Côte d’Ivoire
+name.region.CK	Insulele Cook
+name.region.CL	Chile
+name.region.CM	Camerun
+name.region.CN	China
+name.region.CO	Columbia
+name.region.CP	Insula Clipperton
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Capul Verde
+name.region.CW	Curaçao
+name.region.CX	Insula Christmas
+name.region.CY	Cipru
+name.region.CZ	Cehia
+name.region.DE	Germania
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Danemarca
+name.region.DM	Dominica
+name.region.DO	Republica Dominicană
+name.region.DZ	Algeria
+name.region.EA	Ceuta și Melilla
+name.region.EC	Ecuador
+name.region.EE	Estonia
+name.region.EG	Egipt
+name.region.EH	Sahara Occidentală
+name.region.ER	Eritreea
+name.region.ES	Spania
+name.region.ET	Etiopia
+name.region.EU	Uniunea Europeană
+name.region.EZ	Zona euro
+name.region.FI	Finlanda
+name.region.FJ	Fiji
+name.region.FK	Insulele Falkland
+name.region.FM	Micronezia
+name.region.FO	Insulele Feroe
+name.region.FR	Franța
+name.region.GA	Gabon
+name.region.GB	Regatul Unit
+name.region.GD	Grenada
+name.region.GE	Georgia
+name.region.GF	Guyana Franceză
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Groenlanda
+name.region.GM	Gambia
+name.region.GN	Guineea
+name.region.GP	Guadelupa
+name.region.GQ	Guineea Ecuatorială
+name.region.GR	Grecia
+name.region.GS	Georgia de Sud și Insulele Sandwich de Sud
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guineea-Bissau
+name.region.GY	Guyana
+name.region.HK	R.A.S. Hong Kong, China
+name.region.HM	Insula Heard și Insulele McDonald
+name.region.HN	Honduras
+name.region.HR	Croația
+name.region.HT	Haiti
+name.region.HU	Ungaria
+name.region.IC	Insulele Canare
+name.region.ID	Indonezia
+name.region.IE	Irlanda
+name.region.IL	Israel
+name.region.IM	Insula Man
+name.region.IN	India
+name.region.IO	Teritoriul Britanic din Oceanul Indian
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Islanda
+name.region.IT	Italia
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Iordania
+name.region.JP	Japonia
+name.region.KE	Kenya
+name.region.KG	Kârgâzstan
+name.region.KH	Cambodgia
+name.region.KI	Kiribati
+name.region.KM	Comore
+name.region.KN	Saint Kitts și Nevis
+name.region.KP	Coreea de Nord
+name.region.KR	Coreea de Sud
+name.region.KW	Kuweit
+name.region.KY	Insulele Cayman
+name.region.KZ	Kazahstan
+name.region.LA	Laos
+name.region.LB	Liban
+name.region.LC	Sfânta Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Lituania
+name.region.LU	Luxemburg
+name.region.LV	Letonia
+name.region.LY	Libia
+name.region.MA	Maroc
+name.region.MC	Monaco
+name.region.MD	Republica Moldova
+name.region.ME	Muntenegru
+name.region.MF	Sfântul Martin
+name.region.MG	Madagascar
+name.region.MH	Insulele Marshall
+name.region.MK	Macedonia de Nord
+name.region.ML	Mali
+name.region.MM	Myanmar (Birmania)
+name.region.MN	Mongolia
+name.region.MO	R.A.S. Macao, China
+name.region.MP	Insulele Mariane de Nord
+name.region.MQ	Martinica
+name.region.MR	Mauritania
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldive
+name.region.MW	Malawi
+name.region.MX	Mexic
+name.region.MY	Malaysia
+name.region.MZ	Mozambic
+name.region.NA	Namibia
+name.region.NC	Noua Caledonie
+name.region.NE	Niger
+name.region.NF	Insula Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Țările de Jos
+name.region.NO	Norvegia
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Noua Zeelandă
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Polinezia Franceză
+name.region.PG	Papua-Noua Guinee
+name.region.PH	Filipine
+name.region.PK	Pakistan
+name.region.PL	Polonia
+name.region.PM	Saint-Pierre și Miquelon
+name.region.PN	Insulele Pitcairn
+name.region.PR	Puerto Rico
+name.region.PS	Teritoriile Palestiniene
+name.region.PT	Portugalia
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Oceania Periferică
+name.region.RE	Réunion
+name.region.RO	România
+name.region.RS	Serbia
+name.region.RU	Rusia
+name.region.RW	Rwanda
+name.region.SA	Arabia Saudită
+name.region.SB	Insulele Solomon
+name.region.SC	Seychelles
+name.region.SD	Sudan
+name.region.SE	Suedia
+name.region.SG	Singapore
+name.region.SH	Sfânta Elena
+name.region.SI	Slovenia
+name.region.SJ	Svalbard și Jan Mayen
+name.region.SK	Slovacia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Suriname
+name.region.SS	Sudanul de Sud
+name.region.ST	São Tomé și Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint-Maarten
+name.region.SY	Siria
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Insulele Turks și Caicos
+name.region.TD	Ciad
+name.region.TF	Teritoriile Australe și Antarctice Franceze
+name.region.TG	Togo
+name.region.TH	Thailanda
+name.region.TJ	Tadjikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunisia
+name.region.TO	Tonga
+name.region.TR	Turcia
+name.region.TT	Trinidad și Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taiwan
+name.region.TZ	Tanzania
+name.region.UA	Ucraina
+name.region.UG	Uganda
+name.region.UM	Insulele Îndepărtate ale S.U.A.
+name.region.UN	Națiunile Unite
+name.region.US	Statele Unite ale Americii
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Statul Cetății Vaticanului
+name.region.VC	Saint Vincent și Grenadinele
+name.region.VE	Venezuela
+name.region.VG	Insulele Virgine Britanice
+name.region.VI	Insulele Virgine Americane
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis și Futuna
+name.region.WS	Samoa
+name.region.XA	Pseudo-accente
+name.region.XB	Pseudo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yemen
+name.region.YT	Mayotte
+name.region.ZA	Africa de Sud
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Regiune necunoscută
+name.script.Adlm	adlam
+name.script.Aghb	albaneză caucaziană
+name.script.Ahom	ahom
+name.script.Arab	arabă
+name.script.Aran	nastaaliq
+name.script.Armi	aramaică imperială
+name.script.Armn	armeană
+name.script.Avst	avestică
+name.script.Bali	balineză
+name.script.Bamu	bamum
+name.script.Bass	bassa vah
+name.script.Batk	batak
+name.script.Beng	bengaleză
+name.script.Bhks	bhaiksuki
+name.script.Bopo	bopomofo
+name.script.Brah	brahmanică
+name.script.Brai	braille
+name.script.Bugi	bugineză
+name.script.Buhd	buhidă
+name.script.Cakm	chakma
+name.script.Cans	silabică aborigenă canadiană unificată
+name.script.Cari	cariană
+name.script.Cham	cham
+name.script.Cher	cherokee
+name.script.Chrs	khorezmiană
+name.script.Copt	coptă
+name.script.Cpmn	cipro-minoană
+name.script.Cprt	cipriotă
+name.script.Cyrl	chirilică
+name.script.Cyrs	chirilică slavonă bisericească veche
+name.script.Deva	devanagari
+name.script.Diak	dives akuru
+name.script.Dogr	dogra
+name.script.Dsrt	mormonă
+name.script.Dupl	stenografie duployană
+name.script.Egyd	demotică egipteană
+name.script.Egyh	hieratică egipteană
+name.script.Egyp	hieroglife egiptene
+name.script.Elba	elbasan
+name.script.Elym	elimaică
+name.script.Ethi	etiopiană
+name.script.Geok	georgiană bisericească
+name.script.Geor	georgiană
+name.script.Glag	glagolitică
+name.script.Gong	gunjala gondi
+name.script.Gonm	masaram gondi
+name.script.Goth	gotică
+name.script.Gran	grantha
+name.script.Grek	greacă
+name.script.Gujr	gujarati
+name.script.Guru	gurmukhi
+name.script.Hanb	hanb
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanunoo
+name.script.Hans	simplificată
+name.script.Hant	tradițională
+name.script.Hatr	hatrană
+name.script.Hebr	ebraică
+name.script.Hira	hiragana
+name.script.Hluw	hieroglife anatoliene
+name.script.Hmng	pahawh hmong
+name.script.Hmnp	nyiakeng puachue hmong
+name.script.Hrkt	silabică japoneză
+name.script.Hung	maghiară veche
+name.script.Inds	indus
+name.script.Ital	italică veche
+name.script.Jamo	jamo
+name.script.Java	javaneză
+name.script.Jpan	japoneză
+name.script.Kali	kayah li
+name.script.Kana	katakana
+name.script.Kawi	kawi
+name.script.Khar	kharosthi
+name.script.Khmr	khmeră
+name.script.Khoj	khojki
+name.script.Kits	litere mici khitane
+name.script.Knda	kannada
+name.script.Kore	coreeană
+name.script.Kthi	kaithi
+name.script.Lana	lanna
+name.script.Laoo	laoțiană
+name.script.Latf	latină Fraktur
+name.script.Latg	latină gaelică
+name.script.Latn	latină
+name.script.Lepc	lepcha
+name.script.Limb	limbu
+name.script.Lina	lineară A
+name.script.Linb	lineară B
+name.script.Lisu	fraser
+name.script.Lyci	liciană
+name.script.Lydi	lidiană
+name.script.Mahj	mahajani
+name.script.Maka	makasar
+name.script.Mand	mandeană
+name.script.Mani	maniheeană
+name.script.Marc	marchen
+name.script.Maya	hieroglife maya
+name.script.Medf	medefaidrin
+name.script.Mend	mende
+name.script.Merc	meroitică cursivă
+name.script.Mero	meroitică
+name.script.Mlym	malayalam
+name.script.Modi	modi
+name.script.Mong	mongolă
+name.script.Mroo	mro
+name.script.Mtei	meitei mayek
+name.script.Mult	multani
+name.script.Mymr	birmană
+name.script.Nagm	nag mundari
+name.script.Nand	nandinagari
+name.script.Narb	arabă veche din nord
+name.script.Nbat	nabateeană
+name.script.Newa	newa
+name.script.Nkoo	n’ko
+name.script.Nshu	nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol chiki
+name.script.Orkh	orhon
+name.script.Orya	oriya
+name.script.Osge	osage
+name.script.Osma	osmanya
+name.script.Ougr	uigură veche
+name.script.Palm	palmirenă
+name.script.Pauc	pau cin hau
+name.script.Perm	permică veche
+name.script.Phag	phags-pa
+name.script.Phli	pahlavi pentru inscripții
+name.script.Phlp	pahlavi pentru psaltire
+name.script.Phnx	feniciană
+name.script.Plrd	pollardă fonetică
+name.script.Prti	partă pentru inscripții
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang
+name.script.Rohg	hanifi
+name.script.Runr	runică
+name.script.Samr	samariteană
+name.script.Sarb	arabă veche din sud
+name.script.Saur	saurashtra
+name.script.Sgnw	scrierea simbolică
+name.script.Shaw	savă
+name.script.Shrd	sharadă
+name.script.Sidd	siddham
+name.script.Sind	khudawadi
+name.script.Sinh	singaleză
+name.script.Sogd	sogdiană
+name.script.Sogo	sogdiană veche
+name.script.Sora	sora sompeng
+name.script.Soyo	soyombo
+name.script.Sund	sundaneză
+name.script.Sylo	syloti nagri
+name.script.Syrc	siriacă
+name.script.Syrj	siriacă occidentală
+name.script.Syrn	siriacă orientală
+name.script.Tagb	tagbanwa
+name.script.Takr	takri
+name.script.Tale	tai le
+name.script.Talu	tai le nouă
+name.script.Taml	tamilă
+name.script.Tang	tangut
+name.script.Tavt	tai viet
+name.script.Telu	telugu
+name.script.Tfng	tifinagh
+name.script.Tglg	tagalog
+name.script.Thaa	thaana
+name.script.Thai	thailandeză
+name.script.Tibt	tibetană
+name.script.Tirh	tirhuta
+name.script.Tnsa	tangsa
+name.script.Toto	toto
+name.script.Ugar	ugaritică
+name.script.Vaii	vai
+name.script.Vith	vithkuqi
+name.script.Wara	varang kshiti
+name.script.Wcho	wancho
+name.script.Xpeo	persană veche
+name.script.Xsux	cuneiformă sumero-akkadiană
+name.script.Yezi	yazidită
+name.script.Yiii	yi
+name.script.Zanb	Piața Zanabazar
+name.script.Zinh	moștenită
+name.script.Zmth	notație matematică
+name.script.Zsye	emoji
+name.script.Zsym	simboluri
+name.script.Zxxx	nescrisă
+name.script.Zyyy	comună
+name.script.Zzzz	scriere necunoscută
+name.short.field.day	zi
+name.short.field.dayPeriod	a.m./p.m.
+name.short.field.era	eră
+name.short.field.hour	h
+name.short.field.minute	min.
+name.short.field.month	lună
+name.short.field.quarter	trim.
+name.short.field.second	sec.
+name.short.field.timeZoneName	fus
+name.short.field.weekOfYear	săpt.
+name.short.field.weekday	ziua din săpt.
+name.short.field.year	an
+name.short.language.en-GB	engleză (UK)
+name.short.region.HK	Hong Kong
+name.short.region.MO	Macao
+name.short.region.PS	Palestina
+name.short.region.UN	ONU
+name.short.region.US	S.U.A.
+name.variant.1606NICT	franceză medievală târzie până la 1606
+name.variant.1694ACAD	franceză modernă veche
+name.variant.1901	ortografie germană tradițională
+name.variant.1959ACAD	belarusă academică
+name.variant.1994	ortografie resiană standardizată
+name.variant.1996	ortografie germană de la 1996
+name.variant.ABL1943	formularea ortografică de la 1943
+name.variant.AKUAPEM	Akuapem
+name.variant.ALALC97	ALA-LC, ediția din 1997
+name.variant.ALUKU	dialect aluku
+name.variant.AO1990	Acordul de ortografie a limbii portugheze de la 1990
+name.variant.ARANES	Aranes
+name.variant.AREVELA	armeană orientală
+name.variant.AREVMDA	armeană occidentală
+name.variant.ARKAIKA	Arkaika
+name.variant.ASANTE	Asante
+name.variant.AUVERN	Auvern
+name.variant.BAKU1926	alfabet latin altaic unificat
+name.variant.BALANKA	dialectul balanka al limbii anii
+name.variant.BARLA	grupul de dialecte barlavento al limbii kabuverdianu
+name.variant.BASICENG	Basiceng
+name.variant.BAUDDHA	Bauddha
+name.variant.BISCAYAN	Biscayan
+name.variant.BISKE	dialect San Giorgio/Bila
+name.variant.BOHORIC	alfabet Bohorič
+name.variant.BOONT	boontling
+name.variant.BORNHOLM	Bornholm
+name.variant.CISAUP	Cisaup
+name.variant.COLB1945	Convenția ortografică a limbii portugheze braziliene de la 1945
+name.variant.CORNU	Cornu
+name.variant.CREISS	Creiss
+name.variant.DAJNKO	alfabet dajnko
+name.variant.EKAVSK	sârbă cu pronunție ekaviană
+name.variant.EMODENG	limba engleză modernă timpurie
+name.variant.FONIPA	alfabet fonetic internațional
+name.variant.FONKIRSH	Fonkirsh
+name.variant.FONNAPA	Fonnapa
+name.variant.FONUPA	alfabet fonetic uralic
+name.variant.FONXSAMP	Fonxsamp
+name.variant.GALLO	Gallo
+name.variant.GASCON	Gascon
+name.variant.GRCLASS	Grclass
+name.variant.GRITAL	Grital
+name.variant.GRMISTR	Grmistr
+name.variant.HEPBURN	hepburn
+name.variant.HOGNORSK	Hognorsk
+name.variant.HSISTEMO	Hsistemo
+name.variant.IJEKAVSK	sârbă cu pronunție ijekaviană
+name.variant.ITIHASA	Itihasa
+name.variant.IVANCHOV	Ivanchov
+name.variant.JAUER	Jauer
+name.variant.JYUTPING	Jyutping
+name.variant.KKCOR	ortografie comuna cornish
+name.variant.KOCIEWIE	Kociewie
+name.variant.KSCOR	ortografie standard
+name.variant.LAUKIKA	Laukika
+name.variant.LEMOSIN	Lemosin
+name.variant.LENGADOC	Lengadoc
+name.variant.LIPAW	dialect lipovaz din resiană
+name.variant.LUNA1918	Luna1918
+name.variant.METELKO	alfabet metelko
+name.variant.MONOTON	monotonică
+name.variant.NDYUKA	dialect ndyuka
+name.variant.NEDIS	dialect Natisone
+name.variant.NEWFOUND	Newfound
+name.variant.NICARD	Nicard
+name.variant.NJIVA	dialect Gniva/Njiva
+name.variant.NULIK	volapük modernă
+name.variant.OSOJS	dialect Oseacco/Osojane
+name.variant.OXENDICT	ortografia dicționarului Oxford de limbă engleză
+name.variant.PAHAWH2	Pahawh2
+name.variant.PAHAWH3	Pahawh3
+name.variant.PAHAWH4	Pahawh4
+name.variant.PAMAKA	dialect pamaka
+name.variant.PEANO	Peano
+name.variant.PETR1708	Petr1708
+name.variant.PINYIN	pinyin
+name.variant.POLYTON	politonică
+name.variant.POSIX	informatică
+name.variant.PROVENC	Provenc
+name.variant.PUTER	Puter
+name.variant.REVISED	ortografie revizuită
+name.variant.RIGIK	volapük clasică
+name.variant.ROZAJ	dialect resian
+name.variant.RUMGR	Rumgr
+name.variant.SAAHO	dialect saho
+name.variant.SCOTLAND	engleză standard scoțiană
+name.variant.SCOUSE	dialect scouse
+name.variant.SIMPLE	Simple
+name.variant.SOLBA	dialect Stolvizza/Solbica
+name.variant.SOTAV	grupul de dialecte sotavento al limbii kabuverdianu
+name.variant.SPANGLIS	Spanglis
+name.variant.SURMIRAN	Surmiran
+name.variant.SURSILV	Sursilv
+name.variant.SUTSILV	Sutsilv
+name.variant.SYNNEJYL	Synnejyl
+name.variant.TARASK	ortografie taraskievica
+name.variant.TONGYONG	Tongyong
+name.variant.TUNUMIIT	Tunumiit
+name.variant.UCCOR	ortografie unificată cornish
+name.variant.UCRCOR	ortografie revizuită unificată cornish
+name.variant.ULSTER	Ulster
+name.variant.UNIFON	alfabet fonetic unifon
+name.variant.VAIDIKA	Vaidika
+name.variant.VALENCIA	valenciană
+name.variant.VALLADER	Vallader
+name.variant.VECDRUKA	Vecdruka
+name.variant.VIVARAUP	Vivaraup
+name.variant.WADEGILE	Wade-Giles
+name.variant.XSISTEMO	Xsistemo
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
+relative.long.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.long.day.future	peste {0} de zile|one=peste {0} zi|few=peste {0} zile
+relative.long.day.past	acum {0} de zile|one=acum {0} zi|few=acum {0} zile
+relative.long.hour.auto	0=ora aceasta
+relative.long.hour.future	peste {0} de ore|one=peste {0} oră|few=peste {0} ore
+relative.long.hour.past	acum {0} de ore|one=acum {0} oră|few=acum {0} ore
+relative.long.minute.auto	0=minutul acesta
+relative.long.minute.future	peste {0} de minute|one=peste {0} minut|few=peste {0} minute
+relative.long.minute.past	acum {0} de minute|one=acum {0} minut|few=acum {0} minute
+relative.long.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.long.month.future	peste {0} de luni|one=peste {0} lună|few=peste {0} luni
+relative.long.month.past	acum {0} de luni|one=acum {0} lună|few=acum {0} luni
+relative.long.quarter.auto	-1=trimestrul trecut|0=trimestrul acesta|1=trimestrul viitor
+relative.long.quarter.future	peste {0} de trimestre|one=peste {0} trimestru|few=peste {0} trimestre
+relative.long.quarter.past	acum {0} de trimestre|one=acum {0} trimestru|few=acum {0} trimestre
+relative.long.second.auto	0=acum
+relative.long.second.future	peste {0} de secunde|one=peste {0} secundă|few=peste {0} secunde
+relative.long.second.past	acum {0} de secunde|one=acum {0} secundă|few=acum {0} secunde
+relative.long.week.auto	-1=săptămâna trecută|0=săptămâna aceasta|1=săptămâna viitoare
+relative.long.week.future	peste {0} de săptămâni|one=peste {0} săptămână|few=peste {0} săptămâni
+relative.long.week.past	acum {0} de săptămâni|one=acum {0} săptămână|few=acum {0} săptămâni
+relative.long.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.long.year.future	peste {0} de ani|one=peste {0} an|few=peste {0} ani
+relative.long.year.past	acum {0} de ani|one=acum {0} an|few=acum {0} ani
+relative.narrow.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.narrow.day.future	+{0} zile|one=+{0} zi
+relative.narrow.day.past	-{0} zile|one=-{0} zi
+relative.narrow.hour.auto	0=ora aceasta
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.auto	0=minutul acesta
+relative.narrow.minute.future	+{0} m
+relative.narrow.minute.past	-{0} m
+relative.narrow.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.narrow.month.future	+{0} luni|one=+{0} lună
+relative.narrow.month.past	-{0} luni|one=-{0} lună
+relative.narrow.quarter.auto	-1=trim. trecut|0=trim. acesta|1=trim. viitor
+relative.narrow.quarter.future	+{0} trim.
+relative.narrow.quarter.past	-{0} trim.
+relative.narrow.second.auto	0=acum
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=săpt. trecută|0=săpt. aceasta|1=săpt. viitoare
+relative.narrow.week.future	+{0} săpt.
+relative.narrow.week.past	-{0} săpt.
+relative.narrow.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.narrow.year.future	+{0} ani|one=+{0} an
+relative.narrow.year.past	-{0} ani|one=-{0} an
+relative.short.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.short.day.future	peste {0} de zile|one=peste {0} zi|few=peste {0} zile
+relative.short.day.past	acum {0} de zile|one=acum {0} zi|few=acum {0} zile
+relative.short.hour.auto	0=ora aceasta
+relative.short.hour.future	peste {0} h
+relative.short.hour.past	acum {0} h
+relative.short.minute.auto	0=minutul acesta
+relative.short.minute.future	peste {0} min.
+relative.short.minute.past	acum {0} min.
+relative.short.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.short.month.future	peste {0} de luni|one=peste {0} lună|few=peste {0} luni
+relative.short.month.past	acum {0} de luni|one=acum {0} lună|few=acum {0} luni
+relative.short.quarter.auto	-1=trim. trecut|0=trim. acesta|1=trim. viitor
+relative.short.quarter.future	peste {0} trim.
+relative.short.quarter.past	acum {0} trim.
+relative.short.second.auto	0=acum
+relative.short.second.future	peste {0} sec.
+relative.short.second.past	acum {0} sec.
+relative.short.week.auto	-1=săpt. trecută|0=săpt. aceasta|1=săpt. viitoare
+relative.short.week.future	peste {0} săpt.
+relative.short.week.past	acum {0} săpt.
+relative.short.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.short.year.future	peste {0} de ani|one=peste {0} an|few=peste {0} ani
+relative.short.year.past	acum {0} de ani|one=acum {0} an|few=acum {0} ani
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acri||{0} de acri|one={0} acru|few={0} acri
+unit.long.bit	biți||{0} de biți|one={0} bit|few={0} biți
+unit.long.byte	byți||{0} de byți|one={0} byte|few={0} byți
+unit.long.celsius	grade Celsius||{0} de grade Celsius|one={0} grad Celsius|few={0} grade Celsius
+unit.long.centimeter	centimetri|{0} pe centimetru|{0} de centimetri|one={0} centimetru|few={0} centimetri
+unit.long.day	zile|{0} pe zi|{0} de zile|one={0} zi|few={0} zile
+unit.long.degree	grade||{0} de grade|one={0} grad|few={0} grade
+unit.long.fahrenheit	grade Fahrenheit||{0} de grade Fahrenheit|one={0} grad Fahrenheit|few={0} grade Fahrenheit
+unit.long.fluid-ounce	uncii lichide||{0} de uncii lichide|one={0} uncie lichidă|few={0} uncii lichide
+unit.long.foot	picioare|{0} pe picior|{0} de picioare|one={0} picior|few={0} picioare
+unit.long.gallon	galoane|{0} per galon|{0} de galoane|one={0} galon|few={0} galoane
+unit.long.gigabit	gigabiți||{0} de gigabiți|one={0} gigabit|few={0} gigabiți
+unit.long.gigabyte	gigabyți||{0} de gigabyți|one={0} gigabyte|few={0} gigabyți
+unit.long.gram	grame|{0} per gram|{0} de grame|one={0} gram|few={0} grame
+unit.long.hectare	hectare||{0} de hectare|one={0} hectar|few={0} hectare
+unit.long.hour	ore|{0} pe oră|{0} de ore|one={0} oră|few={0} ore
+unit.long.inch	inchi|{0} pe inch|{0} de inchi|one={0} inch|few={0} inchi
+unit.long.kilobit	kilobiți||{0} de kilobiți|one={0} kilobit|few={0} kilobiți
+unit.long.kilobyte	kilobyți||{0} de kilobyți|one={0} kilobyte|few={0} kilobyți
+unit.long.kilogram	kilograme|{0} per kilogram|{0} de kilograme|one={0} kilogram|few={0} kilograme
+unit.long.kilometer	kilometri|{0} pe kilometru|{0} de kilometri|one={0} kilometru|few={0} kilometri
+unit.long.kilometer-per-hour	kilometri pe oră||{0} de kilometri pe oră|one={0} kilometru pe oră|few={0} kilometri pe oră
+unit.long.liter	litri|{0} pe litru|{0} de litri|one={0} litru|few={0} litri
+unit.long.liter-per-kilometer	litri pe kilometru||{0} de litri pe kilometru|one={0} litru pe kilometru|few={0} litri pe kilometru
+unit.long.megabit	megabiți||{0} de megabiți|one={0} megabit|few={0} megabiți
+unit.long.megabyte	megabyți||{0} de megabyți|one={0} megabyte|few={0} megabyți
+unit.long.meter	metri|{0} pe metru|{0} de metri|one={0} metru|few={0} metri
+unit.long.meter-per-second	metri pe secundă||{0} de metri pe secundă|one={0} metru pe secundă|few={0} metri pe secundă
+unit.long.microsecond	microsecunde||{0} de microsecunde|one={0} microsecundă|few={0} microsecunde
+unit.long.mile	mile||{0} de mile|one={0} milă|few={0} mile
+unit.long.mile-per-gallon	mile pe galon||{0} de mile pe galon|one={0} milă pe galon|few={0} mile pe galon
+unit.long.mile-per-hour	mile pe oră||{0} de mile pe oră|one={0} milă pe oră|few={0} mile pe oră
+unit.long.mile-scandinavian	milă scandinavă||{0} de mile scandinave|one={0} milă scandinavă|few={0} mile scandinave
+unit.long.milliliter	mililitri||{0} de mililitri|one={0} mililitru|few={0} mililitri
+unit.long.millimeter	milimetri||{0} de milimetri|one={0} milimetru|few={0} milimetri
+unit.long.millisecond	milisecunde||{0} de milisecunde|one={0} milisecundă|few={0} milisecunde
+unit.long.minute	minute|{0} pe minut|{0} de minute|one={0} minut|few={0} minute
+unit.long.month	luni|{0} pe lună|{0} de luni|one={0} lună|few={0} luni
+unit.long.nanosecond	nanosecunde||{0} de nanosecunde|one={0} nanosecundă|few={0} nanosecunde
+unit.long.ounce	uncii|{0} per uncie|{0} de uncii|one={0} uncie|few={0} uncii
+unit.long.per	{0} pe {1}
+unit.long.percent	procent||{0} de procente|one={0} procent|few={0} procente
+unit.long.petabyte	petabyți||{0} de petabyți|one={0} petabyte|few={0} petabyți
+unit.long.pound	livre|{0} per livră|{0} de livre|one={0} livră|few={0} livre
+unit.long.second	secunde|{0} pe secundă|{0} de secunde|one={0} secundă|few={0} secunde
+unit.long.stone	stone||{0} de stone|one={0} stone|few={0} stone
+unit.long.terabit	terabiți||{0} de terabiți|one={0} terabit|few={0} terabiți
+unit.long.terabyte	terabyți||{0} de terabyți|one={0} terabyte|few={0} terabyți
+unit.long.week	săptămâni|{0} pe săptămână|{0} de săptămâni|one={0} săptămână|few={0} săptămâni
+unit.long.yard	iarzi||{0} de iarzi|one={0} iard|few={0} iarzi
+unit.long.year	ani|{0} pe an|{0} de ani|one={0} an|few={0} ani
+unit.narrow.acre	acru||{0} ac.
+unit.narrow.bit	b||{0} b
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	zi|{0}/zi|{0} z
+unit.narrow.degree	grad||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hectar||{0} ha
+unit.narrow.hour	oră|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mi/gal||{0} mi/gal
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	m|{0}/min.|{0} m
+unit.narrow.month	l|{0}/lună|{0} l
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	săpt.|{0}/săpt.|{0} săpt.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	a|{0}/an|{0} a
+unit.short.acre	acri||{0} ac.
+unit.short.bit	b||{0} b
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	zile|{0}/zi|{0} zile|one={0} zi
+unit.short.degree	grade||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	grame|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	ore|{0}/h|{0} ore|one={0} oră
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	litri|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	metri|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mile/gal.||{0} mile/gal.|one={0} milă/gal.
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min.|{0}/min.|{0} min.
+unit.short.month	luni|{0}/lună|{0} luni|one={0} lună
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	s|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	săptămâni|{0}/săpt.|{0} săpt.
+unit.short.yard	yd||{0} yd
+unit.short.year	ani|{0}/an|{0} ani|one={0} an
+zone	GMT{0}|+HH:mm;-HH:mm|Ora din {0}|{1} ({0})
+zone.meta.Acre	Ora Acre|Ora standard Acre|Ora de vară Acre|||
+zone.meta.Afghanistan	|Ora Afganistanului||||
+zone.meta.Africa_Central	|Ora Africii Centrale||||
+zone.meta.Africa_Eastern	|Ora Africii Orientale||||
+zone.meta.Africa_Southern	|Ora Africii Meridionale||||
+zone.meta.Africa_Western	|Ora Africii Occidentale||||
+zone.meta.Alaska	Ora din Alaska|Ora standard din Alaska|Ora de vară din Alaska|||
+zone.meta.Almaty	Ora Almaty|Ora standard Almaty|Ora de vară Almaty|||
+zone.meta.Amazon	Ora Amazonului|Ora standard a Amazonului|Ora de vară a Amazonului|||
+zone.meta.America_Central	Ora centrală nord-americană|Ora standard centrală nord-americană|Ora de vară centrală nord-americană|||
+zone.meta.America_Eastern	Ora orientală nord-americană|Ora standard orientală nord-americană|Ora de vară orientală nord-americană|||
+zone.meta.America_Mountain	Ora zonei montane nord-americane|Ora standard în zona montană nord-americană|Ora de vară în zona montană nord-americană|||
+zone.meta.America_Pacific	Ora zonei Pacific nord-americane|Ora standard în zona Pacific nord-americană|Ora de vară în zona Pacific nord-americană|||
+zone.meta.Anadyr	Ora din Anadyr|Ora standard din Anadyr|Ora de vară din Anadyr|||
+zone.meta.Apia	Ora din Samoa|Ora standard din Samoa|Ora de vară din Samoa|||
+zone.meta.Aqtau	Ora Aqtau|Ora standard Aqtau|Ora de vară a zonei Aqtau|||
+zone.meta.Aqtobe	Ora Aqtobe|Ora standard Aqtobe|Ora de vară a zonei Aqtobe|||
+zone.meta.Arabian	Ora arabă|Ora standard arabă|Ora de vară arabă|||
+zone.meta.Argentina	Ora Argentinei|Ora standard a Argentinei|Ora de vară a Argentinei|||
+zone.meta.Argentina_Western	Ora Argentinei Occidentale|Ora standard a Argentinei Occidentale|Ora de vară a Argentinei Occidentale|||
+zone.meta.Armenia	Ora Armeniei|Ora standard a Armeniei|Ora de vară a Armeniei|||
+zone.meta.Atlantic	Ora zonei Atlantic nord-americane|Ora standard în zona Atlantic nord-americană|Ora de vară în zona Atlantic nord-americană|||
+zone.meta.Australia_Central	Ora Australiei Centrale|Ora standard a Australiei Centrale|Ora de vară a Australiei Centrale|||
+zone.meta.Australia_CentralWestern	Ora Australiei Central Occidentale|Ora standard a Australiei Central Occidentale|Ora de vară a Australiei Central Occidentale|||
+zone.meta.Australia_Eastern	Ora Australiei Orientale|Ora standard a Australiei Orientale|Ora de vară a Australiei Orientale|||
+zone.meta.Australia_Western	Ora Australiei Occidentale|Ora standard a Australiei Occidentale|Ora de vară a Australiei Occidentale|||
+zone.meta.Azerbaijan	Ora Azerbaidjanului|Ora standard a Azerbaidjanului|Ora de vară a Azerbaidjanului|||
+zone.meta.Azores	Ora din Azore|Ora standard din Azore|Ora de vară din Azore|||
+zone.meta.Bangladesh	Ora din Bangladesh|Ora standard din Bangladesh|Ora de vară din Bangladesh|||
+zone.meta.Bhutan	|Ora Bhutanului||||
+zone.meta.Bolivia	|Ora Boliviei||||
+zone.meta.Brasilia	Ora Brasiliei|Ora standard a Brasiliei|Ora de vară a Brasiliei|||
+zone.meta.Brunei	|Ora din Brunei Darussalam||||
+zone.meta.Cape_Verde	Ora din Capul Verde|Ora standard din Capul Verde|Ora de vară din Capul Verde|||
+zone.meta.Chamorro	|Ora din Chamorro||||
+zone.meta.Chatham	Ora din Chatham|Ora standard din Chatham|Ora de vară din Chatham|||
+zone.meta.Chile	Ora din Chile|Ora standard din Chile|Ora de vară din Chile|||
+zone.meta.China	Ora Chinei|Ora standard a Chinei|Ora de vară a Chinei|||
+zone.meta.Christmas	|Ora din Insula Christmas||||
+zone.meta.Cocos	|Ora Insulelor Cocos||||
+zone.meta.Colombia	Ora Columbiei|Ora standard a Columbiei|Ora de vară a Columbiei|||
+zone.meta.Cook	Ora Insulelor Cook|Ora standard a Insulelor Cook|Ora de vară a Insulelor Cook|||
+zone.meta.Cuba	Ora Cubei|Ora standard a Cubei|Ora de vară a Cubei|||
+zone.meta.Davis	|Ora din Davis||||
+zone.meta.DumontDUrville	|Ora din Dumont-d’Urville||||
+zone.meta.East_Timor	|Ora Timorului de Est||||
+zone.meta.Easter	Ora din Insula Paștelui|Ora standard din Insula Paștelui|Ora de vară din Insula Paștelui|||
+zone.meta.Ecuador	|Ora Ecuadorului||||
+zone.meta.Europe_Central	Ora Europei Centrale|Ora standard a Europei Centrale|Ora de vară a Europei Centrale|CET|CET|CEST
+zone.meta.Europe_Eastern	Ora Europei de Est|Ora standard a Europei de Est|Ora de vară a Europei de Est|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Ora Europei de Est îndepărtate||||
+zone.meta.Europe_Western	Ora Europei de Vest|Ora standard a Europei de Vest|Ora de vară a Europei de Vest|WET|WET|WEST
+zone.meta.Falkland	Ora din Insulele Falkland|Ora standard din Insulele Falkland|Ora de vară din Insulele Falkland|||
+zone.meta.Fiji	Ora din Fiji|Ora standard din Fiji|Ora de vară din Fiji|||
+zone.meta.French_Guiana	|Ora din Guyana Franceză||||
+zone.meta.French_Southern	|Ora din Teritoriile Australe și Antarctice Franceze||||
+zone.meta.GMT	|Ora de Greenwich|||GMT|
+zone.meta.Galapagos	|Ora din Galapagos||||
+zone.meta.Gambier	|Ora din Gambier||||
+zone.meta.Georgia	Ora Georgiei|Ora standard a Georgiei|Ora de vară a Georgiei|||
+zone.meta.Gilbert_Islands	|Ora Insulelor Gilbert||||
+zone.meta.Greenland_Eastern	Ora Groenlandei orientale|Ora standard a Groenlandei orientale|Ora de vară a Groenlandei orientale|||
+zone.meta.Greenland_Western	Ora Groenlandei occidentale|Ora standard a Groenlandei occidentale|Ora de vară a Groenlandei occidentale|||
+zone.meta.Gulf	|Ora standard a Golfului||||
+zone.meta.Guyana	|Ora din Guyana||||
+zone.meta.Hawaii	|Ora standard din Hawaii-Aleutine||||
+zone.meta.Hawaii_Aleutian	Ora din Hawaii-Aleutine|Ora standard din Hawaii-Aleutine|Ora de vară din Hawaii-Aleutine|||
+zone.meta.Hong_Kong	Ora din Hong Kong|Ora standard din Hong Kong|Ora de vară din Hong Kong|||
+zone.meta.Hovd	Ora din Hovd|Ora standard din Hovd|Ora de vară din Hovd|||
+zone.meta.India	|Ora Indiei||||
+zone.meta.Indian_Ocean	|Ora Oceanului Indian||||
+zone.meta.Indochina	|Ora Indochinei||||
+zone.meta.Indonesia_Central	|Ora Indoneziei Centrale||||
+zone.meta.Indonesia_Eastern	|Ora Indoneziei de Est||||
+zone.meta.Indonesia_Western	|Ora Indoneziei de Vest||||
+zone.meta.Iran	Ora Iranului|Ora standard a Iranului|Ora de vară a Iranului|||
+zone.meta.Irkutsk	Ora din Irkuțk|Ora standard din Irkuțk|Ora de vară din Irkuțk|||
+zone.meta.Israel	Ora Israelului|Ora standard a Israelului|Ora de vară a Israelului|||
+zone.meta.Japan	Ora Japoniei|Ora standard a Japoniei|Ora de vară a Japoniei|||
+zone.meta.Kamchatka	Ora din Petropavlovsk-Kamciațki|Ora standard din Petropavlovsk-Kamciațki|Ora de vară din Petropavlovsk-Kamciațki|||
+zone.meta.Kazakhstan	|Ora din Kazahstan||||
+zone.meta.Kazakhstan_Eastern	|Ora din Kazahstanul de Est||||
+zone.meta.Kazakhstan_Western	|Ora din Kazahstanul de Vest||||
+zone.meta.Korea	Ora Coreei|Ora standard a Coreei|Ora de vară a Coreei|||
+zone.meta.Kosrae	|Ora din Kosrae||||
+zone.meta.Krasnoyarsk	Ora din Krasnoiarsk|Ora standard din Krasnoiarsk|Ora de vară din Krasnoiarsk|||
+zone.meta.Kyrgystan	|Ora din Kârgâzstan||||
+zone.meta.Line_Islands	|Ora din Insulele Line||||
+zone.meta.Lord_Howe	Ora din Lord Howe|Ora standard din Lord Howe|Ora de vară din Lord Howe|||
+zone.meta.Magadan	Ora din Magadan|Ora standard din Magadan|Ora de vară din Magadan|||
+zone.meta.Malaysia	|Ora din Malaysia||||
+zone.meta.Maldives	|Ora din Maldive||||
+zone.meta.Marquesas	|Ora Insulelor Marchize||||
+zone.meta.Marshall_Islands	|Ora Insulelor Marshall||||
+zone.meta.Mauritius	Ora din Mauritius|Ora standard din Mauritius|Ora de vară din Mauritius|||
+zone.meta.Mawson	|Ora din Mawson||||
+zone.meta.Mexico_Pacific	Ora zonei Pacific mexicane|Ora standard a zonei Pacific mexicane|Ora de vară a zonei Pacific mexicane|||
+zone.meta.Mongolia	Ora din Ulan Bator|Ora standard din Ulan Bator|Ora de vară din Ulan Bator|||
+zone.meta.Moscow	Ora Moscovei|Ora standard a Moscovei|Ora de vară a Moscovei|||
+zone.meta.Myanmar	|Ora Myanmarului||||
+zone.meta.Nauru	|Ora din Nauru||||
+zone.meta.Nepal	|Ora Nepalului||||
+zone.meta.New_Caledonia	Ora Noii Caledonii|Ora standard a Noii Caledonii|Ora de vară a Noii Caledonii|||
+zone.meta.New_Zealand	Ora Noii Zeelande|Ora standard a Noii Zeelande|Ora de vară a Noii Zeelande|||
+zone.meta.Newfoundland	Ora din Newfoundland|Ora standard din Newfoundland|Ora de vară din Newfoundland|||
+zone.meta.Niue	|Ora din Niue||||
+zone.meta.Norfolk	Ora Insulei Norfolk|Ora standard a Insulei Norfolk|Ora de vară a Insulei Norfolk|||
+zone.meta.Noronha	Ora din Fernando de Noronha|Ora standard din Fernando de Noronha|Ora de vară din Fernando de Noronha|||
+zone.meta.Novosibirsk	Ora din Novosibirsk|Ora standard din Novosibirsk|Ora de vară din Novosibirsk|||
+zone.meta.Omsk	Ora din Omsk|Ora standard din Omsk|Ora de vară din Omsk|||
+zone.meta.Pakistan	Ora Pakistanului|Ora standard a Pakistanului|Ora de vară a Pakistanului|||
+zone.meta.Palau	|Ora din Palau||||
+zone.meta.Papua_New_Guinea	|Ora din Papua Noua Guinee||||
+zone.meta.Paraguay	Ora din Paraguay|Ora standard din Paraguay|Ora de vară din Paraguay|||
+zone.meta.Peru	Ora din Peru|Ora standard din Peru|Ora de vară din Peru|||
+zone.meta.Philippines	Ora din Filipine|Ora standard din Filipine|Ora de vară din Filipine|||
+zone.meta.Phoenix_Islands	|Ora Insulelor Phoenix||||
+zone.meta.Pierre_Miquelon	Ora din Saint-Pierre și Miquelon|Ora standard din Saint-Pierre și Miquelon|Ora de vară din Saint-Pierre și Miquelon|||
+zone.meta.Pitcairn	|Ora din Pitcairn||||
+zone.meta.Ponape	|Ora din Ponape||||
+zone.meta.Pyongyang	|Ora din Pyongyang||||
+zone.meta.Reunion	|Ora din Reunion||||
+zone.meta.Rothera	|Ora din Rothera||||
+zone.meta.Sakhalin	Ora din Sahalin|Ora standard din Sahalin|Ora de vară din Sahalin|||
+zone.meta.Samara	Ora din Samara|Ora standard din Samara|Ora de vară din Samara|||
+zone.meta.Samoa	Ora din Samoa|Ora standard din Samoa|Ora de vară din Samoa|||
+zone.meta.Seychelles	|Ora din Seychelles||||
+zone.meta.Singapore	|Ora din Singapore||||
+zone.meta.Solomon	|Ora Insulelor Solomon||||
+zone.meta.South_Georgia	|Ora Georgiei de Sud||||
+zone.meta.Suriname	|Ora Surinamului||||
+zone.meta.Syowa	|Ora din Syowa||||
+zone.meta.Tahiti	|Ora din Tahiti||||
+zone.meta.Taipei	Ora din Taipei|Ora standard din Taipei|Ora de vară din Taipei|||
+zone.meta.Tajikistan	|Ora din Tadjikistan||||
+zone.meta.Tokelau	|Ora din Tokelau||||
+zone.meta.Tonga	Ora din Tonga|Ora standard din Tonga|Ora de vară din Tonga|||
+zone.meta.Truk	|Ora din Chuuk||||
+zone.meta.Turkmenistan	Ora din Turkmenistan|Ora standard din Turkmenistan|Ora de vară din Turkmenistan|||
+zone.meta.Tuvalu	|Ora din Tuvalu||||
+zone.meta.Uruguay	Ora Uruguayului|Ora standard a Uruguayului|Ora de vară a Uruguayului|||
+zone.meta.Uzbekistan	Ora din Uzbekistan|Ora standard din Uzbekistan|Ora de vară din Uzbekistan|||
+zone.meta.Vanuatu	Ora din Vanuatu|Ora standard din Vanuatu|Ora de vară din Vanuatu|||
+zone.meta.Venezuela	|Ora Venezuelei||||
+zone.meta.Vladivostok	Ora din Vladivostok|Ora standard din Vladivostok|Ora de vară din Vladivostok|||
+zone.meta.Volgograd	Ora din Volgograd|Ora standard din Volgograd|Ora de vară din Volgograd|||
+zone.meta.Vostok	|Ora din Vostok||||
+zone.meta.Wake	|Ora Insulei Wake||||
+zone.meta.Wallis	|Ora din Wallis și Futuna||||
+zone.meta.Yakutsk	Ora din Iakuțk|Ora standard din Iakuțk|Ora de vară din Iakuțk|||
+zone.meta.Yekaterinburg	Ora din Ekaterinburg|Ora standard din Ekaterinburg|Ora de vară din Ekaterinburg|||
+zone.meta.Yukon	|Ora din Yukon||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Alger||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Mogadishu	Mogadiscio||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	Sao Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Guadeloupe	Guadelupa||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Martinique	Martinica||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de Mexico||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Dakota de Nord||||||
+zone.name.America/North_Dakota/Center	Center, Dakota de Nord||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Dakota de Nord||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Almatî||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktobe||||||
+zone.name.Asia/Ashgabat	Așgabat||||||
+zone.name.Asia/Atyrau	Atîrau||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bishkek	Bișkek||||||
+zone.name.Asia/Chita	Cita||||||
+zone.name.Asia/Damascus	Damasc||||||
+zone.name.Asia/Dhaka	Dacca||||||
+zone.name.Asia/Dushanbe	Dușanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Și Min||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	Irkuțk||||||
+zone.name.Asia/Jerusalem	Ierusalim||||||
+zone.name.Asia/Kamchatka	Kamciatka||||||
+zone.name.Asia/Kolkata	Calcutta||||||
+zone.name.Asia/Krasnoyarsk	Krasnoiarsk||||||
+zone.name.Asia/Kuwait	Kuweit||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Novokuznetsk	Novokuznețk||||||
+zone.name.Asia/Oral	Uralsk||||||
+zone.name.Asia/Pyongyang	Phenian||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Qyzylorda	Kyzylorda||||||
+zone.name.Asia/Riyadh	Riad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Srednekolymsk	Srednekolimsk||||||
+zone.name.Asia/Tashkent	Tașkent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Yakutsk	Iakuțk||||||
+zone.name.Asia/Yekaterinburg	Ekaterinburg||||||
+zone.name.Asia/Yerevan	Erevan||||||
+zone.name.Atlantic/Azores	Azore||||||
+zone.name.Atlantic/Canary	Canare||||||
+zone.name.Atlantic/Cape_Verde	Capul Verde||||||
+zone.name.Atlantic/Faroe	Feroe||||||
+zone.name.Atlantic/South_Georgia	Georgia de Sud||||||
+zone.name.Atlantic/St_Helena	Sf. Elena||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Atena||||||
+zone.name.Europe/Belgrade	Belgrad||||||
+zone.name.Europe/Brussels	Bruxelles||||||
+zone.name.Europe/Bucharest	București||||||
+zone.name.Europe/Budapest	Budapesta||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Copenhaga||||||
+zone.name.Europe/Dublin	|||Ora de vară a Irlandei|||
+zone.name.Europe/Isle_of_Man	Insula Man||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lisabona||||||
+zone.name.Europe/London	Londra|||Ora de vară britanică|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Moscow	Moscova||||||
+zone.name.Europe/Podgorica	Podgorița||||||
+zone.name.Europe/Prague	Praga||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Ulianovsk||||||
+zone.name.Europe/Vienna	Viena||||||
+zone.name.Europe/Warsaw	Varșovia||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Insula Christmas||||||
+zone.name.Indian/Comoro	Comore||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldive||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Insula Paștelui||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Insula Canton||||||
+zone.name.Pacific/Marquesas	Marchize||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Insula Pitcairn||||||
+zone.name.Pacific/Wake	Insula Wake||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Timpul universal coordonat|||UTC|
+=ro-MD
+currency.MDL	leu moldovenesc|L||lei moldovenești|one=leu moldovenesc
+date.gregorian.day.fa	Dum|Lun|Mar|Mie|Joi|Vin|Sâm
+date.gregorian.day.fn	D|L|Ma|Mi|J|V|S
+date.gregorian.period.fn	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineață|afternoon1=după-amiază|evening1=seară|night1=noapte
+date.gregorian.period.fw	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+name.language.sw-CD	swahili (R. D. Congo)
+name.language.wal	wolaytta
+name.region.MM	Myanmar
+unit.narrow.day	zi|{0}/zi|{0} zile|one={0} zi
+unit.narrow.millisecond	msec||{0} ms
+unit.narrow.minute	min|{0}/min.|{0} min.
+unit.narrow.month	lună|{0}/lună|{0} luni|one={0} lună
+unit.narrow.year	a|{0}/an|{0} ani|one={0} an
+unit.short.millisecond	milisec.||{0} ms

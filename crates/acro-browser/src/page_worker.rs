@@ -1827,6 +1827,8 @@ mod tests {
                 .expect("each published result wakes the page owner");
             let _ = worker.take_updates(generation, |result| {
                 assert_eq!(result.task, task);
+                assert!(result.focus_request.is_none());
+                assert!(!task_completed, "the task has one dispatch result");
                 task_completed = true;
             });
             worker.take_form_submissions(|submission| received.push(submission));
