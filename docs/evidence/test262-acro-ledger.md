@@ -21,6 +21,10 @@ There are two gates, and a run must pass both:
 - **Conformance:** every test file passes, and none is skipped.
 - **Parity:** no file and no mode passes in QuickJS-NG and fails here, and no path of the baseline stops passing.
 
+## Results at `b5a8953`
+
+The same as at `78637b2` below, but QuickJS-NG passed 44,748 files in the second build. No gap and no regression in either. A rerun of the whole with a collection at every safepoint was not made; 3,000 random programs with it had no finding.
+
 ## Results at `78637b2`
 
 | Build | Files | acro-ecma pass | Fail | Excluded | Oracle pass | File gap | Mode gap |
